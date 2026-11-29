@@ -234,11 +234,17 @@ const hasConfiguredAccounts = (s?: AppSettings | null): boolean => {
 };
 
 const persistSettings = (nextSettings: AppSettings) => {
-  saveSettingsLocal(nextSettings);
+  // A data vai junto nas duas cópias: ao abrir, vale a mais nova
+  const stamped: AppSettings = { ...nextSettings, savedAt: Date.now() };
+  saveSettingsLocal(stamped);
   try {
-    window.electronAPI?.saveAppSettings?.(nextSettings);
+    window.electronAPI?.saveAppSettings?.(stamped);
   } catch {}
 };
+
+/** settings.json mais novo que a cópia interna (ela não coube ou não foi gravada)? */
+const diskSettingsAreNewer = (local: AppSettings, disk: AppSettings) =>
+  Number(disk?.savedAt || 0) > Number(local?.savedAt || 0);
 
 export const App: React.FC = () => {
   // Saved Settings
@@ -850,7 +856,10 @@ export const App: React.FC = () => {
         if (res?.success && res.settings) {
           const diskSettings = res.settings as AppSettings;
           setSettings((current) => {
-            if (!hasConfiguredAccounts(current) && hasConfiguredAccounts(diskSettings)) {
+            const useDisk =
+              hasConfiguredAccounts(diskSettings) &&
+              (!hasConfiguredAccounts(current) || diskSettingsAreNewer(current, diskSettings));
+            if (useDisk) {
               saveSettingsLocal(diskSettings);
               return { ...DEFAULT_SETTINGS, ...diskSettings };
             }
@@ -859,7 +868,7 @@ export const App: React.FC = () => {
         } else {
           setSettings((current) => {
             if (hasConfiguredAccounts(current)) {
-              window.electronAPI?.saveAppSettings?.(current);
+              window.electronAPI?.saveAppSettings?.({ ...current, savedAt: current.savedAt || Date.now() });
             }
             return current;
           });

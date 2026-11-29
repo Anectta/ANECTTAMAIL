@@ -100,8 +100,8 @@ import { detectSmimeBlock, findOwnSmimeCertByEmail } from '../utils/smimeStore';
 
 /**
  * Barra de ações do e-mail: botões quadrados só com ícone, cada ação com sua cor.
- * O ÍCONE e a BORDA usam cores FIXAS (iguais em todos os temas); apenas o FUNDO
- * acompanha o tema (mistura da cor da ação com --bg-surface). Estilos em
+ * O ÍCONE usa cores FIXAS (iguais em todos os temas), sem friso em volta; ao passar o mouse
+ * aparece só um fundo suave na cor da ação. Estilos em
  * index.css → .action-tile (a cor vai na variável --tile-color, definida inline).
  */
 const ACTION_TONES = {

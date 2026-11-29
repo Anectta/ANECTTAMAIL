@@ -325,6 +325,11 @@ export const DEFAULT_PROXY_SETTINGS: ProxySettings = {
 };
 
 export interface AppSettings {
+  /**
+   * Quando estas configurações foram salvas (ms). Ao abrir, o app usa a versão mais nova entre a
+   * cópia interna e o settings.json (a cópia interna pode ter ficado para trás se não coube).
+   */
+  savedAt?: number;
   accounts: AccountSettings[];
   activeAccountId: string;
   account: AccountSettings; // Shortcut to currently active account

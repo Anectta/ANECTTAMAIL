@@ -417,21 +417,16 @@ function showClosingSplash(): void {
     splashWindow.destroy();
     splashWindow = null;
   }
+  // A janela principal some na hora (o aviso antigo "Enviando e recebendo..." não aparece mais);
+  // o app continua enviando/recebendo com ela oculta, e a tela de encerramento aparece em seguida.
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
   try {
     createSplashWindow('closing', () => {
       closingSplashShownAt = Date.now();
-      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
     });
   } catch (err: any) {
     console.warn('[MAIN] Tela de encerramento indisponível:', err?.message);
   }
-  // Se a tela de encerramento não aparecer, o aviso aparece dentro da janela principal (como antes)
-  setTimeout(() => {
-    if (closingSplashShownAt || isQuitting || !mainWindow || mainWindow.isDestroyed()) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    if (!mainWindow.isVisible()) mainWindow.show();
-    mainWindow.focus();
-  }, 1500);
 }
 
 function closeSplashAndShowMain(): void {

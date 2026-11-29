@@ -23,6 +23,7 @@ import {
   AlignRight,
 } from 'lucide-react';
 import { AccountSettings, EmailSignature } from '@/types/settings';
+import { shrinkImageDataUrl } from '@/utils/imageShrink';
 
 interface SignatureEditorPanelProps {
   signatures: EmailSignature[];
@@ -452,8 +453,9 @@ export const SignatureEditorPanel: React.FC<SignatureEditorPanelProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
+    reader.onload = async () => {
+      // Imagem grande vira no máximo 600 px (nítida até 300 px exibidos): não pesa nas configurações nem nos e-mails
+      const dataUrl = await shrinkImageDataUrl(String(reader.result || ''), 600);
       if (dataUrl && editorRef.current) {
         editorRef.current.focus();
         document.execCommand(

@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { AccountSettings, AppSettings } from '@/types/settings';
 import { EmailProviderNotice } from './EmailProviderNotice';
+import { shrinkImageDataUrl } from '@/utils/imageShrink';
 
 interface AccountManagerViewProps {
   settings: AppSettings;
@@ -255,6 +256,7 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
         accounts: updated,
         activeAccountId: selectedAccountId,
         account: active,
+        savedAt: Date.now(),
       };
       try {
         saveSettingsLocal(newSettings);
@@ -1107,9 +1109,10 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
                           const file = e.target.files?.[0];
                           if (!file) return;
                           const reader = new FileReader();
-                          reader.onload = () => {
+                          reader.onload = async () => {
                             if (typeof reader.result === 'string') {
-                              handleUpdateCurrentAccount({ avatar: reader.result });
+                              // A foto aparece pequena: 256 px bastam (antes ia o arquivo inteiro para as configurações)
+                              handleUpdateCurrentAccount({ avatar: await shrinkImageDataUrl(reader.result, 256) });
                             }
                           };
                           reader.readAsDataURL(file);

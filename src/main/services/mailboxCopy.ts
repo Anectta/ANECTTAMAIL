@@ -97,8 +97,14 @@ export async function writeMailboxCopyFiles(opts: {
     await fs.promises.rename(mboxTmp, opts.mboxFilePath);
     return written;
   } catch (err) {
-    pst.destroy();
-    mbox.destroy();
+    // Espera os arquivos fecharem (a abertura é assíncrona) antes de apagar os temporários
+    const closed = (s: fs.WriteStream) =>
+      new Promise<void>((resolve) => {
+        if (s.closed) return resolve();
+        s.once('close', () => resolve());
+        s.destroy();
+      });
+    await Promise.all([closed(pst), closed(mbox)]);
     await fs.promises.rm(pstTmp, { force: true }).catch(() => {});
     await fs.promises.rm(mboxTmp, { force: true }).catch(() => {});
     throw err;
