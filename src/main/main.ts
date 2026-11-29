@@ -83,6 +83,10 @@ let mainWindow: BrowserWindow | null = null;
 let splashWindow: BrowserWindow | null = null;
 let splashShownAt = 0;
 const SPLASH_MIN_DURATION_MS = 4800;
+/** Encerramento: a mesma tela da abertura (logo girando) fica pelo menos este tempo. */
+const CLOSING_SPLASH_MIN_MS = 3000;
+let closingSplashRequested = false;
+let closingSplashShownAt = 0;
 let quickComposeWindow: BrowserWindow | null = null;
 let notifierWindow: BrowserWindow | null = null;
 let notifierTimeout: NodeJS.Timeout | null = null;
@@ -343,7 +347,8 @@ function createWindow(): void {
   });
 }
 
-function createSplashWindow(): void {
+/** Tela de abertura (#splash) ou de encerramento (#closing); `onShown` roda quando ela aparece. */
+function createSplashWindow(view: 'splash' | 'closing' = 'splash', onShown?: () => void): void {
   if (splashWindow && !splashWindow.isDestroyed()) return;
 
   const iconCandidate = path.join(process.resourcesPath, 'icon.ico');
@@ -373,27 +378,61 @@ function createSplashWindow(): void {
     },
   });
 
+  const win = splashWindow;
   const indexPath = path.join(app.getAppPath(), 'dist/index.html');
-  splashWindow.loadURL(`${pathToFileURL(indexPath).href}#splash`).catch(() => {
-    splashWindow?.loadURL('http://localhost:5173#splash');
+  win.loadURL(`${pathToFileURL(indexPath).href}#${view}`).catch(() => {
+    if (!win.isDestroyed()) void win.loadURL(`http://localhost:5173#${view}`);
   });
 
-  configureZoomProtection(splashWindow, false);
+  configureZoomProtection(win, false);
 
-  splashWindow.once('ready-to-show', () => {
+  win.once('ready-to-show', () => {
     splashShownAt = Date.now();
-    if (splashWindow && !splashWindow.isDestroyed()) {
-      splashWindow.show();
+    if (!win.isDestroyed()) {
+      win.show();
+      onShown?.();
     }
   });
 
-  splashWindow.on('closed', () => {
-    splashWindow = null;
+  win.on('closed', () => {
+    // Só limpa a referência se ainda for esta janela (a de encerramento pode ter substituído a de abertura)
+    if (splashWindow === win) splashWindow = null;
   });
+}
+
+/**
+ * Ao fechar: a mesma tela da abertura, com a logo girando, enquanto o app envia e recebe os
+ * e-mails. A janela principal só é ocultada quando a tela de encerramento já está à vista.
+ */
+function showClosingSplash(): void {
+  closingSplashRequested = true;
+  closingSplashShownAt = 0;
+  // Fechou logo depois de abrir: troca a tela de abertura pela de encerramento
+  if (splashWindow && !splashWindow.isDestroyed()) {
+    splashWindow.destroy();
+    splashWindow = null;
+  }
+  try {
+    createSplashWindow('closing', () => {
+      closingSplashShownAt = Date.now();
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
+    });
+  } catch (err: any) {
+    console.warn('[MAIN] Tela de encerramento indisponível:', err?.message);
+  }
+  // Se a tela de encerramento não aparecer, o aviso aparece dentro da janela principal (como antes)
+  setTimeout(() => {
+    if (closingSplashShownAt || isQuitting || !mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    if (!mainWindow.isVisible()) mainWindow.show();
+    mainWindow.focus();
+  }, 1500);
 }
 
 function closeSplashAndShowMain(): void {
   const revealMain = () => {
+    // Já está encerrando: não reabre a janela principal nem fecha a tela de encerramento
+    if (isClosingAfterSync || isQuitting) return;
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.maximize();
       mainWindow.show();
@@ -449,9 +488,7 @@ function requestGracefulClose(): void {
     return;
   }
   isClosingAfterSync = true;
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  if (!mainWindow.isVisible()) mainWindow.show();
-  mainWindow.focus();
+  showClosingSplash();
   mainWindow.webContents.send('app:prepare-close');
 
   if (closeSafetyTimer) clearTimeout(closeSafetyTimer);
@@ -758,6 +795,15 @@ ipcMain.handle('window:toggle-fullscreen', () => {
 ipcMain.handle('window:is-fullscreen', () => Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()));
 
 ipcMain.on('app:confirm-close', () => {
+  // A tela de encerramento fica pelo menos um instante, para a logo girar (como na abertura)
+  if (closingSplashRequested) {
+    const shownAt = closingSplashShownAt || Date.now();
+    const wait = Math.max(0, CLOSING_SPLASH_MIN_MS - (Date.now() - shownAt));
+    if (wait > 0) {
+      setTimeout(finalizeQuit, wait);
+      return;
+    }
+  }
   finalizeQuit();
 });
 

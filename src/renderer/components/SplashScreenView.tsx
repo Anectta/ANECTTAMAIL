@@ -2,8 +2,14 @@ import React, { useEffect, useState } from 'react';
 import logoImg from '../assets/logo.png';
 import { BrandWordmark } from './BrandLogo';
 
-export const SplashScreenView: React.FC = () => {
+/**
+ * Tela de abertura e de encerramento (mesma tela, com a logo girando).
+ * - opening: ao abrir o app;
+ * - closing: ao fechar, enquanto o app envia e recebe os e-mails antes de sair.
+ */
+export const SplashScreenView: React.FC<{ mode?: 'opening' | 'closing' }> = ({ mode = 'opening' }) => {
   const [appVersion, setAppVersion] = useState<string>('');
+  const closing = mode === 'closing';
 
   useEffect(() => {
     window.electronAPI?.getAppVersion?.().then((v) => {
@@ -67,7 +73,9 @@ export const SplashScreenView: React.FC = () => {
         </div>
 
         <p className="mt-5 text-[13px] font-medium text-sky-200/95 tracking-wide max-w-md leading-relaxed">
-          Iniciando Gerenciador Cliente de E-mail Corporativo de Alta Performance
+          {closing
+            ? 'Encerrando o alloM@il — enviando e recebendo seus e-mails antes de fechar...'
+            : 'Iniciando Gerenciador Cliente de E-mail Corporativo de Alta Performance'}
         </p>
       </div>
 

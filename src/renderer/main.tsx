@@ -14,6 +14,7 @@ console.log('Anectta MAIL: React mounting to DOM...');
 const rootElement = document.getElementById('root');
 
 const isSplash = window.location.hash === '#splash';
+const isClosingSplash = window.location.hash === '#closing';
 const isQuickCompose = window.location.hash === '#quick-compose';
 const isNotifier = window.location.hash === '#notifier';
 
@@ -22,6 +23,8 @@ if (rootElement) {
     <React.StrictMode>
       {isSplash ? (
         <SplashScreenView />
+      ) : isClosingSplash ? (
+        <SplashScreenView mode="closing" />
       ) : isNotifier ? (
         <NotificationPopupView />
       ) : isQuickCompose ? (
