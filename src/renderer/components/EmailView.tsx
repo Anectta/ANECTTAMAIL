@@ -1764,7 +1764,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
           {email.folder !== 'sent' &&
             email.readReceiptRequestedBy &&
             (email.readReceiptSent || !dismissedReceiptIds[email.id]) && (
-              <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 flex items-center justify-between gap-3 flex-wrap">
+              <div className="p-3 rounded-lg bg-sky-500/10 border border-sky-500/30 flex items-center justify-between gap-3 flex-wrap">
                 <div className="flex items-center space-x-2 text-xs text-sky-200">
                   <CheckCheck className="w-4 h-4 text-sky-400 shrink-0" />
                   <span>
@@ -1807,7 +1807,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
 
           {/* Banner de Nota Privada (quando o usuário salvou nota para este e-mail) */}
           {privateNotePreview.trim() && (
-            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start justify-between gap-3">
+            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-start justify-between gap-3">
               <div className="flex items-start gap-2 text-xs text-amber-200 min-w-0">
                 <StickyNote className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                 <div className="min-w-0">
@@ -1839,7 +1839,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
             const ownKey = findOwnKeyByEmail(email.recipient) || findOwnKeyByEmail();
             const senderKey = findContactPublicKeyByEmail(email.senderEmail);
             return (
-              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-2.5">
+              <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 space-y-2.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2 text-xs text-emerald-200">
                     {pgpBlock.type === 'encrypted' ? (
@@ -1939,7 +1939,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
 
           {/* Banner de Tradução Instantânea */}
           {translationResult?.emailId === email.id && (
-            <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 space-y-2.5">
+            <div className="p-3 rounded-lg bg-sky-500/10 border border-sky-500/30 space-y-2.5">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 text-xs text-sky-200">
                   <Languages className="w-4 h-4 text-sky-400 shrink-0" />
@@ -2036,7 +2036,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
             const currentSmime = smimeResult?.emailId === email.id ? smimeResult : null;
             const ownCert = findOwnSmimeCertByEmail(email.recipient) || findOwnSmimeCertByEmail();
             return (
-              <div className="p-3 rounded-xl bg-violet-500/10 border border-violet-500/30 space-y-2.5">
+              <div className="p-3 rounded-lg bg-violet-500/10 border border-violet-500/30 space-y-2.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2 text-xs text-violet-200">
                     <Award className="w-4 h-4 text-violet-400 shrink-0" />
@@ -2331,7 +2331,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
 
         {/* Cartão Interativo de Convite de Reunião (.ics / RSVP) */}
         {email.calendarInvite && (
-          <div className={`p-4 rounded-xl border border-indigo-500/35 bg-indigo-500/10 space-y-3 max-w-none`}>
+          <div className={`p-4 rounded-lg border border-indigo-500/35 bg-indigo-500/10 space-y-3 max-w-none`}>
             <div className="flex items-start justify-between gap-3 flex-wrap">
               <div className="flex items-start space-x-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center shrink-0">
@@ -2497,7 +2497,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                 return (
                   <div
                     key={msg.id}
-                    className="rounded-xl border border-slate-800/90 bg-slate-900/60 overflow-hidden transition-all"
+                    className="rounded-lg border border-slate-800/90 bg-slate-900/60 overflow-hidden transition-all"
                   >
                     <button
                       type="button"
@@ -2646,7 +2646,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
           if (realAttachments.length === 0) return null;
 
           return (
-            <div className="p-3.5 rounded-xl border border-slate-800 bg-slate-900/60 max-w-none space-y-2.5">
+            <div className="p-3.5 rounded-lg border border-slate-800 bg-slate-900/60 max-w-none space-y-2.5">
               <div className="flex items-center justify-between text-xs">
                 <div className="flex items-center space-x-1.5 font-semibold text-slate-300">
                   <Paperclip className="w-3.5 h-3.5 text-brand-400" />
@@ -2681,7 +2681,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                     <div
                       key={att.id || idx}
                       onClick={() => handleOpenAttachment(att)}
-                      className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/80 border border-slate-800/80 hover:border-brand-500/70 hover:bg-slate-900/90 transition-all text-xs cursor-pointer group shadow-sm"
+                      className="flex items-center justify-between p-2.5 rounded-lg bg-slate-950/80 border border-slate-800/80 hover:border-brand-500/70 hover:bg-slate-900/90 transition-all text-xs cursor-pointer group shadow-sm"
                       title={`Clique para abrir "${att.name}"`}
                     >
                       <div className="flex items-center space-x-2.5 min-w-0 pr-2">
@@ -2748,7 +2748,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
 
         {/* EML Toast Notification */}
         {emlToast && (
-          <div className="p-3 bg-brand-500/10 border border-brand-500/30 text-brand-300 rounded-xl text-xs flex items-center space-x-2 animate-in fade-in max-w-none">
+          <div className="p-3 bg-brand-500/10 border border-brand-500/30 text-brand-300 rounded-lg text-xs flex items-center space-x-2 animate-in fade-in max-w-none">
             <CheckCircle className="w-4 h-4 text-brand-400 shrink-0" />
             <span>{emlToast}</span>
           </div>
@@ -2872,7 +2872,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                   }
                 }}
                 style={bodyBoxStyle}
-                className={`email-body-sanitized${useDarkBody ? ' email-body-dark' : ''} text-sm leading-relaxed font-sans max-w-none rounded-xl overflow-x-auto border shadow-md p-4`}
+                className={`email-body-sanitized${useDarkBody ? ' email-body-dark' : ''} text-sm leading-relaxed font-sans max-w-none rounded-lg overflow-x-auto border shadow-md p-4`}
                 dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
               />
             </div>
@@ -2891,7 +2891,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
               requestOpenLink(href, (anchor.textContent || '').trim());
             }}
             style={bodyBoxStyle}
-            className={`email-body-sanitized${useDarkBody ? ' email-body-dark' : ''} text-sm leading-relaxed whitespace-pre-wrap font-sans max-w-none rounded-xl border p-4`}
+            className={`email-body-sanitized${useDarkBody ? ' email-body-dark' : ''} text-sm leading-relaxed whitespace-pre-wrap font-sans max-w-none rounded-lg border p-4`}
           >
             {splitLinks(email.body || '').map((part, i) =>
               part.type === 'link' ? (

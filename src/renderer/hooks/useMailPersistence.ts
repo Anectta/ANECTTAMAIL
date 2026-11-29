@@ -16,7 +16,8 @@ import { rememberBody } from '../services/emailBodyCache';
  * Modo ANTIGO (só se o banco não abrir): arquivo único mail-cache.bin + índice de pesquisa antigo.
  *
  * Nos dois modos, as cópias .pst/.mbox em Documentos são gravadas só das contas que mudaram,
- * no máximo a cada 10 minutos, e tudo o que estiver pendente é gravado ao fechar o app (flushAll).
+ * no máximo uma vez por dia por conta (o processo principal lê e grava em lotes). Ao fechar o app,
+ * só o banco/cache é gravado (flushAll); as cópias ficam para o próximo dia.
  */
 
 const STORE_THROTTLE_MS = 2_000;
@@ -24,6 +25,10 @@ const STORE_BATCH = 200;
 const LEGACY_CACHE_DEBOUNCE_MS = 5_000;
 const LEGACY_CACHE_MAX_WAIT_MS = 30_000;
 const LEGACY_INDEX_THROTTLE_MS = 5_000;
+/**
+ * De quanto em quanto tempo o app verifica as cópias .pst/.mbox das contas que mudaram. Quem decide
+ * se a cópia está vencida (mais de um dia) é o processo principal, pela data do próprio arquivo.
+ */
 const MAILBOX_COPY_INTERVAL_MS = 10 * 60_000;
 
 export interface MailPersistenceOptions {
@@ -295,6 +300,8 @@ export function useMailPersistence(opts: MailPersistenceOptions) {
   }, [opts.emails, processChanges, storeMode]);
 
   // ---------- Cópias .pst/.mbox ----------
+  // Copiar uma caixa grande é pesado (centenas de MB): no máximo uma vez por dia por conta, só se
+  // ela mudou, e nunca ao fechar o app (antes era a cada 10 min e também no fechamento).
   const savingCopiesRef = useRef(false);
   const saveMailboxCopies = useCallback(async () => {
     const api = window.electronAPI;
@@ -310,20 +317,20 @@ export function useMailPersistence(opts: MailPersistenceOptions) {
         if (!acc) continue;
         const accEmails = emails.filter((m) => isEmailForAccount(m, acc));
         try {
-          if (storeMode) {
-            // O conteúdo completo vem do banco: o app envia só os IDs
-            await api!.saveLocalMailboxIds!({
-              accountEmail: acc.email,
-              protocol: acc.incomingServer?.protocol || 'pop3',
-              ids: accEmails.map((m) => m.id),
-            });
-          } else {
-            await api!.saveLocalMailbox({
-              accountEmail: acc.email,
-              protocol: acc.incomingServer?.protocol || 'pop3',
-              emails: accEmails,
-            });
-          }
+          const result: any = storeMode
+            ? // O conteúdo completo vem do banco: o app envia só os IDs
+              await api!.saveLocalMailboxIds!({
+                accountEmail: acc.email,
+                protocol: acc.incomingServer?.protocol || 'pop3',
+                ids: accEmails.map((m) => m.id),
+              })
+            : await api!.saveLocalMailbox({
+                accountEmail: acc.email,
+                protocol: acc.incomingServer?.protocol || 'pop3',
+                emails: accEmails,
+              });
+          // Cópia feita há menos de um dia: fica para depois (a conta continua marcada)
+          if (result?.skipped) dirtyAccountsRef.current.add(accEmail);
         } catch (err) {
           console.warn('Erro ao gravar arquivo .pst em disco:', err);
           dirtyAccountsRef.current.add(accEmail); // tenta de novo no próximo ciclo
@@ -357,10 +364,9 @@ export function useMailPersistence(opts: MailPersistenceOptions) {
         }
       } catch {}
     }
-    try {
-      await saveMailboxCopies();
-    } catch {}
-  }, [processChanges, saveMailboxCopies, storeMode, writeLegacyCache]);
+    // As cópias .pst/.mbox não são feitas no fechamento: com caixas grandes o app era encerrado no
+    // meio da gravação (sobravam arquivos .tmp) e o PC travava. Elas ficam para o próximo dia.
+  }, [processChanges, storeMode, writeLegacyCache]);
 
   return { flushAll };
 }

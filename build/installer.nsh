@@ -12,6 +12,7 @@
     SetSilent silent
     InitPluginsDir
     File /oname=$PLUGINSDIR\installer-logo.png "${BUILD_RESOURCES_DIR}\icon.png"
+    File /oname=$PLUGINSDIR\installer-wordmark.png "${BUILD_RESOURCES_DIR}\installer-wordmark.png"
     File /oname=$PLUGINSDIR\installer-ui.ps1 "${BUILD_RESOURCES_DIR}\installer-ui.ps1"
     File /oname=$PLUGINSDIR\launch-ui.vbs "${BUILD_RESOURCES_DIR}\launch-ui.vbs"
 
@@ -40,7 +41,7 @@
     ${EndIf}
 
     System::Call 'kernel32::GetCurrentProcessId() i .R0'
-    Exec '"$SYSDIR\wscript.exe" //B //Nologo "$PLUGINSDIR\launch-ui.vbs" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -STA -File "$PLUGINSDIR\installer-ui.ps1" -LogoPath "$PLUGINSDIR\installer-logo.png" -PluginsDir "$PLUGINSDIR" -InstDir "$INSTDIR" -NsisPid $R0 -TotalKB ${ESTIMATED_SIZE} -IsUpdate $R3'
+    Exec '"$SYSDIR\wscript.exe" //B //Nologo "$PLUGINSDIR\launch-ui.vbs" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -STA -File "$PLUGINSDIR\installer-ui.ps1" -LogoPath "$PLUGINSDIR\installer-logo.png" -PluginsDir "$PLUGINSDIR" -InstDir "$INSTDIR" -NsisPid $R0 -TotalKB ${ESTIMATED_SIZE} -IsUpdate $R3 -Version "${VERSION}"'
   !endif
 !macroend
 

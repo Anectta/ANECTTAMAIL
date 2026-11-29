@@ -98,7 +98,7 @@ export const AstroReplySuggestion: React.FC<Props> = ({
     const needsYou = decision.acao === 'escalar_humano';
     return (
       <div
-        className={`${width} flex items-start gap-2 px-3 py-2 rounded-xl border text-[11px] ${
+        className={`${width} flex items-start gap-2 px-3 py-2 rounded-lg border text-[11px] ${
           needsYou ? 'border-amber-500/30 bg-amber-500/5 text-amber-100' : 'border-slate-800 bg-slate-900/50 text-slate-300'
         }`}
       >
@@ -113,7 +113,7 @@ export const AstroReplySuggestion: React.FC<Props> = ({
   }
 
   return (
-    <div className={`${width} rounded-2xl border border-sky-500/30 bg-gradient-to-br from-sky-500/10 via-slate-900/40 to-indigo-500/10`}>
+    <div className={`${width} rounded-lg border border-sky-500/30 bg-gradient-to-br from-sky-500/10 via-slate-900/40 to-indigo-500/10`}>
       {/* Selo de transparência */}
       <button type="button" onClick={() => setExpanded((v) => !v)} className="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left">
         <span className="flex items-center gap-2 min-w-0">
@@ -146,7 +146,7 @@ export const AstroReplySuggestion: React.FC<Props> = ({
             </div>
           )}
 
-          <div className="rounded-xl border border-slate-700/60 bg-slate-950/50 px-3 py-2.5">
+          <div className="rounded-lg border border-slate-700/60 bg-slate-950/50 px-3 py-2.5">
             <div className="text-[10px] text-slate-500 mb-1">
               Para: {decision.resposta_sugerida.para} · {decision.resposta_sugerida.assunto}
             </div>

@@ -4,7 +4,8 @@ param(
   [string]$InstDir = "",
   [int]$NsisPid = 0,
   [long]$TotalKB = 0,
-  [int]$IsUpdate = 0
+  [int]$IsUpdate = 0,
+  [string]$Version = ""
 )
 
 $ErrorActionPreference = "SilentlyContinue"
@@ -28,6 +29,11 @@ if ($IsUpdate -eq 0) {
 
 $windowTitleText = if ($IsUpdate -eq 1) { "Atualizando alloM@il" } else { "Instalando alloM@il" }
 $headingText = if ($IsUpdate -eq 1) { "Atualizando o Gerenciador de Email..." } else { "Instalando o Gerenciador de Email..." }
+# Canto direito, como na abertura do app ("&#195;" = A com til, o arquivo fica so com ASCII)
+$versionText = ""
+if ($Version -match '^[0-9][0-9A-Za-z.\-]*$') {
+  $versionText = if ($IsUpdate -eq 1) { "NOVA VERS&#195;O v$Version" } else { "VERS&#195;O v$Version" }
+}
 
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
@@ -166,6 +172,16 @@ $xaml = @"
                      Margin="0,2,0,0"/>
         </StackPanel>
 
+        <!-- Versao, no canto direito como na abertura do app -->
+        <StackPanel x:Name="VersionPanel" Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,21,26,0" IsHitTestVisible="False">
+          <Ellipse Width="6" Height="6" Fill="#38BDF8" VerticalAlignment="Center" Margin="0,0,7,0"/>
+          <TextBlock Text="$versionText"
+                     FontFamily="Segoe UI"
+                     FontSize="10.5"
+                     Foreground="#38BDF8"
+                     VerticalAlignment="Center"/>
+        </StackPanel>
+
         <!-- Conteúdo principal -->
         <StackPanel Grid.Row="0" VerticalAlignment="Center" HorizontalAlignment="Center" Width="590" Margin="0,6,0,0">
           <!-- Logo com loop de giro no próprio eixo horizontal -->
@@ -209,8 +225,10 @@ $xaml = @"
             </Image.Triggers>
           </Image>
 
-          <!-- Marca -->
-          <TextBlock Text="alloM@il"
+          <!-- Marca: o logo alloM@il original (letras brancas), o mesmo da abertura do app -->
+          <Image x:Name="WordmarkImage" Height="86" Margin="0,0,0,10" HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+          <!-- Reserva, se o arquivo do logo nao estiver disponivel -->
+          <TextBlock x:Name="BrandText" Text="alloM@il" Visibility="Collapsed"
                      FontFamily="Segoe UI Light, Segoe UI"
                      FontSize="46"
                      FontWeight="Light"
@@ -353,6 +371,23 @@ if ($LogoPath -and (Test-Path -LiteralPath $LogoPath)) {
   $bmp.EndInit()
   $logoImage.Source = $bmp
 }
+
+# Logo alloM@il (o mesmo da abertura do app); sem o arquivo, mostra o nome em texto
+$wordmarkImage = $window.FindName("WordmarkImage")
+$brandText = $window.FindName("BrandText")
+$wordmarkPath = if ($PluginsDir) { Join-Path $PluginsDir "installer-wordmark.png" } else { "" }
+if ($wordmarkPath -and (Test-Path -LiteralPath $wordmarkPath)) {
+  $wm = New-Object System.Windows.Media.Imaging.BitmapImage
+  $wm.BeginInit()
+  $wm.UriSource = New-Object System.Uri($wordmarkPath)
+  $wm.CacheOption = [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad
+  $wm.EndInit()
+  $wordmarkImage.Source = $wm
+} else {
+  $wordmarkImage.Visibility = [System.Windows.Visibility]::Collapsed
+  $brandText.Visibility = [System.Windows.Visibility]::Visible
+}
+if (-not $versionText) { $window.FindName("VersionPanel").Visibility = [System.Windows.Visibility]::Collapsed }
 
 $window.Add_MouseLeftButtonDown({
   try { $window.DragMove() } catch {}

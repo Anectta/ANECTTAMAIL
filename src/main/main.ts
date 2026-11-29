@@ -3,6 +3,7 @@ import { app, safeStorage, BrowserWindow, ipcMain, shell, Menu, globalShortcut, 
 // antes de qualquer parte do app usar a pasta de dados. Não mover para baixo.
 import './legacyMigration';
 import { DOCS_STORAGE, resolveBackupDestination, resolveDocsFolder } from './services/legacyMigrationCore';
+import { readMailboxCopyCount, writeMailboxCopyFiles } from './services/mailboxCopy';
 import {
   initUpdater,
   isUpdateInstallInProgress,
@@ -863,91 +864,16 @@ function buildMboxContent(emails: any[]): string {
     .join('\r\n');
 }
 
-async function writeJsonMailboxStream(filePath: string, pstPayload: {
-  format: string;
-  accountEmail: string;
-  protocol: string;
-  updatedAt: string;
-  messageCount: number;
-  emails: any[];
-}): Promise<void> {
-  // Grava num temporário e troca no fim: uma interrupção nunca deixa a cópia cortada
-  const tmpPath = `${filePath}.tmp`;
-  await new Promise<void>((resolve, reject) => {
-    const stream = fs.createWriteStream(tmpPath, { encoding: 'utf-8' });
-    stream.on('error', reject);
-    stream.on('finish', () => {
-      fs.promises.rename(tmpPath, filePath).then(resolve, reject);
-    });
-
-    stream.write(
-      `{\n  "format": ${JSON.stringify(pstPayload.format)},\n  "accountEmail": ${JSON.stringify(
-        pstPayload.accountEmail
-      )},\n  "protocol": ${JSON.stringify(pstPayload.protocol)},\n  "updatedAt": ${JSON.stringify(
-        pstPayload.updatedAt
-      )},\n  "messageCount": ${pstPayload.messageCount},\n  "emails": [\n`
-    );
-
-    const emails = pstPayload.emails;
-    for (let i = 0; i < emails.length; i++) {
-      const suffix = i < emails.length - 1 ? ',\n' : '\n';
-      stream.write(`    ${JSON.stringify(emails[i])}${suffix}`);
-    }
-
-    stream.end('  ]\n}\n');
-  });
-}
-
-async function writeMboxStream(filePath: string, emails: any[]): Promise<void> {
-  const tmpPath = `${filePath}.tmp`;
-  await new Promise<void>((resolve, reject) => {
-    const stream = fs.createWriteStream(tmpPath, { encoding: 'utf-8' });
-    stream.on('error', reject);
-    stream.on('finish', () => {
-      fs.promises.rename(tmpPath, filePath).then(resolve, reject);
-    });
-
-    for (const email of emails) {
-      const fromAddr = email.senderEmail || 'unknown@anectta.local';
-      const dateStr = email.timestampMs ? new Date(email.timestampMs).toUTCString() : new Date().toUTCString();
-      const bodyLines = String(email.body || email.preview || '').replace(/\r?\nFrom /g, '\n>From ');
-      const block = [
-        `From ${fromAddr} ${dateStr}`,
-        `From: ${email.sender || fromAddr} <${fromAddr}>`,
-        `To: ${email.recipient || ''}`,
-        `Subject: ${email.subject || '(Sem assunto)'}`,
-        `Date: ${dateStr}`,
-        `X-Anectta-Folder: ${email.folder || 'inbox'}`,
-        '',
-        bodyLines,
-        '',
-      ].join('\r\n');
-      stream.write(`${block}\r\n`);
-    }
-
-    stream.end();
-  });
-}
-
-async function saveMailboxToDisk(accountEmail: string, emails: any[], protocol: string = 'pop3') {
+/** Cópias .pst/.mbox de uma conta, gravadas em lotes (services/mailboxCopy). */
+async function saveMailboxToDisk(
+  accountEmail: string,
+  total: number,
+  loadBatch: (from: number, to: number) => any[],
+  protocol: string = 'pop3'
+) {
   const { folderPath, pstFilePath, mboxFilePath } = getAccountDataPaths(accountEmail);
-  const nowIso = new Date().toISOString();
-  const safeEmails = Array.isArray(emails) ? emails : [];
-  const pstPayload = {
-    format: 'ANECTTA-PST-V1',
-    accountEmail,
-    protocol: protocol.toUpperCase(),
-    updatedAt: nowIso,
-    messageCount: safeEmails.length,
-    emails: safeEmails,
-  };
-
-  await Promise.all([
-    writeJsonMailboxStream(pstFilePath, pstPayload),
-    writeMboxStream(mboxFilePath, safeEmails),
-  ]);
+  const written = await writeMailboxCopyFiles({ pstFilePath, mboxFilePath, accountEmail, protocol, total, loadBatch });
   const stat = await fs.promises.stat(pstFilePath);
-
   return {
     folderPath,
     pstFilePath,
@@ -955,9 +881,22 @@ async function saveMailboxToDisk(accountEmail: string, emails: any[], protocol: 
     exists: true,
     sizeBytes: stat.size,
     updatedAt: stat.mtime.toISOString(),
-    messageCount: pstPayload.messageCount,
+    messageCount: written,
   };
 }
+
+/** Cópias .pst/.mbox automáticas: no máximo uma por dia por conta (a data do próprio arquivo é a referência). */
+const MAILBOX_COPY_MIN_AGE_MS = 24 * 60 * 60_000;
+
+function mailboxCopyIsFresh(accountEmail: string): boolean {
+  try {
+    const { pstFilePath } = getAccountDataPaths(accountEmail);
+    return Date.now() - fs.statSync(pstFilePath).mtimeMs < MAILBOX_COPY_MIN_AGE_MS;
+  } catch {
+    return false;
+  }
+}
+
 
 ipcMain.handle('storage:get-info', async (_event, accountEmail: string) => {
   try {
@@ -966,10 +905,10 @@ ipcMain.handle('storage:get-info', async (_event, accountEmail: string) => {
       const stat = fs.statSync(pstFilePath);
       let messageCount = 0;
       try {
-        const raw = JSON.parse(fs.readFileSync(pstFilePath, 'utf-8'));
-        messageCount = Array.isArray(raw?.emails) ? raw.emails.length : 0;
+        // Só a contagem (antes lia e interpretava o arquivo inteiro, que pode ter centenas de MB)
+        messageCount = await readMailboxCopyCount(pstFilePath);
       } catch {
-        // ignore parse error
+        // ignore read error
       }
       return {
         folderPath,
@@ -1009,7 +948,9 @@ ipcMain.handle('storage:save-mailbox', async (_event, payload: { accountEmail: s
   try {
     // A indexação de pesquisa não é feita aqui: o app envia só os e-mails novos/alterados
     // via 'search:index-emails' (reindexar a conta inteira a cada gravação travava o app)
-    return await saveMailboxToDisk(payload.accountEmail, payload.emails || [], payload.protocol || 'pop3');
+    if (mailboxCopyIsFresh(payload.accountEmail)) return { skipped: true };
+    const emails = Array.isArray(payload?.emails) ? payload.emails : [];
+    return await saveMailboxToDisk(payload.accountEmail, emails.length, (from, to) => emails.slice(from, to), payload.protocol || 'pop3');
   } catch (err: any) {
     console.error('[MAIN] storage:save-mailbox error:', err);
     throw err;
@@ -1530,8 +1471,15 @@ ipcMain.handle(
   'storage:save-mailbox-ids',
   async (event, payload: { accountEmail: string; protocol?: string; ids: string[] }) => {
     if (!isTrustedRendererSender(event)) return null;
-    const emails = MailStore.get().getFullEmails(Array.isArray(payload?.ids) ? payload.ids : []);
-    return await saveMailboxToDisk(payload.accountEmail, emails, payload.protocol || 'pop3');
+    if (mailboxCopyIsFresh(payload.accountEmail)) return { skipped: true };
+    // Lê o conteúdo do banco em lotes (antes lia a caixa inteira de uma vez: centenas de MB na memória)
+    const ids = Array.isArray(payload?.ids) ? payload.ids : [];
+    return await saveMailboxToDisk(
+      payload.accountEmail,
+      ids.length,
+      (from, to) => MailStore.get().getFullEmails(ids.slice(from, to)),
+      payload.protocol || 'pop3'
+    );
   }
 );
 
@@ -3570,6 +3518,23 @@ if (!gotTheLock) {
   });
 
   app.whenReady().then(() => {
+
+  // Restos de cópias .pst/.mbox interrompidas (app fechado no meio da gravação): só ocupam espaço
+  setTimeout(() => {
+    void (async () => {
+      try {
+        const dir = getAnecttaStorageDir();
+        for (const name of await fs.promises.readdir(dir)) {
+          if (!/\.(pst|mbox)\.tmp$/i.test(name)) continue;
+          const full = path.join(dir, name);
+          const st = await fs.promises.stat(full);
+          if (Date.now() - st.mtimeMs > 10 * 60_000) await fs.promises.rm(full, { force: true });
+        }
+      } catch {
+        // sem efeito no app
+      }
+    })();
+  }, 30_000);
 
   // Ensure keyboard shortcuts for editing (Cut, Copy, Paste, SelectAll, Undo, Redo) are always available
   const template: any[] = [
