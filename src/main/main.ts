@@ -225,7 +225,7 @@ function createWindow(): void {
     height: 820,
     minWidth: 1024,
     minHeight: 680,
-    title: 'Anectta MAIL - Corporate Desktop',
+    title: 'alloM@il - Corporate Desktop',
     backgroundColor: '#070d18',
     show: false,
     center: true,
@@ -362,7 +362,7 @@ function createSplashWindow(): void {
     skipTaskbar: false,
     show: false,
     backgroundColor: '#091322',
-    title: 'Anectta MAIL',
+    title: 'alloM@il',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -484,7 +484,7 @@ function createSystemTray(): void {
     const iconPath = resolveTrayIconPath();
     const img = iconPath ? nativeImage.createFromPath(iconPath) : nativeImage.createEmpty();
     systemTray = new Tray(img);
-    systemTray.setToolTip('Anectta MAIL');
+    systemTray.setToolTip('alloM@il');
 
     const restoreMainWindow = () => {
       if (!mainWindow || mainWindow.isDestroyed()) {
@@ -499,7 +499,7 @@ function createSystemTray(): void {
 
     const contextMenu = Menu.buildFromTemplate([
       {
-        label: 'Abrir Anectta MAIL',
+        label: 'Abrir alloM@il',
         click: restoreMainWindow,
       },
       {
@@ -508,7 +508,7 @@ function createSystemTray(): void {
       },
       { type: 'separator' },
       {
-        label: 'Sair do Anectta MAIL',
+        label: 'Sair do alloM@il',
         click: () => {
           requestGracefulClose();
         },
@@ -544,7 +544,7 @@ function createQuickComposeWindow(): void {
     height: 520,
     minWidth: 500,
     minHeight: 400,
-    title: 'Anectta MAIL - Quick Compose',
+    title: 'alloM@il - Quick Compose',
     backgroundColor: '#070d18',
     show: false,
     center: true,
@@ -2178,9 +2178,9 @@ ipcMain.handle('backup:run-now', async (_event, payload?: { destinationDir?: str
 ipcMain.handle('backup:restore', async () => {
   try {
     const res = await dialog.showOpenDialog(mainWindow || undefined as any, {
-      title: 'Selecionar arquivo de Backup do Anectta MAIL',
+      title: 'Selecionar arquivo de Backup do alloM@il',
       defaultPath: path.join(app.getPath('documents'), 'Anectta MAIL Backups'),
-      filters: [{ name: 'Backup Anectta MAIL', extensions: ['anectta-bak'] }],
+      filters: [{ name: 'Backup alloM@il', extensions: ['anectta-bak'] }],
       properties: ['openFile'],
     });
     if (res.canceled || !res.filePaths?.[0]) return { canceled: true, success: false };
@@ -2523,7 +2523,7 @@ ipcMain.handle('ai:suggest-replies', async (_event, payload: { content: string }
 ipcMain.handle('notifications:show', async (_event, payload: { title: string; body: string; emailId?: string }) => {
   if (Notification.isSupported()) {
     const notif = new Notification({
-      title: payload.title || 'Anectta MAIL',
+      title: payload.title || 'alloM@il',
       body: payload.body || '',
       silent: false,
     });
@@ -2552,12 +2552,12 @@ ipcMain.handle('app:set-badge-count', async (_event, count: number) => {
 
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (count > 0) {
-      mainWindow.setTitle(`(${count}) Anectta MAIL - Corporate Desktop`);
+      mainWindow.setTitle(`(${count}) alloM@il - Corporate Desktop`);
       try {
         mainWindow.flashFrame(true);
       } catch {}
     } else {
-      mainWindow.setTitle('Anectta MAIL - Corporate Desktop');
+      mainWindow.setTitle('alloM@il - Corporate Desktop');
       try {
         mainWindow.flashFrame(false);
       } catch {}
@@ -2565,7 +2565,7 @@ ipcMain.handle('app:set-badge-count', async (_event, count: number) => {
   }
   if (systemTray) {
     systemTray.setToolTip(
-      count > 0 ? `Anectta MAIL — ${count} não lida(s)` : 'Anectta MAIL'
+      count > 0 ? `alloM@il — ${count} não lida(s)` : 'alloM@il'
     );
   }
   return true;
@@ -3411,7 +3411,7 @@ ipcMain.handle('settings:export', async (_event, settingsObj: any) => {
   try {
     const targetWin = BrowserWindow.getFocusedWindow() || mainWindow;
     const { canceled, filePath } = await dialog.showSaveDialog(targetWin!, {
-      title: 'Exportar Configurações do Anectta MAIL',
+      title: 'Exportar Configurações do alloM@il',
       defaultPath: 'anectta-configuracoes.json',
       filters: [{ name: 'Configurações Anectta (.json)', extensions: ['json'] }],
     });
@@ -3433,7 +3433,7 @@ ipcMain.handle('settings:import', async () => {
   try {
     const targetWin = BrowserWindow.getFocusedWindow() || mainWindow;
     const res = await dialog.showOpenDialog(targetWin!, {
-      title: 'Importar Configurações do Anectta MAIL',
+      title: 'Importar Configurações do alloM@il',
       properties: ['openFile'],
       filters: [{ name: 'Configurações Anectta (.json)', extensions: ['json'] }],
     });

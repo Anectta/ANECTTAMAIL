@@ -103,7 +103,7 @@
     Goto done_desktop_shortcut
   ${EndIf}
 
-  MessageBox MB_YESNO|MB_ICONQUESTION|MB_TOPMOST|MB_SETFOREGROUND "Deseja criar um ícone do Anectta MAIL na Área de Trabalho?" /SD IDYES IDYES create_desktop_shortcut IDNO remove_desktop_shortcut
+  MessageBox MB_YESNO|MB_ICONQUESTION|MB_TOPMOST|MB_SETFOREGROUND "Deseja criar um ícone do alloM@il na Área de Trabalho?" /SD IDYES IDYES create_desktop_shortcut IDNO remove_desktop_shortcut
 
   create_desktop_shortcut:
     Delete "$newDesktopLink"

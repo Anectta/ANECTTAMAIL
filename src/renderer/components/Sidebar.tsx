@@ -708,7 +708,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           >
             <img
               src={logoImg}
-              alt="Anectta Mail"
+              alt="alloM@il"
               className="w-7 h-7 object-contain drop-shadow-[0_0_8px_rgba(0,168,255,0.45)]"
             />
           </button>

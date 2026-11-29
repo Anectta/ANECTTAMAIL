@@ -258,7 +258,7 @@ export function getRescueState(): RescueState {
     return {
       ...base,
       kind: 'install-failed',
-      message: 'A atualização automática não foi concluída. Clique em "Instalar manualmente" para atualizar o Anectta MAIL.',
+      message: 'A atualização automática não foi concluída. Clique em "Instalar manualmente" para atualizar o alloM@il.',
       targetVersion: pendingUpdateVersion || failedInstall.targetVersion,
       attempts: failedInstall.attempts,
     };
@@ -305,7 +305,7 @@ async function checkUpdatePolicy(): Promise<void> {
     blockedByPolicy = {
       message:
         (policy.message && String(policy.message)) ||
-        `A versão ${current} do Anectta MAIL precisa ser atualizada. Clique em "Atualizar agora".`,
+        `A versão ${current} do alloM@il precisa ser atualizada. Clique em "Atualizar agora".`,
       targetVersion: policy.targetVersion ? String(policy.targetVersion) : undefined,
       policy,
     };
@@ -370,7 +370,7 @@ async function resolveRescueTarget(): Promise<RescueTarget> {
   if (policy?.downloadUrl) {
     const url = String(policy.downloadUrl);
     if (!url.startsWith(RELEASE_DOWNLOAD_PREFIX) || !/\.exe$/i.test(url)) {
-      throw new Error('Endereço de download da política inválido (apenas releases oficiais do Anectta MAIL são aceitas).');
+      throw new Error('Endereço de download da política inválido (apenas releases oficiais do alloM@il são aceitas).');
     }
     const fileName = decodeURIComponent(url.split('/').pop() || 'Anectta-MAIL-Setup.exe');
     const versionMatch = /\/download\/v?([^/]+)\//i.exec(url);

@@ -102,7 +102,7 @@ export const CalendarSettingsPanel: React.FC<CalendarSettingsPanelProps> = ({
           <span>Calendário</span>
         </h3>
         <p className="text-xs text-slate-400">
-          Gerencie contas conectadas, formato de horário, início da semana e duração padrão de eventos no Anectta Mail.
+          Gerencie contas conectadas, formato de horário, início da semana e duração padrão de eventos no alloM@il.
         </p>
       </div>
 

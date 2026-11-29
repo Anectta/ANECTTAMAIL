@@ -58,7 +58,7 @@ export class EmlExporterService {
       `To: ${toAddr}`,
       ...(email.cc && email.cc.trim() ? [`Cc: ${email.cc.trim()}`] : []),
       `Subject: ${subject}`,
-      `X-Mailer: Anectta MAIL Enterprise v1.0.2`,
+      `X-Mailer: alloM@il`,
       `X-Folder: ${email.folder || 'inbox'}`,
     ];
 

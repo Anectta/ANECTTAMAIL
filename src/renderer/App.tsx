@@ -3938,7 +3938,7 @@ export const App: React.FC = () => {
   };
 
   const handleAstroUnsubscribeSender = async (s: CleanupSuggestion) => {
-    if (!window.confirm(`Cancelar a inscrição de ${s.senderName}?\n\nO Anectta envia o pedido de descadastro ao remetente (${s.senderEmail}).`)) return;
+    if (!window.confirm(`Cancelar a inscrição de ${s.senderName}?\n\nO alloM@il envia o pedido de descadastro ao remetente (${s.senderEmail}).`)) return;
     const full = await ensureEmailBody(s.latest);
     await handleUnsubscribeEmail(full);
   };
@@ -4728,12 +4728,12 @@ export const App: React.FC = () => {
       await dispatchEmailNowRef.current(
         {
           recipient: managerEmail,
-          subject: 'Anectta MAIL: pedido de liberação do bloqueio',
+          subject: 'alloM@il: pedido de liberação do bloqueio',
           body:
-            `Olá,\n\n${me || 'Um colaborador'} pediu um código para liberar o bloqueio do Anectta MAIL em ${when}.\n\n` +
+            `Olá,\n\n${me || 'Um colaborador'} pediu um código para liberar o bloqueio do alloM@il em ${when}.\n\n` +
             `Código de liberação: ${code}\n(válido por 15 minutos, uso único)\n\n` +
             `IMPORTANTE: só repasse este código se você confirmou com ${me || 'o colaborador'} que foi realmente essa pessoa ` +
-            'quem pediu (por telefone, Teams ou pessoalmente). Se não foi, ignore este e-mail e avise o TI.\n\nAnectta MAIL',
+            'quem pediu (por telefone, Teams ou pessoalmente). Se não foi, ignore este e-mail e avise o TI.\n\nalloM@il',
           priority: 'high',
           signature: '',
         },
@@ -4744,9 +4744,9 @@ export const App: React.FC = () => {
           .current(
             {
               recipient: me,
-              subject: 'Anectta MAIL: pedido de liberação enviado ao gestor',
+              subject: 'alloM@il: pedido de liberação enviado ao gestor',
               body:
-                `Foi pedido ao gestor (${managerEmail}) um código para liberar o bloqueio do Anectta MAIL em ${when}.\n\n` +
+                `Foi pedido ao gestor (${managerEmail}) um código para liberar o bloqueio do alloM@il em ${when}.\n\n` +
                 'Se não foi você, avise o seu gestor e o TI.',
               priority: 'medium',
               signature: '',
@@ -4798,7 +4798,7 @@ export const App: React.FC = () => {
     if (!built) return;
     // App bloqueado: o aviso não mostra remetente, assunto nem trecho
     const notice = isLockedRef.current
-      ? { ...built, sender: 'Anectta MAIL', senderEmail: undefined, avatar: undefined, subject: built.count > 1 ? `${built.count} novos e-mails` : 'Novo e-mail', snippet: undefined }
+      ? { ...built, sender: 'alloM@il', senderEmail: undefined, avatar: undefined, subject: built.count > 1 ? `${built.count} novos e-mails` : 'Novo e-mail', snippet: undefined }
       : built.count === 1 && built.senderEmail && vipsRef.current.has(built.senderEmail.trim().toLowerCase())
       ? { ...built, sender: `⭐ VIP · ${built.sender}` }
       : built;
@@ -6017,7 +6017,7 @@ export const App: React.FC = () => {
               Enviando e recebendo e-mails...
             </h3>
             <p className="text-xs text-slate-300 mt-1.5">
-              Sincronizando suas contas antes de encerrar o Anectta MAIL.
+              Sincronizando suas contas antes de encerrar o alloM@il.
             </p>
           </div>
         </div>

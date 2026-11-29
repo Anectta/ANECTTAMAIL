@@ -74,7 +74,7 @@ let mockEmails = [
     recipient: 'alexandre@anectta.corp',
     subject: 'Apresentação do Design System "Anectta Aurora" para Desktop',
     snippet: 'Montamos os novos tokens de espaçamento, tipografia fluida e suporte a alto contraste...',
-    body: `Olá Alexandre,\n\nConcluímos a especificação do novo Design System "Aurora" para o Anectta MAIL.\n\nO foco deste ciclo foi:\n- Otimização para monitores ultra-wide e telas de alta densidade (Retina/4K).\n- Curadoria de fontes de alta legibilidade para leitura prolongada de comunicações críticas.\n- Paleta corporativa escura com contraste certificado WCAG AAA.\n\nO link do Figma com os componentes interativos já está compartilhado com o seu e-mail.\n\nGabriel Fontes\nPrincipal Product Designer`,
+    body: `Olá Alexandre,\n\nConcluímos a especificação do novo Design System "Aurora" para o alloM@il.\n\nO foco deste ciclo foi:\n- Otimização para monitores ultra-wide e telas de alta densidade (Retina/4K).\n- Curadoria de fontes de alta legibilidade para leitura prolongada de comunicações críticas.\n- Paleta corporativa escura com contraste certificado WCAG AAA.\n\nO link do Figma com os componentes interativos já está compartilhado com o seu e-mail.\n\nGabriel Fontes\nPrincipal Product Designer`,
     timestamp: '04 Nov',
     folder: 'inbox',
     priority: 'medium',

@@ -218,7 +218,7 @@ export const EmailAnimationPreviewModal: React.FC<EmailAnimationPreviewModalProp
           {/* Real Usage Simulation Card */}
           <div className="p-4 rounded-xl bg-slate-950/30 border border-slate-800/60 space-y-3">
             <span className="text-xs font-bold text-slate-400 tracking-wider uppercase">
-              Exemplo de Aplicação na UI do Anectta MAIL
+              Exemplo de Aplicação na UI do alloM@il
             </span>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

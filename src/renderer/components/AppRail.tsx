@@ -43,7 +43,7 @@ export const AppRail: React.FC<AppRailProps> = ({
         <div className="w-8 h-8 flex items-center justify-center mb-3 cursor-pointer group">
           <img
             src={logoImg}
-            alt="Anectta MAIL"
+            alt="alloM@il"
             className="w-7 h-7 object-contain group-hover:scale-110 transition-transform drop-shadow"
           />
         </div>

@@ -1,7 +1,7 @@
 {
   "name": "anectta-mail",
-  "version": "1.0.345",
-  "description": "Anectta MAIL - High Performance Corporate Desktop Email Client",
+  "version": "1.0.346",
+  "description": "alloM@il - High Performance Corporate Desktop Email Client",
   "main": "dist-electron/main/main.js",
   "author": "Anectta Enterprise",
   "license": "MIT",
@@ -56,7 +56,7 @@
   },
   "build": {
     "appId": "com.anectta.mail",
-    "productName": "Anectta MAIL",
+    "productName": "alloM@il",
     "publish": [
       {
         "provider": "github",
@@ -84,6 +84,7 @@
         "nsis"
       ],
       "icon": "build/icon.ico",
+      "executableName": "Anectta MAIL",
       "signingHashAlgorithms": [
         "sha256"
       ],
@@ -98,6 +99,7 @@
       "uninstallerIcon": "build/icon.ico",
       "installerHeaderIcon": "build/icon.ico",
       "uninstallDisplayName": "${productName}",
+      "artifactName": "alloMail-Setup-${version}.${ext}",
       "include": "build/installer.nsh"
     },
     "extraResources": [

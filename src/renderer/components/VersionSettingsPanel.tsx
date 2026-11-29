@@ -57,7 +57,7 @@ export const VersionSettingsPanel: React.FC = () => {
   const handleCheckUpdates = async () => {
     if (!window.updaterAPI?.checkForUpdatesManual) {
       setStatus('error');
-      setMessage('O módulo de atualização não está disponível nesta janela. Reinicie o Anectta MAIL e tente novamente.');
+      setMessage('O módulo de atualização não está disponível nesta janela. Reinicie o alloM@il e tente novamente.');
       return;
     }
     setStatus('checking');
@@ -78,7 +78,7 @@ export const VersionSettingsPanel: React.FC = () => {
         setStatus('up-to-date');
         const checkedAt = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
         setMessage(
-          `Seu Anectta MAIL já está na versão mais recente${
+          `Seu alloM@il já está na versão mais recente${
             res.latestVersion ? ` (última publicada: v${res.latestVersion})` : ''
           }. Verificado às ${checkedAt}.`
         );
@@ -110,7 +110,7 @@ export const VersionSettingsPanel: React.FC = () => {
           Versão e Atualizações do Sistema
         </h3>
         <p className="text-xs text-slate-400 mt-1">
-          Acompanhe a numeração da versão instalada e verifique novas melhorias disponíveis para o Anectta MAIL.
+          Acompanhe a numeração da versão instalada e verifique novas melhorias disponíveis para o alloM@il.
         </p>
       </div>
 
@@ -118,7 +118,7 @@ export const VersionSettingsPanel: React.FC = () => {
       <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-5 flex items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center p-2 shrink-0">
-            <img src={logoImg} alt="Anectta MAIL" className="w-8 h-8 object-contain" />
+            <img src={logoImg} alt="alloM@il" className="w-8 h-8 object-contain" />
           </div>
           <div>
             <div className="text-sm text-white flex items-center gap-1.5">
@@ -180,7 +180,7 @@ export const VersionSettingsPanel: React.FC = () => {
                 Nova Versão Disponível
               </span>
               <h4 className="text-sm font-bold text-white mt-2">
-                Anectta MAIL <span className="font-mono text-sky-300">v{latestVersion}</span>
+                alloM@il <span className="font-mono text-sky-300">v{latestVersion}</span>
               </h4>
               <p className="text-xs text-slate-300 mt-1">
                 Há novas melhorias e correções prontas para instalação. Clique abaixo para atualizar agora.

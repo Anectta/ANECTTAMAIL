@@ -278,7 +278,7 @@ export const LockScreen: React.FC<Props> = ({ config, accounts, onUnlock, testAc
   } else if (view === 'totp') {
     body = (
       <form onSubmit={(e) => { e.preventDefault(); void submitTotp(); }} className="space-y-3">
-        <p className="text-xs text-slate-400">Abra o app autenticador no celular e digite o código do "Anectta MAIL".</p>
+        <p className="text-xs text-slate-400">Abra o app autenticador no celular e digite o código do "alloM@il" (se ativou antes da troca de nome, aparece como "Anectta MAIL").</p>
         <input autoFocus inputMode="numeric" maxLength={7} value={value} onChange={(e) => setValue(e.target.value)} placeholder="000 000" className={`${input} text-center tracking-[0.3em] text-lg`} />
         {waitBox || errorBox}
         <button type="submit" disabled={busy || waitSeconds > 0} className={primaryBtn}>Confirmar</button>
@@ -298,7 +298,7 @@ export const LockScreen: React.FC<Props> = ({ config, accounts, onUnlock, testAc
   } else if (view === 'password') {
     body = (
       <form onSubmit={(e) => { e.preventDefault(); void submitPassword(); }} className="space-y-3">
-        <p className="text-xs text-slate-400">Digite a senha de uma das suas contas. O Anectta confere direto no servidor de e-mail.</p>
+        <p className="text-xs text-slate-400">Digite a senha de uma das suas contas. O alloM@il confere direto no servidor de e-mail.</p>
         {accounts.length > 1 && (
           <select value={accountId} onChange={(e) => setAccountId(e.target.value)} className={input}>
             {accounts.map((a) => (
@@ -319,7 +319,7 @@ export const LockScreen: React.FC<Props> = ({ config, accounts, onUnlock, testAc
     body = (
       <form onSubmit={(e) => { e.preventDefault(); void submitManager(); }} className="space-y-3">
         <p className="text-xs text-slate-400">
-          O Anectta envia um código para o seu gestor (<strong className="text-slate-200">{config.managerEmail}</strong>).
+          O alloM@il envia um código para o seu gestor (<strong className="text-slate-200">{config.managerEmail}</strong>).
           Peça para ele confirmar com você e repassar o código.
         </p>
         <button type="button" onClick={() => void requestManager()} disabled={busy} className="w-full px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-semibold text-white disabled:opacity-50">
@@ -362,13 +362,13 @@ export const LockScreen: React.FC<Props> = ({ config, accounts, onUnlock, testAc
       className="fixed inset-0 z-[1000] flex items-center justify-center p-4"
       style={{ background: 'radial-gradient(circle at 50% 30%, #0b1e3a 0%, #050b16 70%)' }}
       role="dialog"
-      aria-label="Anectta MAIL bloqueado"
+      aria-label="alloM@il bloqueado"
     >
       <div className="w-full max-w-sm space-y-5">
         <div className="text-center space-y-2">
           <img src={logoImg} alt="" className="w-16 h-16 mx-auto object-contain" />
           <h1 className="text-lg font-bold text-white flex items-center justify-center gap-2">
-            <Lock className="w-4 h-4 text-sky-400" /> Anectta MAIL bloqueado
+            <Lock className="w-4 h-4 text-sky-400" /> alloM@il bloqueado
           </h1>
         </div>
         <div className="p-5 rounded-2xl bg-slate-950/90 border border-slate-800 shadow-2xl">{body}</div>

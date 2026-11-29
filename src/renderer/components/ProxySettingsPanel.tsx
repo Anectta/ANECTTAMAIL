@@ -72,7 +72,7 @@ export const ProxySettingsPanel: React.FC<ProxySettingsPanelProps> = ({
         <div className="p-5 space-y-5">
           <div className="space-y-3">
             <p className="text-xs text-slate-200 leading-relaxed">
-              O <strong className="text-white">Anectta MAIL</strong> está usando as configurações de proxy do sistema do seu computador para se conectar à rede
+              O <strong className="text-white">alloM@il</strong> está usando as configurações de proxy do sistema do seu computador para se conectar à rede
             </p>
 
             <div className="flex flex-wrap items-center gap-3">

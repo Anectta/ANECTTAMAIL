@@ -38,7 +38,7 @@ export const SplashScreenView: React.FC = () => {
           />
           <img
             src={logoImg}
-            alt="Anectta MAIL"
+            alt="alloM@il"
             className="relative w-20 h-20 object-contain anectta-logo-spin drop-shadow-[0_0_16px_rgba(0,168,255,0.55)]"
           />
         </div>

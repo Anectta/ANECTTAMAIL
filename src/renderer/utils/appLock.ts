@@ -196,7 +196,7 @@ export async function verifyTotp(secretBase32: string, code: string, nowMs = Dat
 }
 
 export function otpauthUri(secretBase32: string, accountLabel: string): string {
-  const issuer = 'Anectta MAIL';
+  const issuer = 'alloM@il';
   const label = encodeURIComponent(`${issuer}:${accountLabel || 'bloqueio'}`);
   return `otpauth://totp/${label}?secret=${secretBase32}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
 }

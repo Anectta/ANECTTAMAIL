@@ -61,7 +61,7 @@ export const SupportHelpPanel: React.FC<SupportHelpPanelProps> = ({
     }));
 
     const payload = {
-      app: 'Anectta Mail',
+      app: 'alloM@il',
       generatedAt: new Date().toISOString(),
       environment: {
         userAgent: navigator.userAgent,
@@ -103,7 +103,7 @@ export const SupportHelpPanel: React.FC<SupportHelpPanelProps> = ({
           <span>Suporte, Ajuda & Diagnóstico</span>
         </h3>
         <p className="text-xs text-slate-400">
-          Canais de atendimento, base de conhecimento e geração segura de registros do Anectta Mail.
+          Canais de atendimento, base de conhecimento e geração segura de registros do alloM@il.
         </p>
       </div>
 
@@ -113,7 +113,7 @@ export const SupportHelpPanel: React.FC<SupportHelpPanelProps> = ({
           <MessageSquarePlus className="w-4 h-4 text-brand-400 mt-0.5 shrink-0" />
           <div>
             <div className="text-xs font-semibold text-slate-100">
-              Envie suas sugestões sobre o Anectta Mail
+              Envie suas sugestões sobre o alloM@il
             </div>
             <p className="text-[11px] text-slate-400 mt-0.5">
               Compartilhe ideias de novos recursos ou melhorias para aprimorar sua rotina de e-mails.
@@ -125,8 +125,8 @@ export const SupportHelpPanel: React.FC<SupportHelpPanelProps> = ({
           onClick={() =>
             onComposeSupport?.(
               'suporte@anectta.com.br',
-              '[Feedback] Anectta Mail',
-              'Olá equipe Anectta Mail,\n\nGostaria de compartilhar a seguinte sugestão:\n'
+              '[Feedback] alloM@il',
+              'Olá equipe alloM@il,\n\nGostaria de compartilhar a seguinte sugestão:\n'
             )
           }
           className="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 flex items-center space-x-1.5 transition-colors shrink-0"
@@ -198,7 +198,7 @@ export const SupportHelpPanel: React.FC<SupportHelpPanelProps> = ({
             onClick={() =>
               onComposeSupport?.(
                 'suporte@anectta.com.br',
-                '[Suporte Técnico] Anectta Mail',
+                '[Suporte Técnico] alloM@il',
                 `Olá equipe de suporte,\n\nDescreva seu problema abaixo:\n\n---\nPlataforma: ${navigator.platform}\n`
               )
             }

@@ -5,8 +5,8 @@
 - **Geração Obrigatória do Instalador:** Em seguida, gere automaticamente a nova versão do instalador Windows executando `npm.cmd run dist` (`npm run build && electron-builder --win`) antes de concluir a tarefa.
 - **No PowerShell (Windows):** Utilize `npm.cmd run dist` (em vez de `npm run dist`) para evitar bloqueios de política de execução do `npm.ps1`.
 - **Entrega ao Usuário:** Ao finalizar a compilação do instalador, informe sempre os links diretos para os artefatos gerados com a nova versão em:
-  - `c:\ANECTTA MAIL\release\Anectta MAIL Setup <nova_versão>.exe`
-  - `c:\ANECTTA MAIL\release\win-unpacked\Anectta MAIL.exe`
+  - `c:\ANECTTA MAIL\release\alloMail-Setup-<nova_versão>.exe` (até a v1.0.345: `Anectta MAIL Setup <versão>.exe`)
+  - `c:\ANECTTA MAIL\release\win-unpacked\Anectta MAIL.exe` (o executável mantém este nome de propósito: o instalador encerra o app por ele nas atualizações)
 
 ## Publicação para Clientes (Pre-release) e Atualizador Crítico
 - **Push não libera para clientes:** O push na `main` gera a release como **pre-release (beta)**. Os clientes só a recebem depois que o usuário a promover (`gh release edit v<versão> --prerelease=false --latest`). **Nunca** promova uma release para Latest sem pedido explícito do usuário.

@@ -356,7 +356,7 @@ export const PrivacyCenterPanel: React.FC<PrivacyCenterPanelProps> = ({
           <span>Central de Privacidade & Segurança</span>
         </h3>
         <p className="text-xs text-slate-400">
-          No Anectta Mail, suas mensagens, credenciais e índices permanecem armazenados localmente no seu dispositivo.
+          No alloM@il, suas mensagens, credenciais e índices permanecem armazenados localmente no seu dispositivo.
         </p>
       </div>
 
@@ -1134,14 +1134,14 @@ export const PrivacyCenterPanel: React.FC<PrivacyCenterPanelProps> = ({
       {/* Card 5: Recursos e Transparência Anectta Mail */}
       <div className="p-4 bg-slate-950/80 border border-slate-800 rounded-xl space-y-2.5">
         <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-          Recursos de Privacidade Anectta Mail
+          Recursos de Privacidade alloM@il
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="text-xs font-medium text-slate-200">Política de Privacidade Local</div>
             <div className="text-[10px] text-slate-500">
-              Saiba como o Anectta Mail protege suas credenciais e mensagens no dispositivo.
+              Saiba como o alloM@il protege suas credenciais e mensagens no dispositivo.
             </div>
           </div>
           <button
@@ -1184,12 +1184,12 @@ export const PrivacyCenterPanel: React.FC<PrivacyCenterPanelProps> = ({
           </button>
           <h4 className="text-xs font-bold text-white">
             {docModal === 'policy'
-              ? 'Política de Privacidade Local — Anectta Mail'
-              : 'Guia de Privacidade & Boas Práticas — Anectta Mail'}
+              ? 'Política de Privacidade Local — alloM@il'
+              : 'Guia de Privacidade & Boas Práticas — alloM@il'}
           </h4>
           {docModal === 'policy' ? (
             <p className="text-[11px] text-slate-300 leading-relaxed">
-              O Anectta Mail opera com arquitetura local-first: suas mensagens IMAP/POP3, rascunhos, contatos e configurações ficam armazenados apenas no seu equipamento, protegidos pela criptografia do Windows, e sem venda ou compartilhamento do conteúdo dos seus e-mails com terceiros.
+              O alloM@il opera com arquitetura local-first: suas mensagens IMAP/POP3, rascunhos, contatos e configurações ficam armazenados apenas no seu equipamento, protegidos pela criptografia do Windows, e sem venda ou compartilhamento do conteúdo dos seus e-mails com terceiros.
             </p>
           ) : (
             <ul className="text-[11px] text-slate-300 space-y-1 list-disc pl-4">

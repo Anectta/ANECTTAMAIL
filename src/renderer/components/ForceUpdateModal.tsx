@@ -93,7 +93,7 @@ export const ForceUpdateModal: React.FC = () => {
             />
             <img
               src={logoImg}
-              alt="Anectta MAIL"
+              alt="alloM@il"
               className="relative w-20 h-20 object-contain anectta-logo-spin drop-shadow-[0_0_16px_rgba(0,168,255,0.55)]"
             />
           </div>
@@ -121,7 +121,7 @@ export const ForceUpdateModal: React.FC = () => {
           <p className="mt-4 text-[13px] font-medium text-sky-200/95 tracking-wide max-w-md leading-relaxed">
             {isDownloading
               ? progress >= 100
-                ? 'Atualização concluída! Reiniciando o Anectta MAIL...'
+                ? 'Atualização concluída! Reiniciando o alloM@il...'
                 : `Baixando Atualização Crítica do Sistema (${progress}%)`
               : `Nova atualização ${newVersion ? `v${newVersion} ` : ''}disponível para instalação obrigatória`}
           </p>

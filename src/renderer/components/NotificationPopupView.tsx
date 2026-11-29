@@ -81,7 +81,7 @@ export const NotificationPopupView: React.FC = () => {
           borderColor: 'rgba(96, 165, 250, 0.35)',
           boxShadow: '0 12px 28px rgba(2, 6, 23, 0.55), inset 0 1px 0 rgba(255,255,255,0.06)',
         }}
-        title="Clique para abrir no Anectta MAIL"
+        title="Clique para abrir no alloM@il"
       >
         <div className="shrink-0 group-hover:scale-105 transition-transform">
           <NotifierMascot size={78} />

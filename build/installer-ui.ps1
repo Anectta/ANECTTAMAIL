@@ -22,7 +22,7 @@ if ($IsUpdate -eq 0) {
   } catch {}
 }
 
-$windowTitleText = if ($IsUpdate -eq 1) { "Atualizando Anectta MAIL" } else { "Instalando Anectta MAIL" }
+$windowTitleText = if ($IsUpdate -eq 1) { "Atualizando alloM@il" } else { "Instalando alloM@il" }
 $headingText = if ($IsUpdate -eq 1) { "Atualizando o Gerenciador de Email..." } else { "Instalando o Gerenciador de Email..." }
 
 Add-Type -AssemblyName PresentationFramework
@@ -191,7 +191,7 @@ $xaml = @"
           </Image>
 
           <!-- Marca -->
-          <TextBlock Text="&#923;NECTT&#923; M@il"
+          <TextBlock Text="alloM@il"
                      FontFamily="Segoe UI Light, Segoe UI"
                      FontSize="46"
                      FontWeight="Light"

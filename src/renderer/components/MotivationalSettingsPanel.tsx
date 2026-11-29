@@ -217,7 +217,7 @@ export const MotivationalSettingsPanel: React.FC = () => {
               <div>
                 <span className="text-xs text-slate-100 block font-semibold">Mostrar o Astro ao lado da frase</span>
                 <span className="text-[11px] text-slate-400">
-                  O robozinho do Anectta fica parado ao lado da mensagem e só pisca de vez em quando.
+                  O robozinho do alloM@il fica parado ao lado da mensagem e só pisca de vez em quando.
                 </span>
               </div>
             </div>

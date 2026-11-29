@@ -387,7 +387,7 @@ export const AccountSetupWizardView: React.FC<AccountSetupWizardViewProps> = ({
     if (!window.electronAPI?.startOAuthLogin) {
       setTestResult({
         success: false,
-        message: 'OAuth 2.0 disponível apenas no aplicativo desktop Anectta MAIL.',
+        message: 'OAuth 2.0 disponível apenas no aplicativo desktop alloM@il.',
       });
       return;
     }
@@ -649,7 +649,7 @@ export const AccountSetupWizardView: React.FC<AccountSetupWizardViewProps> = ({
                   <span className="text-sm font-bold text-slate-900">Configuração automática</span>
                 </div>
                 <p className="text-[11px] text-slate-600 mb-2">
-                  Digite seu e-mail e o Anectta encontra os servidores sozinho — inclusive de domínios próprios
+                  Digite seu e-mail e o alloM@il encontra os servidores sozinho — inclusive de domínios próprios
                   (ex.: voce@suaempresa.com.br).
                 </p>
                 <div className="flex gap-2">
@@ -942,7 +942,7 @@ export const AccountSetupWizardView: React.FC<AccountSetupWizardViewProps> = ({
                   className="text-xs font-medium text-slate-500 hover:text-blue-600 transition-colors underline-offset-4 hover:underline cursor-pointer"
                 >
                   {isFirstRun
-                    ? 'Explorar o Anectta MAIL primeiro (Modo de Demonstração) →'
+                    ? 'Explorar o alloM@il primeiro (Modo de Demonstração) →'
                     : 'Cancelar e voltar para a Caixa de Entrada →'}
                 </button>
               </div>
@@ -1506,7 +1506,7 @@ export const AccountSetupWizardView: React.FC<AccountSetupWizardViewProps> = ({
 
       {/* Subtle Bottom Footer */}
       <div className="py-2.5 border-t border-slate-100 text-center text-[10px] text-slate-400">
-        Anectta MAIL Enterprise &bull; Conexão Direta TLS 1.3 &bull; Sem Intermediação em Nuvem
+        alloM@il Enterprise &bull; Conexão Direta TLS 1.3 &bull; Sem Intermediação em Nuvem
       </div>
     </div>
   );

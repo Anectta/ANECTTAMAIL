@@ -334,7 +334,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="px-6 py-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between shrink-0">
           <div className="flex items-center space-x-3">
             <div className="w-8 h-8 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center p-1">
-              <img src={logoImg} alt="Anectta MAIL" className="w-6 h-6 object-contain" />
+              <img src={logoImg} alt="alloM@il" className="w-6 h-6 object-contain" />
             </div>
             <div>
               <h2 className="text-sm font-bold text-white tracking-wide">

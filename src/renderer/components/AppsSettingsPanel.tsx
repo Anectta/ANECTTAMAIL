@@ -79,7 +79,7 @@ export const AppsSettingsPanel: React.FC<AppsSettingsPanelProps> = ({
           <span>Aplicativos & Integrações</span>
         </h3>
         <p className="text-xs text-slate-400">
-          Ative módulos integrados na barra lateral e adicione aplicativos web personalizados ao Anectta Mail.
+          Ative módulos integrados na barra lateral e adicione aplicativos web personalizados ao alloM@il.
         </p>
       </div>
 

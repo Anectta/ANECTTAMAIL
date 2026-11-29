@@ -137,7 +137,7 @@ export const NotificationsSettingsPanel: React.FC<NotificationsSettingsPanelProp
           <span>Notificações & Avisos</span>
         </h3>
         <p className="text-xs text-slate-400">
-          Configure alertas visuais, efeitos sonoros de chegada e o contador de mensagens não lidas do Anectta Mail.
+          Configure alertas visuais, efeitos sonoros de chegada e o contador de mensagens não lidas do alloM@il.
         </p>
       </div>
 
@@ -151,7 +151,7 @@ export const NotificationsSettingsPanel: React.FC<NotificationsSettingsPanelProp
                 Notificações de novas mensagens
               </span>
               <span className="text-[11px] text-slate-400">
-                O Anectta Mail exibirá um alerta nativo no sistema sempre que chegar um novo e-mail.
+                O alloM@il exibirá um alerta nativo no sistema sempre que chegar um novo e-mail.
               </span>
             </div>
           </div>
@@ -240,7 +240,7 @@ export const NotificationsSettingsPanel: React.FC<NotificationsSettingsPanelProp
               <div>
                 <span className="text-xs font-semibold text-slate-200 block">Horário silencioso</span>
                 <span className="text-[11px] text-slate-500">
-                  Nesse período o Anectta não toca som nem mostra aviso de e-mail novo. Os e-mails continuam chegando
+                  Nesse período o alloM@il não toca som nem mostra aviso de e-mail novo. Os e-mails continuam chegando
                   normalmente.
                 </span>
               </div>

@@ -47,7 +47,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       <div className="flex items-center space-x-2.5 app-no-drag">
         <img
           src={logoImg}
-          alt="Anectta MAIL"
+          alt="alloM@il"
           className="w-5 h-5 object-contain"
         />
         <BrandWordmark className="text-[13px] text-slate-100" />

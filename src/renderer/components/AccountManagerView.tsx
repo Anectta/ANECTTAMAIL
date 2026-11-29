@@ -280,7 +280,7 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
   const handleConfirmDelete = () => {
     if (!accountToDelete) return;
     if (accounts.length <= 1) {
-      alert('Não é possível remover a única conta cadastrada no Anectta MAIL.');
+      alert('Não é possível remover a única conta cadastrada no alloM@il.');
       setAccountToDelete(null);
       return;
     }
@@ -427,10 +427,10 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
             pass: outPass,
           },
           {
-            sender: `Teste Anectta MAIL <${selectedAccount.email}>`,
+            sender: `Teste alloM@il <${selectedAccount.email}>`,
             recipient: selectedAccount.email,
-            subject: 'Mensagem de teste de email do Anectta MAIL',
-            body: `Esta é uma mensagem de email enviada automaticamente pelo Anectta MAIL durante o teste da sua conta.\n\nData/Hora: ${new Date().toLocaleString()}\nConta: ${selectedAccount.email}\nServidor Entrada: ${inHost} (${inProtocol.toUpperCase()})\nServidor Saída: ${outHost} (Porta ${outPort})`,
+            subject: 'Mensagem de teste de email do alloM@il',
+            body: `Esta é uma mensagem de email enviada automaticamente pelo alloM@il durante o teste da sua conta.\n\nData/Hora: ${new Date().toLocaleString()}\nConta: ${selectedAccount.email}\nServidor Entrada: ${inHost} (${inProtocol.toUpperCase()})\nServidor Saída: ${outHost} (Porta ${outPort})`,
           }
         );
 
@@ -2253,7 +2253,7 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
                   <span>Sincronização e Armazenamento ({selectedProtocol.toUpperCase()})</span>
                 </h3>
                 <p className="text-slate-400">
-                  Gerencie como o Anectta MAIL sincroniza mensagens e mantém o cache para a conta{' '}
+                  Gerencie como o alloM@il sincroniza mensagens e mantém o cache para a conta{' '}
                   <span className="font-mono text-slate-200">{selectedAccount.email}</span>.
                 </p>
               </div>
@@ -2266,7 +2266,7 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
                   </div>
 
                   <p className="text-[11px] text-slate-400 leading-relaxed">
-                    O Anectta MAIL sincroniza todas as seguintes pastas do seu servidor corporativo:{' '}
+                    O alloM@il sincroniza todas as seguintes pastas do seu servidor corporativo:{' '}
                     <strong className="text-slate-200">Caixa de Entrada</strong>,{' '}
                     <strong className="text-slate-200">Itens Enviados</strong>,{' '}
                     <strong className="text-slate-200">Rascunhos</strong>,{' '}
@@ -2788,7 +2788,7 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
                   <Smartphone className="w-5 h-5 text-brand-400" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white">Parear com Anectta MAIL Mobile</h3>
+                  <h3 className="text-sm font-bold text-white">Parear com alloM@il Mobile</h3>
                   <p className="text-[11px] text-slate-400">
                     Transfere apenas servidores IMAP/SMTP — sua senha nunca sai do aparelho
                   </p>
@@ -2916,7 +2916,7 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
               </div>
               <div>
                 <h3 className="text-sm font-bold text-white">Excluir Conta Corporativa</h3>
-                <p className="text-[11px] text-slate-400">Esta ação removerá a conta do Anectta MAIL</p>
+                <p className="text-[11px] text-slate-400">Esta ação removerá a conta do alloM@il</p>
               </div>
             </div>
 

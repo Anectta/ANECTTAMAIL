@@ -167,7 +167,7 @@ export const AppLockSettings: React.FC = () => {
     return (
       <div className="p-4 bg-slate-950/80 border border-brand-500/40 rounded-xl space-y-3">
         <div className="text-xs font-semibold text-slate-100 flex items-center gap-2">
-          <Lock className="w-3.5 h-3.5 text-sky-400" /> Ativar bloqueio do Anectta — passo {step} de 4
+          <Lock className="w-3.5 h-3.5 text-sky-400" /> Ativar bloqueio do alloM@il — passo {step} de 4
         </div>
 
         {step === 1 && (
@@ -239,7 +239,7 @@ export const AppLockSettings: React.FC = () => {
               <UserCheck className="w-3.5 h-3.5 text-sky-400" /> E-mail do gestor (opcional)
             </p>
             <p className="text-[11px] text-slate-400">
-              Última saída se você perder todos os outros meios: o Anectta envia um código de liberação para o gestor,
+              Última saída se você perder todos os outros meios: o alloM@il envia um código de liberação para o gestor,
               usando a sua própria conta de e-mail.
             </p>
             <input type="email" value={manager} onChange={(e) => setManager(e.target.value)} placeholder="gestor@empresa.com.br" className={input} />
@@ -277,7 +277,7 @@ export const AppLockSettings: React.FC = () => {
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="text-xs font-semibold text-slate-200 flex items-center gap-2">
-            <Lock className="w-3.5 h-3.5 text-sky-400" /> Bloquear o Anectta com PIN
+            <Lock className="w-3.5 h-3.5 text-sky-400" /> Bloquear o alloM@il com PIN
             <span className={`px-1.5 py-0.5 rounded text-[10px] ${cfg.enabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
               {cfg.enabled ? 'Ativado' : 'Desativado'}
             </span>

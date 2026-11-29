@@ -170,7 +170,7 @@ export class OAuthService {
 
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
           res.end(
-            '<div style="font-family:sans-serif;padding:24px;text-align:center;"><h2>Autenticação concluída!</h2><p>Retornando ao Anectta MAIL...</p></div>'
+            '<div style="font-family:sans-serif;padding:24px;text-align:center;"><h2>Autenticação concluída!</h2><p>Retornando ao alloM@il...</p></div>'
           );
 
           const addr = server?.address();
