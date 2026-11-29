@@ -28,7 +28,7 @@ if ($IsUpdate -eq 0) {
 }
 
 $windowTitleText = if ($IsUpdate -eq 1) { "Atualizando alloM@il" } else { "Instalando alloM@il" }
-$headingText = if ($IsUpdate -eq 1) { "Atualizando o Gerenciador de Email..." } else { "Instalando o Gerenciador de Email..." }
+$headingText = if ($IsUpdate -eq 1) { "Atualizando Gerenciador Cliente de E-mail Corporativo de Alta Performance" } else { "Instalando Gerenciador Cliente de E-mail Corporativo de Alta Performance" }
 # Canto direito, como na abertura do app ("&#195;" = A com til, o arquivo fica so com ASCII)
 $versionText = ""
 if ($Version -match '^[0-9][0-9A-Za-z.\-]*$') {
@@ -112,7 +112,7 @@ $xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="$windowTitleText"
-        Width="800" Height="550"
+        Width="600" Height="420"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -124,15 +124,15 @@ $xaml = @"
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display"
         TextOptions.TextRenderingMode="ClearType">
+  <!-- Mesma tela da abertura do app (540 x 360), com uma margem para o brilho externo -->
   <Grid Margin="30">
-    <!-- Glow externo ciano sutil em camada separada para não embaçar o texto -->
-    <Border CornerRadius="14" Background="#091322">
+    <Border CornerRadius="8" Background="#091322">
       <Border.Effect>
-        <DropShadowEffect Color="#00A8FF" BlurRadius="34" ShadowDepth="0" Opacity="0.35"/>
+        <DropShadowEffect Color="#00A8FF" BlurRadius="30" ShadowDepth="0" Opacity="0.30"/>
       </Border.Effect>
     </Border>
 
-    <Border CornerRadius="14" BorderBrush="#330EA5E9" BorderThickness="1" ClipToBounds="True">
+    <Border CornerRadius="8" BorderBrush="#330EA5E9" BorderThickness="1" ClipToBounds="True">
       <Border.Background>
         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
           <GradientStop Color="#091322" Offset="0"/>
@@ -142,15 +142,15 @@ $xaml = @"
       </Border.Background>
 
       <Grid>
-        <!-- As linhas vêm antes de qualquer elemento: no XAML o conteúdo do Grid precisa ser contínuo
-             (com o brilho antes daqui, a janela não carregava e o instalador rodava sem tela) -->
+        <!-- As linhas vem antes de qualquer elemento (no XAML o conteudo do Grid precisa ser continuo) -->
         <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
-          <RowDefinition Height="64"/>
+          <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Glow ambiente superior central igual à splash -->
-        <Ellipse Width="420" Height="420" Margin="0,-210,0,0" VerticalAlignment="Top" HorizontalAlignment="Center" IsHitTestVisible="False" Opacity="0.22">
+        <!-- Brilho ambiente no topo -->
+        <Ellipse Grid.RowSpan="3" Width="320" Height="320" Margin="0,-210,0,0" VerticalAlignment="Top" HorizontalAlignment="Center" IsHitTestVisible="False" Opacity="0.25">
           <Ellipse.Fill>
             <RadialGradientBrush>
               <GradientStop Color="#00A8FF" Offset="0"/>
@@ -159,195 +159,139 @@ $xaml = @"
           </Ellipse.Fill>
         </Ellipse>
 
-        <!-- Linha do produto, no canto como na tela de abertura do app -->
-        <StackPanel Grid.Row="0" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="26,20,0,0" IsHitTestVisible="False">
-          <TextBlock Text="PERSONAL &amp; CORPORATE"
-                     FontFamily="Segoe UI"
-                     FontSize="10.5"
-                     Foreground="#CC94A3B8"/>
-          <TextBlock Text="DESKTOP | MOBILE"
-                     FontFamily="Segoe UI"
-                     FontSize="10.5"
-                     Foreground="#CC94A3B8"
-                     Margin="0,2,0,0"/>
-        </StackPanel>
+        <!-- Topo: linha do produto (esquerda) e versao (direita) -->
+        <Grid Grid.Row="0" Margin="32,28,32,0" IsHitTestVisible="False">
+          <StackPanel HorizontalAlignment="Left">
+            <TextBlock Text="PERSONAL &amp; CORPORATE" FontFamily="Segoe UI" FontSize="10" Foreground="#CC94A3B8"/>
+            <TextBlock Text="DESKTOP | MOBILE" FontFamily="Segoe UI" FontSize="10" Foreground="#CC94A3B8" Margin="0,2,0,0"/>
+          </StackPanel>
+          <StackPanel x:Name="VersionPanel" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+            <Ellipse Width="6" Height="6" Fill="#38BDF8" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <TextBlock Text="$versionText" FontFamily="Segoe UI" FontSize="10" Foreground="#38BDF8" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Grid>
 
-        <!-- Versao, no canto direito como na abertura do app -->
-        <StackPanel x:Name="VersionPanel" Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,21,26,0" IsHitTestVisible="False">
-          <Ellipse Width="6" Height="6" Fill="#38BDF8" VerticalAlignment="Center" Margin="0,0,7,0"/>
-          <TextBlock Text="$versionText"
-                     FontFamily="Segoe UI"
-                     FontSize="10.5"
-                     Foreground="#38BDF8"
-                     VerticalAlignment="Center"/>
-        </StackPanel>
+        <!-- Centro: icone girando, logo, "Agil - Seguro - Conectado" e a frase -->
+        <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center">
+          <Grid Width="80" Height="80" HorizontalAlignment="Center" Margin="0,0,0,12">
+            <Ellipse Fill="#00A8FF" Opacity="0.45" IsHitTestVisible="False">
+              <Ellipse.Effect>
+                <BlurEffect Radius="22"/>
+              </Ellipse.Effect>
+            </Ellipse>
+            <Image x:Name="LogoImage" Width="80" Height="80" RenderOptions.BitmapScalingMode="HighQuality" RenderTransformOrigin="0.5,0.5">
+              <Image.RenderTransform>
+                <ScaleTransform x:Name="LogoScale" ScaleX="1" ScaleY="1"/>
+              </Image.RenderTransform>
+              <Image.Effect>
+                <DropShadowEffect Color="#00A8FF" BlurRadius="16" ShadowDepth="0" Opacity="0.55"/>
+              </Image.Effect>
+              <Image.Triggers>
+                <EventTrigger RoutedEvent="Loaded">
+                  <BeginStoryboard>
+                    <Storyboard RepeatBehavior="Forever">
+                      <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogoScale" Storyboard.TargetProperty="ScaleX" Duration="0:0:5.4">
+                        <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="1"/>
+                        <EasingDoubleKeyFrame KeyTime="0:0:1.35" Value="0">
+                          <EasingDoubleKeyFrame.EasingFunction>
+                            <SineEase EasingMode="EaseIn"/>
+                          </EasingDoubleKeyFrame.EasingFunction>
+                        </EasingDoubleKeyFrame>
+                        <EasingDoubleKeyFrame KeyTime="0:0:2.7" Value="-1">
+                          <EasingDoubleKeyFrame.EasingFunction>
+                            <SineEase EasingMode="EaseOut"/>
+                          </EasingDoubleKeyFrame.EasingFunction>
+                        </EasingDoubleKeyFrame>
+                        <EasingDoubleKeyFrame KeyTime="0:0:4.05" Value="0">
+                          <EasingDoubleKeyFrame.EasingFunction>
+                            <SineEase EasingMode="EaseIn"/>
+                          </EasingDoubleKeyFrame.EasingFunction>
+                        </EasingDoubleKeyFrame>
+                        <EasingDoubleKeyFrame KeyTime="0:0:5.4" Value="1">
+                          <EasingDoubleKeyFrame.EasingFunction>
+                            <SineEase EasingMode="EaseOut"/>
+                          </EasingDoubleKeyFrame.EasingFunction>
+                        </EasingDoubleKeyFrame>
+                      </DoubleAnimationUsingKeyFrames>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </EventTrigger>
+              </Image.Triggers>
+            </Image>
+          </Grid>
 
-        <!-- Conteúdo principal -->
-        <StackPanel Grid.Row="0" VerticalAlignment="Center" HorizontalAlignment="Center" Width="590" Margin="0,6,0,0">
-          <!-- Logo com loop de giro no próprio eixo horizontal -->
-          <Image x:Name="LogoImage" Width="116" Height="116" Margin="0,0,0,8" RenderOptions.BitmapScalingMode="HighQuality" RenderTransformOrigin="0.5,0.5">
-            <Image.RenderTransform>
-              <ScaleTransform x:Name="LogoScale" ScaleX="1" ScaleY="1"/>
-            </Image.RenderTransform>
-            <Image.Effect>
-              <DropShadowEffect x:Name="LogoGlow" Color="#00A8FF" BlurRadius="22" ShadowDepth="2" Opacity="0.35"/>
-            </Image.Effect>
-            <Image.Triggers>
-              <EventTrigger RoutedEvent="Loaded">
-                <BeginStoryboard>
-                  <Storyboard RepeatBehavior="Forever">
-                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogoScale" Storyboard.TargetProperty="ScaleX" Duration="0:0:2.4">
-                      <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="1"/>
-                      <EasingDoubleKeyFrame KeyTime="0:0:0.6" Value="0">
-                        <EasingDoubleKeyFrame.EasingFunction>
-                          <SineEase EasingMode="EaseIn"/>
-                        </EasingDoubleKeyFrame.EasingFunction>
-                      </EasingDoubleKeyFrame>
-                      <EasingDoubleKeyFrame KeyTime="0:0:1.2" Value="-1">
-                        <EasingDoubleKeyFrame.EasingFunction>
-                          <SineEase EasingMode="EaseOut"/>
-                        </EasingDoubleKeyFrame.EasingFunction>
-                      </EasingDoubleKeyFrame>
-                      <EasingDoubleKeyFrame KeyTime="0:0:1.8" Value="0">
-                        <EasingDoubleKeyFrame.EasingFunction>
-                          <SineEase EasingMode="EaseIn"/>
-                        </EasingDoubleKeyFrame.EasingFunction>
-                      </EasingDoubleKeyFrame>
-                      <EasingDoubleKeyFrame KeyTime="0:0:2.4" Value="1">
-                        <EasingDoubleKeyFrame.EasingFunction>
-                          <SineEase EasingMode="EaseOut"/>
-                        </EasingDoubleKeyFrame.EasingFunction>
-                      </EasingDoubleKeyFrame>
-                    </DoubleAnimationUsingKeyFrames>
-                  </Storyboard>
-                </BeginStoryboard>
-              </EventTrigger>
-            </Image.Triggers>
-          </Image>
-
-          <!-- Marca: o logo alloM@il original (letras brancas), o mesmo da abertura do app -->
-          <Image x:Name="WordmarkImage" Height="86" Margin="0,0,0,10" HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+          <!-- Logo alloM@il original (letras brancas), o mesmo da abertura do app -->
+          <Image x:Name="WordmarkImage" Height="65" HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
           <!-- Reserva, se o arquivo do logo nao estiver disponivel -->
           <TextBlock x:Name="BrandText" Text="alloM@il" Visibility="Collapsed"
-                     FontFamily="Segoe UI Light, Segoe UI"
-                     FontSize="46"
-                     FontWeight="Light"
-                     Foreground="#FFFFFF"
-                     HorizontalAlignment="Center"
-                     TextAlignment="Center"
-                     Margin="0,0,0,10"/>
+                     FontFamily="Segoe UI Light, Segoe UI" FontSize="34" FontWeight="Light"
+                     Foreground="#FFFFFF" HorizontalAlignment="Center" TextAlignment="Center"/>
 
-          <!-- Tagline: Ágil • Seguro • Conectado (igual à 1ª imagem) -->
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,22">
-            <TextBlock Text="&#193;gil"
-                       FontFamily="Segoe UI"
-                       FontSize="15"
-                       FontWeight="Normal"
-                       Foreground="#E2E8F0"
-                       VerticalAlignment="Center"/>
-            <Ellipse Width="7" Height="7" Fill="#00A8FF" Margin="12,1,12,0" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
+            <TextBlock Text="&#193;gil" FontFamily="Segoe UI" FontSize="12" Foreground="#E2E8F0" VerticalAlignment="Center"/>
+            <Ellipse Width="6" Height="6" Fill="#00A8FF" Margin="10,1,10,0" VerticalAlignment="Center">
               <Ellipse.Effect>
-                <DropShadowEffect Color="#00A8FF" BlurRadius="10" ShadowDepth="0" Opacity="0.95"/>
+                <DropShadowEffect Color="#00A8FF" BlurRadius="8" ShadowDepth="0" Opacity="0.95"/>
               </Ellipse.Effect>
             </Ellipse>
-            <TextBlock Text="Seguro"
-                       FontFamily="Segoe UI"
-                       FontSize="15"
-                       FontWeight="Normal"
-                       Foreground="#E2E8F0"
-                       VerticalAlignment="Center"/>
-            <Ellipse Width="7" Height="7" Fill="#00A8FF" Margin="12,1,12,0" VerticalAlignment="Center">
+            <TextBlock Text="Seguro" FontFamily="Segoe UI" FontSize="12" Foreground="#E2E8F0" VerticalAlignment="Center"/>
+            <Ellipse Width="6" Height="6" Fill="#00A8FF" Margin="10,1,10,0" VerticalAlignment="Center">
               <Ellipse.Effect>
-                <DropShadowEffect Color="#00A8FF" BlurRadius="10" ShadowDepth="0" Opacity="0.95"/>
+                <DropShadowEffect Color="#00A8FF" BlurRadius="8" ShadowDepth="0" Opacity="0.95"/>
               </Ellipse.Effect>
             </Ellipse>
-            <TextBlock Text="Conectado"
-                       FontFamily="Segoe UI"
-                       FontSize="15"
-                       FontWeight="Normal"
-                       Foreground="#E2E8F0"
-                       VerticalAlignment="Center"/>
+            <TextBlock Text="Conectado" FontFamily="Segoe UI" FontSize="12" Foreground="#E2E8F0" VerticalAlignment="Center"/>
           </StackPanel>
 
-          <!-- Título (mantendo os dizeres da 2ª imagem com tipologia/cor da 1ª) -->
           <TextBlock x:Name="TitleText"
                      Text="$headingText"
                      FontFamily="Segoe UI"
-                     FontSize="17"
+                     FontSize="13"
                      FontWeight="Medium"
                      Foreground="#F2BAE6FD"
                      HorizontalAlignment="Center"
                      TextAlignment="Center"
-                     Margin="0,0,0,28"/>
-
-          <!-- Barra de progresso + porcentagem -->
-          <Grid Width="570" HorizontalAlignment="Center">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="58"/>
-            </Grid.ColumnDefinitions>
-
-            <Border Grid.Column="0" x:Name="ProgressTrack" Height="18" CornerRadius="9" Background="#2C313A" ClipToBounds="True">
-              <Grid HorizontalAlignment="Left">
-                <Border x:Name="ProgressFill" Width="28" Height="18" CornerRadius="9" HorizontalAlignment="Left">
-                  <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
-                      <GradientStop Color="#0052FF" Offset="0"/>
-                      <GradientStop Color="#00A8FF" Offset="0.55"/>
-                      <GradientStop Color="#00F2FE" Offset="1"/>
-                    </LinearGradientBrush>
-                  </Border.Background>
-                  <Border.Effect>
-                    <DropShadowEffect Color="#00E5FF" BlurRadius="14" ShadowDepth="0" Opacity="0.8"/>
-                  </Border.Effect>
-                </Border>
-                <!-- Brilho na ponta da barra -->
-                <Ellipse x:Name="ProgressGlowDot" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,3,0" Fill="#E0FFFF" Opacity="0.85"/>
-              </Grid>
-            </Border>
-
-            <TextBlock Grid.Column="1" x:Name="PercentText"
-                       Text="0%"
-                       FontFamily="Segoe UI"
-                       FontSize="15"
-                       FontWeight="SemiBold"
-                       Foreground="#D1D5DB"
-                       VerticalAlignment="Center"
-                       HorizontalAlignment="Right"/>
-          </Grid>
+                     TextWrapping="Wrap"
+                     MaxWidth="440"
+                     Margin="0,18,0,0"/>
         </StackPanel>
 
-        <!-- Rodapé -->
-        <Border Grid.Row="1" Background="#0A1424" BorderBrush="#260EA5E9" BorderThickness="0,1,0,0" CornerRadius="0,0,14,14" Padding="24,0">
-          <Button x:Name="CancelButton"
-                  Content="Cancelar"
-                  Width="104"
-                  Height="34"
-                  HorizontalAlignment="Right"
-                  VerticalAlignment="Center"
-                  FontFamily="Segoe UI"
-                  FontSize="13.5"
-                  FontWeight="Medium"
-                  Foreground="#D1D5DB"
-                  Cursor="Hand">
-            <Button.Template>
-              <ControlTemplate TargetType="Button">
-                <Border x:Name="BtnBorder" Background="#282D35" BorderBrush="#39404A" BorderThickness="1" CornerRadius="6">
-                  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </Border>
-                <ControlTemplate.Triggers>
-                  <Trigger Property="IsMouseOver" Value="True">
-                    <Setter TargetName="BtnBorder" Property="Background" Value="#343B46"/>
-                    <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#4B5563"/>
-                  </Trigger>
-                  <Trigger Property="IsPressed" Value="True">
-                    <Setter TargetName="BtnBorder" Property="Background" Value="#1F242B"/>
-                  </Trigger>
-                </ControlTemplate.Triggers>
-              </ControlTemplate>
-            </Button.Template>
-          </Button>
-        </Border>
+        <!-- Base: barra de progresso fina (como na abertura) e a porcentagem -->
+        <Grid Grid.Row="2" Width="372" HorizontalAlignment="Center" Margin="26,0,0,30">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="320"/>
+            <ColumnDefinition Width="52"/>
+          </Grid.ColumnDefinitions>
+          <Border x:Name="ProgressTrack" Grid.Column="0" Height="4" CornerRadius="2" Background="#E61E293B" ClipToBounds="True">
+            <Border x:Name="ProgressFill" Width="6" Height="4" CornerRadius="2" HorizontalAlignment="Left">
+              <Border.Background>
+                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                  <GradientStop Color="#0284C7" Offset="0"/>
+                  <GradientStop Color="#00A8FF" Offset="0.5"/>
+                  <GradientStop Color="#38BDF8" Offset="1"/>
+                </LinearGradientBrush>
+              </Border.Background>
+            </Border>
+          </Border>
+          <TextBlock Grid.Column="1" x:Name="PercentText" Text="0%" FontFamily="Segoe UI" FontSize="10.5" Foreground="#94A3B8" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+        </Grid>
+
+        <!-- Cancelar: so na instalacao nova (na atualizacao fica escondido), discreto no canto -->
+        <Button x:Name="CancelButton" Grid.Row="2" Content="Cancelar" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                Margin="0,0,14,10" FontFamily="Segoe UI" FontSize="11" Foreground="#94A3B8" Cursor="Hand">
+          <Button.Template>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="BtnBorder" Background="Transparent" Padding="6,2" CornerRadius="4">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="BtnBorder" Property="Background" Value="#1AFFFFFF"/>
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Button.Template>
+        </Button>
       </Grid>
     </Border>
   </Grid>
@@ -443,7 +387,7 @@ $timer.Add_Tick({
   }
 
   $trackWidth = $progressTrack.ActualWidth
-  if ($trackWidth -le 0) { $trackWidth = 512 }
+  if ($trackWidth -le 0) { $trackWidth = 320 }
 
   if ($script:finishing) {
     if ($script:currentPct -lt 100.0) {
@@ -452,7 +396,7 @@ $timer.Add_Tick({
       $script:finishTicks++
     }
     $pctInt = [int][Math]::Round($script:currentPct)
-    $progressFill.Width = [Math]::Max(20.0, $trackWidth * ($script:currentPct / 100.0))
+    $progressFill.Width = [Math]::Max(6.0, $trackWidth * ($script:currentPct / 100.0))
     $percentText.Text = "$pctInt%"
     if ($script:finishTicks -ge 6) {
       $timer.Stop()
@@ -490,7 +434,7 @@ $timer.Add_Tick({
   }
 
   $pctInt = [Math]::Min(96, [Math]::Max(1, [int][Math]::Round($script:currentPct)))
-  $progressFill.Width = [Math]::Max(20.0, ($trackWidth * ($script:currentPct / 100.0)))
+  $progressFill.Width = [Math]::Max(6.0, ($trackWidth * ($script:currentPct / 100.0)))
   $percentText.Text = "$pctInt%"
 })
 
