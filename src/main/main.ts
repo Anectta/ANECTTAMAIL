@@ -1,4 +1,8 @@
 import { app, safeStorage, BrowserWindow, ipcMain, shell, Menu, globalShortcut, session, dialog, Notification, screen, Tray, nativeImage } from 'electron';
+// PRIMEIRO import depois do Electron: migra as pastas da instalação antiga (Anectta MAIL)
+// antes de qualquer parte do app usar a pasta de dados. Não mover para baixo.
+import './legacyMigration';
+import { DOCS_STORAGE, resolveBackupDestination, resolveDocsFolder } from './services/legacyMigrationCore';
 import {
   initUpdater,
   isUpdateInstallInProgress,
@@ -813,8 +817,8 @@ ipcMain.handle('app:version', () => {
 
 // Real Email Service IPC Handlers (Supports both IMAP and POP3)
 function getAnecttaStorageDir(): string {
-  const docsDir = app.getPath('documents');
-  const storageDir = path.join(docsDir, 'Arquivos do Anectta MAIL');
+  // "Arquivos do alloM@il" (ou a pasta antiga, enquanto a migração não conseguiu renomeá-la)
+  const storageDir = resolveDocsFolder(app.getPath('documents'), DOCS_STORAGE);
   if (!fs.existsSync(storageDir)) {
     fs.mkdirSync(storageDir, { recursive: true });
   }
@@ -2128,8 +2132,14 @@ ipcMain.handle('app:restart', () => {
   app.exit(0);
 });
 
+/**
+ * Pasta de backup: a escolhida; ou "alloM@il Backups" em Documentos. Um destino salvo que era a
+ * pasta padrão antiga ("Anectta MAIL Backups") passa para a atual, sem dividir os backups.
+ */
+const backupDir = (saved?: string) => resolveBackupDestination(saved, app.getPath('documents'));
+
 ipcMain.handle('backup:get-default-dir', async () => {
-  return path.join(app.getPath('documents'), 'Anectta MAIL Backups');
+  return backupDir();
 });
 
 ipcMain.handle('backup:select-folder', async (_event, currentDir?: string) => {
@@ -2143,7 +2153,7 @@ ipcMain.handle('backup:select-folder', async (_event, currentDir?: string) => {
 });
 
 ipcMain.handle('backup:open-folder', async (_event, targetDir?: string) => {
-  const dir = (targetDir && targetDir.trim()) || path.join(app.getPath('documents'), 'Anectta MAIL Backups');
+  const dir = backupDir(targetDir);
   await fs.promises.mkdir(dir, { recursive: true });
   await shell.openPath(dir);
   return { success: true };
@@ -2151,7 +2161,7 @@ ipcMain.handle('backup:open-folder', async (_event, targetDir?: string) => {
 
 ipcMain.handle('backup:run-now', async (_event, payload?: { destinationDir?: string; keepLastCount?: number }) => {
   try {
-    const destDir = (payload?.destinationDir && payload.destinationDir.trim()) || path.join(app.getPath('documents'), 'Anectta MAIL Backups');
+    const destDir = backupDir(payload?.destinationDir);
     const keepLast = Math.max(1, Math.min(50, Number(payload?.keepLastCount) || 3));
     await fs.promises.mkdir(destDir, { recursive: true });
 
@@ -2225,7 +2235,7 @@ ipcMain.handle('backup:restore', async () => {
   try {
     const res = await dialog.showOpenDialog(mainWindow || undefined as any, {
       title: 'Selecionar arquivo de Backup do alloM@il',
-      defaultPath: path.join(app.getPath('documents'), 'Anectta MAIL Backups'),
+      defaultPath: backupDir(),
       filters: [{ name: 'Backup alloM@il', extensions: ['anectta-bak'] }],
       properties: ['openFile'],
     });
@@ -3500,7 +3510,7 @@ ipcMain.handle('settings:import', async () => {
 
 // App Lifecycle
 if (process.platform === 'win32') {
-  app.setAppUserModelId('com.anectta.mail');
+  app.setAppUserModelId('br.com.allomail');
 }
 
 /**

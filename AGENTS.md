@@ -6,7 +6,7 @@
 - **No PowerShell (Windows):** Utilize `npm.cmd run dist` (em vez de `npm run dist`) para evitar bloqueios de política de execução do `npm.ps1`.
 - **Entrega ao Usuário:** Ao finalizar a compilação do instalador, informe sempre os links diretos para os artefatos gerados com a nova versão em:
   - `c:\ANECTTA MAIL\release\alloMail-Setup-<nova_versão>.exe` (até a v1.0.345: `Anectta MAIL Setup <versão>.exe`)
-  - `c:\ANECTTA MAIL\release\win-unpacked\Anectta MAIL.exe` (o executável mantém este nome de propósito: o instalador encerra o app por ele nas atualizações)
+  - `c:\ANECTTA MAIL\release\win-unpacked\alloMail.exe` (até a v1.0.348: `Anectta MAIL.exe`; o instalador também encerra e remove a instalação antiga por esse nome)
 
 ## Publicação para Clientes (Pre-release) e Atualizador Crítico
 - **Push não libera para clientes:** O push na `main` gera a release como **pre-release (beta)**. Os clientes só a recebem depois que o usuário a promover (`gh release edit v<versão> --prerelease=false --latest`). **Nunca** promova uma release para Latest sem pedido explícito do usuário.

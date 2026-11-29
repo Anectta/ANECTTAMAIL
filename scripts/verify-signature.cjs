@@ -6,8 +6,7 @@ const path = require('path');
 const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf-8'));
 const targets = [
   path.resolve(__dirname, '..', 'release', `alloMail-Setup-${pkg.version}.exe`),
-  // O executável mantém o nome "Anectta MAIL.exe" (o instalador o encerra por esse nome nas atualizações)
-  path.resolve(__dirname, '..', 'release', 'win-unpacked', 'Anectta MAIL.exe'),
+  path.resolve(__dirname, '..', 'release', 'win-unpacked', 'alloMail.exe'),
 ];
 
 console.log(`\n=== Verificação de Assinatura Digital Windows (alloM@il v${pkg.version}) ===\n`);

@@ -1779,7 +1779,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                     <div>
                       • <strong className="text-slate-300">Backup Offline (.pst):</strong>{' '}
-                      Gravado em <span className="font-mono text-slate-300">Documentos\Arquivos do Anectta MAIL</span>.
+                      Gravado em <span className="font-mono text-slate-300">Documentos\Arquivos do alloM@il</span>.
                     </div>
                   </div>
                 </div>

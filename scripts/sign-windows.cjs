@@ -129,7 +129,7 @@ exports.default = async function signWindows(configuration) {
       args.push('/n', certSubject);
     }
 
-    args.push('/d', 'alloM@il', '/du', 'https://anectta.com', filePath);
+    args.push('/d', 'alloM@il', '/du', 'https://allomail.com.br', filePath);
 
     console.log(`  • [sign-windows] Assinando ${path.basename(filePath)} com SHA-256 + RFC 3161...`);
     execFileSync(signtool, args, { stdio: 'inherit' });

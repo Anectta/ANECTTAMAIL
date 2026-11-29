@@ -1,6 +1,6 @@
 {
-  "name": "anectta-mail",
-  "version": "1.0.348",
+  "name": "allomail",
+  "version": "1.0.349",
   "description": "alloM@il - High Performance Corporate Desktop Email Client",
   "main": "dist-electron/main/main.js",
   "author": "Anectta Enterprise",
@@ -55,7 +55,7 @@
     "vitest": "^5.1.1"
   },
   "build": {
-    "appId": "com.anectta.mail",
+    "appId": "br.com.allomail",
     "productName": "alloM@il",
     "publish": [
       {
@@ -84,7 +84,7 @@
         "nsis"
       ],
       "icon": "build/icon.ico",
-      "executableName": "Anectta MAIL",
+      "executableName": "alloMail",
       "signingHashAlgorithms": [
         "sha256"
       ],

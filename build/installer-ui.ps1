@@ -11,12 +11,16 @@ $ErrorActionPreference = "SilentlyContinue"
 
 if ($IsUpdate -eq 0) {
   try {
-    if ($InstDir -and (Test-Path -LiteralPath (Join-Path $InstDir "Anectta MAIL.exe"))) {
-      $IsUpdate = 1
-    } else {
-      $defaultExe = Join-Path $env:LOCALAPPDATA "Programs\anectta-mail\Anectta MAIL.exe"
-      if (Test-Path -LiteralPath $defaultExe) {
+    # App atual (alloMail.exe) ou a instalacao antiga (Anectta MAIL.exe, ate a v1.0.348)
+    $candidates = @(
+      (Join-Path $env:LOCALAPPDATA "Programs\allomail\alloMail.exe"),
+      (Join-Path $env:LOCALAPPDATA "Programs\anectta-mail\Anectta MAIL.exe")
+    )
+    if ($InstDir) { $candidates = @((Join-Path $InstDir "alloMail.exe")) + $candidates }
+    foreach ($exe in $candidates) {
+      if (Test-Path -LiteralPath $exe) {
         $IsUpdate = 1
+        break
       }
     }
   } catch {}

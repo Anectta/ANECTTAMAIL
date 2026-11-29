@@ -245,7 +245,7 @@ export const BackupSettingsPanel: React.FC<BackupSettingsPanelProps> = ({
             type="text"
             readOnly
             value={effectiveDir}
-            placeholder="Documentos\Anectta MAIL Backups"
+            placeholder="Documentos\alloM@il Backups"
             className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none"
           />
           <button

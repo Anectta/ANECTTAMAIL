@@ -132,7 +132,7 @@ export const StorageSettingsPanel: React.FC = () => {
             type="text"
             value={targetInput}
             onChange={(e) => setTargetInput(e.target.value)}
-            placeholder="Ex.: Z:\AnecttaMail ou \\servidor\compartilhamento\AnecttaMail"
+            placeholder="Ex.: Z:\alloMail ou \\servidor\compartilhamento\alloMail"
             className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-100 focus:outline-none focus:border-brand-500"
           />
           <button

@@ -2110,7 +2110,7 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
                               </div>
                               <div className="text-[11px] text-emerald-400 font-mono truncate">
                                 {storageInfo?.pstFilePath ||
-                                  `C:\\Users\\Amoroso\\Documents\\Arquivos do Anectta MAIL\\${selectedAccount.email}.pst`}
+                                  `C:\\Users\\Amoroso\\Documents\\Arquivos do alloM@il\\${selectedAccount.email}.pst`}
                               </div>
                             </div>
                             <button
@@ -2342,7 +2342,7 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
 
                 <p className="text-[11px] text-slate-400 leading-relaxed">
                   Os e-mails baixados desta conta são gravados automaticamente em um arquivo de dados local na sua pasta{' '}
-                  <strong className="text-slate-200">Documentos\Arquivos do Anectta MAIL</strong> para backup e acesso offline:
+                  <strong className="text-slate-200">Documentos\Arquivos do alloM@il</strong> para backup e acesso offline:
                 </p>
 
                 <div className="p-3 bg-slate-950 rounded-lg border border-slate-800 text-[11px] space-y-1.5 font-mono">
@@ -2350,14 +2350,14 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
                     <span className="text-slate-400 font-sans">Arquivo .PST da Conta:</span>
                     <span className="text-emerald-400 break-all">
                       {storageInfo?.pstFilePath ||
-                        `C:\\Users\\Amoroso\\Documents\\Arquivos do Anectta MAIL\\${selectedAccount.email}.pst`}
+                        `C:\\Users\\Amoroso\\Documents\\Arquivos do alloM@il\\${selectedAccount.email}.pst`}
                     </span>
                   </div>
                   <div className="flex flex-col space-y-0.5 pt-1 border-t border-slate-800/80">
                     <span className="text-slate-400 font-sans">Arquivo .MBOX (Padrão Universal):</span>
                     <span className="text-slate-300 break-all">
                       {storageInfo?.mboxFilePath ||
-                        `C:\\Users\\Amoroso\\Documents\\Arquivos do Anectta MAIL\\${selectedAccount.email}.mbox`}
+                        `C:\\Users\\Amoroso\\Documents\\Arquivos do alloM@il\\${selectedAccount.email}.mbox`}
                     </span>
                   </div>
                   {storageInfo && (

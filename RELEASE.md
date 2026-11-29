@@ -1,4 +1,4 @@
-# Processo de Release — Anectta MAIL
+# Processo de Release — alloM@il
 
 Este documento descreve como uma versão chega aos clientes e como agir quando algo der errado.
 
@@ -24,12 +24,12 @@ Quem executa uma atualização é o código da versão **instalada**. Um defeito
 
 1. Instale a versão nova (N) numa máquina de teste com o instalador da pre-release.
 2. Ative o canal beta nessa máquina: crie o arquivo vazio
-   `%APPDATA%\anectta-mail\beta-channel.flag`
+   `%APPDATA%\allomail\beta-channel.flag`
    (com ele, o app também oferece pre-releases).
 3. Publique uma N+1 qualquer (pode ser só o incremento de versão), que sairá como pre-release.
 4. No app N, aceite a atualização e confirme que:
    - o app fecha, o instalador roda e o app reabre já na N+1;
-   - o `%APPDATA%\anectta-mail\updater.log` registra `Atualização confirmada: N -> N+1`.
+   - o `%APPDATA%\allomail\updater.log` registra `Atualização confirmada: N -> N+1`.
 5. Só então libere a N para os clientes.
 
 ## 3. Canal de resgate (versão com defeito já liberada)
@@ -61,7 +61,7 @@ O botão baixa o instalador direto da release, confere o SHA-512 do `latest.yml`
 
 ## 4. Detecção automática de falha na instalação
 
-Antes de instalar, o app grava `%APPDATA%\anectta-mail\update-attempt.json`. Na abertura seguinte:
+Antes de instalar, o app grava `%APPDATA%\allomail\update-attempt.json`. Na abertura seguinte:
 
 - se a versão subiu → registra sucesso e apaga o arquivo;
 - se continua na mesma versão → registra a falha no `updater.log`;
@@ -69,6 +69,14 @@ Antes de instalar, o app grava `%APPDATA%\anectta-mail\update-attempt.json`. Na 
 
 ## 5. Diagnóstico
 
-- `%APPDATA%\anectta-mail\updater.log`: verificações, downloads, tentativas, falhas e logs internos do electron-updater.
-- `%LOCALAPPDATA%\anectta-mail-updater\pending\`: instalador baixado pelo electron-updater.
+- `%APPDATA%\allomail\updater.log`: verificações, downloads, tentativas, falhas e logs internos do electron-updater.
+- `%LOCALAPPDATA%\allomail-updater\pending\`: instalador baixado pelo electron-updater.
 - `%TEMP%\anectta-mail-rescue\`: instalador baixado pelo canal de resgate.
+
+## 6. Troca de identificador (v1.0.349)
+
+A partir da v1.0.349 o app usa o identificador `br.com.allomail`, a pasta de dados `%APPDATA%\allomail`, o programa em `%LOCALAPPDATA%\Programs\allomail\alloMail.exe` e as pastas `Documentos\Arquivos do alloM@il` e `Documentos\alloM@il Backups`.
+
+- O instalador fecha o `Anectta MAIL.exe`, roda o desinstalador da instalação antiga (sem apagar dados) e só então instala o novo e cria os atalhos.
+- Na primeira abertura, o app **renomeia** as pastas antigas (`%APPDATA%\anectta-mail` e as de Documentos) para as novas. Se não conseguir (arquivo em uso), usa as antigas e tenta de novo na abertura seguinte. O registro fica em `%APPDATA%\allomail\migration.log`.
+- Até a v1.0.348, os caminhos eram `%APPDATA%\anectta-mail\...` e `%LOCALAPPDATA%\anectta-mail-updater\`.
