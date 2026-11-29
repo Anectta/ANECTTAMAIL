@@ -123,7 +123,10 @@ export const VersionSettingsPanel: React.FC = () => {
           <div>
             <div className="text-sm text-white flex items-center gap-1.5">
               <BrandWordmark className="text-[15px]" />
-              <span className="font-semibold tracking-normal">Corporate Desktop</span>
+              <span className="flex flex-col gap-0.5 text-[9.5px] leading-none uppercase tracking-[0.15em] text-slate-400">
+                <span>PERSONAL &amp; CORPORATE</span>
+                <span>DESKTOP | MOBILE</span>
+              </span>
             </div>
             <div className="text-xs text-slate-400 mt-0.5">
               Versão instalada:{' '}

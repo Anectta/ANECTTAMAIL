@@ -132,6 +132,13 @@ $xaml = @"
       </Border.Background>
 
       <Grid>
+        <!-- As linhas vêm antes de qualquer elemento: no XAML o conteúdo do Grid precisa ser contínuo
+             (com o brilho antes daqui, a janela não carregava e o instalador rodava sem tela) -->
+        <Grid.RowDefinitions>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="64"/>
+        </Grid.RowDefinitions>
+
         <!-- Glow ambiente superior central igual à splash -->
         <Ellipse Width="420" Height="420" Margin="0,-210,0,0" VerticalAlignment="Top" HorizontalAlignment="Center" IsHitTestVisible="False" Opacity="0.22">
           <Ellipse.Fill>
@@ -142,10 +149,18 @@ $xaml = @"
           </Ellipse.Fill>
         </Ellipse>
 
-        <Grid.RowDefinitions>
-          <RowDefinition Height="*"/>
-          <RowDefinition Height="64"/>
-        </Grid.RowDefinitions>
+        <!-- Linha do produto, no canto como na tela de abertura do app -->
+        <StackPanel Grid.Row="0" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="26,20,0,0" IsHitTestVisible="False">
+          <TextBlock Text="PERSONAL &amp; CORPORATE"
+                     FontFamily="Segoe UI"
+                     FontSize="10.5"
+                     Foreground="#CC94A3B8"/>
+          <TextBlock Text="DESKTOP | MOBILE"
+                     FontFamily="Segoe UI"
+                     FontSize="10.5"
+                     Foreground="#CC94A3B8"
+                     Margin="0,2,0,0"/>
+        </StackPanel>
 
         <!-- Conteúdo principal -->
         <StackPanel Grid.Row="0" VerticalAlignment="Center" HorizontalAlignment="Center" Width="590" Margin="0,6,0,0">
@@ -338,6 +353,9 @@ if ($LogoPath -and (Test-Path -LiteralPath $LogoPath)) {
 $window.Add_MouseLeftButtonDown({
   try { $window.DragMove() } catch {}
 })
+
+# Na atualização não há "Cancelar": interromper a cópia dos arquivos deixaria o app incompleto
+if ($IsUpdate -eq 1) { $cancelButton.Visibility = [System.Windows.Visibility]::Collapsed }
 
 $cancelButton.Add_Click({
   if ($NsisPid -gt 0) {
