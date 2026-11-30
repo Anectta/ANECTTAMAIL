@@ -149,15 +149,22 @@ export function groupEmailsIntoThreads(
     }
   }
 
-  // 2. Fallback por assunto normalizado (mesma conta + participantes em comum ou prefixo Re:/Enc:)
+  // 2. Fallback pelo assunto SÓ para resposta/encaminhamento (Re:/Enc:...) sem vínculo nos
+  //    cabeçalhos (ex.: cópia enviada sem In-Reply-To): entra na mensagem ANTERIOR mais próxima
+  //    com o mesmo assunto (de preferência com alguém em comum), não em todas.
+  //    E-mails independentes com o mesmo assunto (ex.: um agendamento por e-mail, todos com o
+  //    assunto "Dr Celso Dantas") ficam separados.
   const subjectBuckets = new Map<string, number[]>();
   const participantSets = emails.map(getParticipantSet);
+  const times = emails.map(getEmailTimestampMs);
+  const subjectKey = (email: EmailItem) => {
+    const normSubj = normalizeSubjectForThread(email.subject);
+    return normSubj ? `${email.accountId || ''}::${normSubj}` : '';
+  };
 
   for (let i = 0; i < n; i++) {
-    const email = emails[i];
-    const normSubj = normalizeSubjectForThread(email.subject);
-    if (!normSubj) continue;
-    const key = `${email.accountId || ''}::${normSubj}`;
+    const key = subjectKey(emails[i]);
+    if (!key) continue;
     const bucket = subjectBuckets.get(key);
     if (bucket) {
       bucket.push(i);
@@ -166,21 +173,28 @@ export function groupEmailsIntoThreads(
     }
   }
 
-  for (const indices of subjectBuckets.values()) {
-    if (indices.length < 2) continue;
-    for (let a = 0; a < indices.length; a++) {
-      const idxA = indices[a];
-      for (let b = a + 1; b < indices.length; b++) {
-        const idxB = indices[b];
-        if (find(idxA) === find(idxB)) continue;
-        const eitherIsReply =
-          hasReplyOrForwardPrefix(emails[idxA].subject) ||
-          hasReplyOrForwardPrefix(emails[idxB].subject);
-        if (eitherIsReply || sharesParticipant(participantSets[idxA], participantSets[idxB])) {
-          union(idxA, idxB);
-        }
+  for (let i = 0; i < n; i++) {
+    const email = emails[i];
+    if (!hasReplyOrForwardPrefix(email.subject)) continue;
+    const hasHeaderLink =
+      Boolean(normalizeMessageId(email.inReplyToHeader)) ||
+      (Array.isArray(email.referencesHeader) && email.referencesHeader.some((r) => normalizeMessageId(r)));
+    if (hasHeaderLink) continue;
+    const bucket = subjectBuckets.get(subjectKey(email));
+    if (!bucket || bucket.length < 2) continue;
+    let best = -1;
+    let bestShares = false;
+    for (const j of bucket) {
+      if (j === i || times[j] > times[i]) continue;
+      const shares = sharesParticipant(participantSets[i], participantSets[j]);
+      const better =
+        best === -1 || (shares && !bestShares) || (shares === bestShares && times[j] > times[best]);
+      if (better) {
+        best = j;
+        bestShares = shares;
       }
     }
+    if (best >= 0) union(best, i);
   }
 
   // 3. Monta os grupos de conversas
