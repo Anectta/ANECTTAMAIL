@@ -176,14 +176,14 @@ export function analyzePhishing(src: PhishingSource, trustedSenders?: Set<string
   // 2. Domínio do remetente que imita uma marca
   for (const b of BRANDS) {
     if (b.token && senderHost.includes(b.token) && !isOfficial(senderHost, b.domains)) {
-      danger.push(`O endereço do remetente (${senderHost}) imita ${b.label}.`);
+      danger.push(`O endereço do remetente (${senderHost}) se parece com o de ${b.label}, mas não é oficial.`);
       break;
     }
   }
 
   // 2b. Domínio do remetente disfarçado (Punycode ou letras de outro alfabeto)
   if (senderHost.split('.').some((l) => l.startsWith('xn--')) || /[^\x00-\x7f]/.test(senderHost)) {
-    danger.push(`O endereço do remetente (${senderHost}) usa caracteres disfarçados, que podem imitar outro domínio.`);
+    danger.push(`O endereço do remetente (${senderHost}) usa caracteres incomuns, que podem se passar por outro domínio.`);
   }
 
   // 3. Links
@@ -191,7 +191,7 @@ export function analyzePhishing(src: PhishingSource, trustedSenders?: Set<string
   const seen = new Set<string>();
   for (const l of links) {
     if (l.shownHost && baseDomain(l.shownHost) !== baseDomain(l.host)) {
-      const msg = `Um link mostra "${l.shownHost}", mas leva a "${l.host}".`;
+      const msg = `O link exibido ("${l.shownHost}") direciona para outro endereço ("${l.host}").`;
       if (!seen.has(msg)) danger.push(msg);
       seen.add(msg);
     }
@@ -201,10 +201,10 @@ export function analyzePhishing(src: PhishingSource, trustedSenders?: Set<string
     if (!l.host) continue;
     if (isIpHost(l.host)) weakLinkReasons.add(`Há link para endereço numérico (${l.host}).`);
     else if (SHORTENERS.has(l.host) || SHORTENERS.has(baseDomain(l.host))) weakLinkReasons.add(`Há link encurtado (${l.host}), que esconde o destino.`);
-    if (l.host.split('.').some((p) => p.startsWith('xn--'))) danger.push(`Um link usa endereço disfarçado (${l.host}).`);
+    if (l.host.split('.').some((p) => p.startsWith('xn--'))) danger.push(`Um link usa um endereço com caracteres incomuns (${l.host}).`);
     for (const b of BRANDS) {
       if (b.token && l.host.includes(b.token) && !isOfficial(l.host, b.domains)) {
-        danger.push(`Um link leva a "${l.host}", que imita ${b.label}.`);
+        danger.push(`Um link direciona para "${l.host}", que se parece com ${b.label}, mas não é um site oficial.`);
         break;
       }
     }
@@ -214,7 +214,7 @@ export function analyzePhishing(src: PhishingSource, trustedSenders?: Set<string
   // 4. Pressão para agir (só conta se houver link)
   const text = norm(`${src.subject || ''}\n${src.body || ''}\n${src.bodyHtml ? src.bodyHtml.replace(/<[^>]+>/g, ' ') : ''}`);
   const urgent = URGENCY_RE.test(text);
-  if (urgent && links.length > 0) weak.push('O e-mail pressiona você a agir com urgência (bloqueio, senha, dados).');
+  if (urgent && links.length > 0) weak.push('A mensagem tenta criar um senso de urgência (sobre bloqueio, senha ou dados).');
 
   // 4b. O servidor não confirmou o remetente (SPF/DKIM/DMARC)
   if (authLevel(src.authResults) === 'fail') {
@@ -224,7 +224,7 @@ export function analyzePhishing(src: PhishingSource, trustedSenders?: Set<string
   // 5. Anexo executável
   for (const a of src.attachments || []) {
     if (DANGEROUS_EXT.test(a.name || '')) {
-      danger.push(`O anexo "${a.name}" é um programa executável, que pode instalar vírus.`);
+      danger.push(`O anexo "${a.name}" é um programa (executável). Só abra se tiver certeza de quem enviou.`);
       break;
     }
   }

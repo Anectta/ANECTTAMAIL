@@ -16,7 +16,17 @@ describe('golpes típicos', () => {
   it('domínio que imita a marca', () => {
     const r = analyzePhishing({ sender: 'Atendimento', senderEmail: 'nao-responda@nubank-seguranca.net', body: 'Olá' });
     expect(r.level).toBe('danger');
-    expect(r.reasons.join(' ')).toContain('imita Nubank');
+    expect(r.reasons.join(' ')).toContain('se parece com o de Nubank');
+  });
+
+  it('motivo de urgência em tom calmo', () => {
+    const r = analyzePhishing({
+      sender: 'Suporte',
+      senderEmail: 'avisos@algumsite.com',
+      subject: 'Último aviso',
+      body: 'Sua conta será bloqueada. Confirme seus dados em https://bit.ly/abc123',
+    });
+    expect(r.reasons).toContain('A mensagem tenta criar um senso de urgência (sobre bloqueio, senha ou dados).');
   });
 
   it('anexo executável', () => {

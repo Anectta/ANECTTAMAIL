@@ -64,8 +64,7 @@ import {
   FilledTrash,
 } from './ActionIcons';
 import { ShieldActions, type ShieldActionItem } from './ShieldActions';
-import iconGolpe from '../assets/escudo/escudo-golpe.png';
-import iconSuspeito from '../assets/escudo/escudo-suspeito.png';
+import iconAtencao from '../assets/escudo/escudo-atencao.svg';
 import iconDesvio from '../assets/escudo/escudo-desvio.png';
 import iconBloqueio from '../assets/escudo/escudo-bloqueio.png';
 import iconProtecao from '../assets/escudo/escudo-protecao.png';
@@ -383,7 +382,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
       return;
     }
     const warnings = linkWarnings(href, shownText);
-    if (phishingReport.level === 'danger') warnings.push('Este e-mail tem sinais de golpe.');
+    if (phishingReport.level === 'danger') warnings.push('Este e-mail tem sinais de risco.');
     const host = hostOf(href);
     if (warnings.length === 0 && (!confirmExternalLinks || trustedHosts.has(host))) {
       openUrlNow(href);
@@ -815,23 +814,23 @@ export const EmailView: React.FC<EmailViewProps> = ({
   const panelTitle = (text: string) => <div className="shield-panel-title text-sm font-bold">{text}</div>;
   const panelBtn = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors';
 
+  // Aviso em tom calmo (escudo laranja de atenção, sem piscar), igual para "suspeito" e "perigoso":
+  // os motivos listados já mostram o que foi encontrado.
   if (phishingReport.level !== 'none') {
-    const danger = phishingReport.level === 'danger';
     shieldItems.push({
       key: 'golpe',
-      icon: <img src={danger ? iconGolpe : iconSuspeito} alt="" draggable={false} className="w-[18px] h-[18px] object-contain" />,
-      label: danger ? 'Possível golpe' : 'E-mail suspeito',
-      tone: danger ? 'golpe' : 'suspeito',
+      icon: <img src={iconAtencao} alt="" draggable={false} className="w-[18px] h-[18px] object-contain" />,
+      label: 'E-mail suspeito',
+      tone: 'suspeito',
       kind: 'plain',
-      pulse: danger,
-      title: danger ? 'Escudo Anectta: possível golpe — clique para ver os motivos' : 'Escudo Anectta: e-mail suspeito',
+      pulse: false,
+      title: 'Escudo Anectta: e-mail suspeito — clique para ver os detalhes',
       render: (close) => (
         <>
-          {panelTitle(danger ? 'Possível golpe' : 'E-mail suspeito')}
+          {panelTitle('Atenção com esta mensagem')}
           <p>
-            {danger
-              ? 'Não clique em links, não abra anexos e não informe senhas ou dados.'
-              : 'Tenha cuidado com links e pedidos de dados.'}
+            Identificamos sinais de risco neste e-mail. Para sua segurança, evite clicar em links, baixar anexos ou
+            compartilhar dados pessoais.
           </p>
           <ul className="list-disc pl-5 space-y-0.5 text-slate-300">
             {phishingReport.reasons.map((r) => (
@@ -863,7 +862,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
               className={`${panelBtn} border border-white/20 hover:bg-white/10`}
               title="Não mostrar este aviso para mensagens deste remetente"
             >
-              Não é golpe
+              É seguro
             </button>
           </div>
         </>
