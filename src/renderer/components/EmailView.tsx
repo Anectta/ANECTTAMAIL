@@ -126,7 +126,8 @@ const actionTile = (tone: ActionTone, active = false) => ({
   style: { ['--tile-color' as string]: ACTION_TONES[tone] } as React.CSSProperties,
 });
 
-const ACTION_ICON = 'w-[16px] h-[16px] shrink-0';
+// 21 px = 16 px + 30% (o botão continua com 32 px, então a barra não muda de altura)
+const ACTION_ICON = 'w-[21px] h-[21px] shrink-0';
 
 /** Ícone do botão "Mais ações": grade 3x3 de pontos coloridos. */
 const MoreActionsDotsIcon: React.FC = () => {

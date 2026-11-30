@@ -1788,7 +1788,8 @@ button:hover > span > .shield-tile-danger { filter: brightness(1.08); }
 .clean-white .brand-wm-dark { display: inline-block; }
 
 /* Escudo Anectta na barra de ações: mesmo botão das outras ações */
-.shield-toolbar .action-tile img { width: 18px; height: 18px; }
+/* 23 px = 18 px + 30%, na mesma proporção dos outros ícones da barra */
+.shield-toolbar .action-tile img { width: 23px; height: 23px; }
 .shield-pulse-tile { border-radius: 7px; }
 .shield-badge-tile { top: -6px; right: -6px; }
 .shield-toolbar-sep { width: 1px; height: 22px; background: rgba(148, 163, 184, 0.35); }
