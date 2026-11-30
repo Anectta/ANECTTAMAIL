@@ -16,6 +16,8 @@ export interface ShieldActionItem {
   kind: ShieldKind;
   /** Pulsar ao abrir o e-mail (alertas de perigo). */
   pulse?: boolean;
+  /** Continua pulsando (sem parar depois de alguns segundos) até a pessoa abrir o painel deste aviso. */
+  keepPulsing?: boolean;
   /** Número pequeno no canto (ex.: quantas imagens foram bloqueadas). */
   count?: number;
   /** Texto do tooltip. */
@@ -36,6 +38,8 @@ export const ShieldActions: React.FC<{
 }> = ({ items, resetKey, variant = 'card' }) => {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [pulseOn, setPulseOn] = useState(true);
+  // Avisos "keepPulsing" já abertos neste e-mail (param de pulsar)
+  const [seenKeys, setSeenKeys] = useState<Set<string>>(() => new Set());
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   // Posição do ícone clicado (o painel da barra abre solto, por cima de tudo, sempre dentro da janela)
@@ -45,6 +49,7 @@ export const ShieldActions: React.FC<{
   useEffect(() => {
     setOpenKey(null);
     setPulseOn(true);
+    setSeenKeys(new Set());
     const t = window.setTimeout(() => setPulseOn(false), 6000);
     return () => window.clearTimeout(t);
   }, [resetKey]);
@@ -70,6 +75,10 @@ export const ShieldActions: React.FC<{
 
   if (items.length === 0) return null;
   const open = items.find((i) => i.key === openKey) || null;
+  const isPulsing = (item: ShieldActionItem) =>
+    item.keepPulsing ? !seenKeys.has(item.key) && openKey !== item.key : (item.pulse ?? item.kind === 'danger') && pulseOn;
+  const markSeen = (key: string) =>
+    setSeenKeys((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
 
   if (variant === 'toolbar') {
     return (
@@ -83,6 +92,7 @@ export const ShieldActions: React.FC<{
               onClick={(e) => {
                 setAnchor(e.currentTarget.getBoundingClientRect());
                 setOpenKey(isOpen ? null : item.key);
+                markSeen(item.key);
               }}
               title={item.title || item.label}
               aria-label={item.label}
@@ -90,9 +100,7 @@ export const ShieldActions: React.FC<{
               className={`action-tile${isOpen ? ' is-active' : ''} shield-tone-${item.tone} relative w-8 h-8 shrink-0 flex items-center justify-center rounded-[7px] border transition-all duration-150`}
               style={{ ['--tile-color' as string]: 'var(--sc)' } as React.CSSProperties}
             >
-              {(item.pulse ?? item.kind === 'danger') && pulseOn && (
-                <span className="shield-pulse shield-pulse-tile animate-ping" aria-hidden="true" />
-              )}
+              {isPulsing(item) && <span className="shield-pulse shield-pulse-tile animate-ping" aria-hidden="true" />}
               {item.icon}
               {/* Nome embaixo do ícone (a barra de ações esconde quando não cabe) */}
               <span className="action-tile-label">{item.label}</span>
@@ -138,16 +146,17 @@ export const ShieldActions: React.FC<{
           <button
             key={item.key}
             type="button"
-            onClick={() => setOpenKey(isOpen ? null : item.key)}
+            onClick={() => {
+              setOpenKey(isOpen ? null : item.key);
+              markSeen(item.key);
+            }}
             title={item.title || item.label}
             aria-expanded={isOpen}
             className={`shield-btn shield-tone-${item.tone} flex flex-col items-center gap-1 w-[70px] cursor-pointer`}
           >
             <span className="relative inline-flex">
               <span className={`shield-tile shield-tile-${item.kind} ${isOpen ? 'shield-tile-open' : ''}`}>
-                {(item.pulse ?? item.kind === 'danger') && pulseOn && (
-                  <span className="shield-pulse animate-ping" aria-hidden="true" />
-                )}
+                {isPulsing(item) && <span className="shield-pulse animate-ping" aria-hidden="true" />}
                 {item.icon}
               </span>
               {typeof item.count === 'number' && item.count > 0 && (

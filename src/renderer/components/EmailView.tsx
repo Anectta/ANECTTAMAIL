@@ -814,16 +814,16 @@ export const EmailView: React.FC<EmailViewProps> = ({
   const panelTitle = (text: string) => <div className="shield-panel-title text-sm font-bold">{text}</div>;
   const panelBtn = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors';
 
-  // Aviso em tom calmo (escudo laranja de atenção, sem piscar), igual para "suspeito" e "perigoso":
-  // os motivos listados já mostram o que foi encontrado.
+  // Aviso em tom calmo (envelope laranja de atenção), igual para "suspeito" e "perigoso":
+  // os motivos listados já mostram o que foi encontrado. Pisca até a pessoa abrir o aviso.
   if (phishingReport.level !== 'none') {
     shieldItems.push({
       key: 'golpe',
       icon: <img src={iconAtencao} alt="" draggable={false} className="w-[18px] h-[18px] object-contain" />,
-      label: 'E-mail suspeito',
+      label: 'Atenção',
       tone: 'suspeito',
       kind: 'plain',
-      pulse: false,
+      keepPulsing: true,
       title: 'Escudo Anectta: e-mail suspeito — clique para ver os detalhes',
       render: (close) => (
         <>
