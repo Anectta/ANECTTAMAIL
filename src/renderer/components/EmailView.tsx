@@ -1174,6 +1174,39 @@ export const EmailView: React.FC<EmailViewProps> = ({
             )}
             <span className="action-tile-label">Traduzir</span>
           </button>
+
+          {/* Contato: salva o remetente nos Contatos (destacado quando ele já está salvo) */}
+          {email.senderEmail && onAddContact && (
+            isSenderSaved ? (
+              <button
+                type="button"
+                {...actionTile('indigo', true)}
+                className={`${actionTile('indigo', true).className} cursor-default`}
+                title={`${email.senderEmail} já está nos seus Contatos`}
+                aria-label="Contato (já salvo)"
+              >
+                <UserCheck className={ACTION_ICON} />
+                <span className="action-tile-label">Contato</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  soundService.play('click');
+                  onAddContact({
+                    name: email.sender || email.senderEmail,
+                    email: email.senderEmail,
+                  });
+                }}
+                {...actionTile('indigo')}
+                title={`Salvar ${email.senderEmail} nos seus Contatos`}
+                aria-label="Contato"
+              >
+                <UserPlus className={ACTION_ICON} />
+                <span className="action-tile-label">Contato</span>
+              </button>
+            )
+          )}
         </div>
 
         {/* Botão "Mais ações" com menu suspenso em duas colunas */}
@@ -2284,34 +2317,6 @@ export const EmailView: React.FC<EmailViewProps> = ({
               >
                 <span>{isVipSender ? '⭐ VIP' : '☆ Marcar VIP'}</span>
               </button>
-            )}
-
-            {email.senderEmail && onAddContact && (
-              isSenderSaved ? (
-                <span
-                  className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0"
-                  title="Remetente já cadastrado nos seus Contatos"
-                >
-                  <UserCheck className="w-3.5 h-3.5" />
-                  <span>Nos Contatos</span>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundService.play('click');
-                    onAddContact({
-                      name: email.sender || email.senderEmail,
-                      email: email.senderEmail,
-                    });
-                  }}
-                  title={`Salvar ${email.senderEmail} nos seus Contatos`}
-                  className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-brand-500/15 hover:bg-brand-500/25 text-brand-300 border border-brand-500/30 transition-colors cursor-pointer shrink-0"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>Incluir nos Contatos</span>
-                </button>
-              )
             )}
           </div>
         </div>
