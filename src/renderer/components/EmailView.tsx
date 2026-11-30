@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import {
   Archive,
   Reply,
@@ -509,6 +509,44 @@ export const EmailView: React.FC<EmailViewProps> = ({
   }, [email?.id]);
   const [isTrackingOpen, setIsTrackingOpen] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+
+  // Barra de ações: nome embaixo de cada ícone quando tudo cabe numa linha; em janela ou painel
+  // estreito, só os ícones (o nome continua no tooltip). Volta a mostrar os nomes quando houver espaço.
+  const actionBarRef = useRef<HTMLDivElement>(null);
+  const [actionLabelsFit, setActionLabelsFit] = useState(true);
+  const labeledBarWidthRef = useRef(0);
+  // Outro e-mail (os botões mudam): mede de novo com os nomes
+  useLayoutEffect(() => {
+    setActionLabelsFit(true);
+  }, [email?.id]);
+  useLayoutEffect(() => {
+    const bar = actionBarRef.current;
+    if (!bar || typeof ResizeObserver === 'undefined') return;
+    const groups = Array.from(bar.children) as HTMLElement[];
+    const measure = (fromGroup: boolean) => {
+      const labeled = bar.classList.contains('is-labeled');
+      // Sem os nomes os grupos encolhem; isso não deve fazer os nomes voltarem
+      if (fromGroup && !labeled) return;
+      const cs = getComputedStyle(bar);
+      const available = bar.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      if (labeled) {
+        const gap = parseFloat(cs.columnGap) || 0;
+        labeledBarWidthRef.current =
+          groups.reduce((sum, g) => sum + g.scrollWidth, 0) + gap * Math.max(0, groups.length - 1);
+      }
+      const fits = labeledBarWidthRef.current > 0 && labeledBarWidthRef.current <= available;
+      setActionLabelsFit((prev) => (prev === fits ? prev : fits));
+    };
+    measure(false);
+    const barObserver = new ResizeObserver(() => measure(false));
+    barObserver.observe(bar);
+    const groupObserver = new ResizeObserver(() => measure(true));
+    groups.forEach((g) => groupObserver.observe(g));
+    return () => {
+      barObserver.disconnect();
+      groupObserver.disconnect();
+    };
+  }, [actionLabelsFit, email?.id]);
   const [isPrivacyPopoverOpen, setIsPrivacyPopoverOpen] = useState(false);
   const [privacyPopoverPos, setPrivacyPopoverPos] = useState<{ top: number; left: number }>({
     top: 64,
@@ -985,10 +1023,13 @@ export const EmailView: React.FC<EmailViewProps> = ({
 
   return (
     <main className="flex-1 bg-slate-950 flex flex-col h-full overflow-hidden select-text">
-      {/* Barra de ações: botões quadrados só com ícone, cada ação com sua cor (nome no tooltip) */}
-      <div className="border-b border-slate-800/80 px-5 py-2.5 flex items-center gap-3 flex-wrap shrink-0 bg-slate-950/60">
+      {/* Barra de ações: cada ação com sua cor e o nome embaixo (só o ícone quando não cabe) */}
+      <div
+        ref={actionBarRef}
+        className={`email-action-bar${actionLabelsFit ? ' is-labeled' : ''} border-b border-slate-800/80 px-5 py-2.5 flex items-center gap-3 flex-wrap shrink-0 bg-slate-950/60`}
+      >
         {/* Grupo Esquerdo: Voltar, Responder, Responder a Todos, Encaminhar */}
-        <div className="flex items-center flex-wrap gap-2">
+        <div className={`flex ${actionLabelsFit ? 'gap-1 items-start flex-nowrap' : 'gap-2 items-center flex-wrap'}`}>
           {onBackToList && (
             <button
               type="button"
@@ -998,6 +1039,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
               aria-label="Voltar para a lista de e-mails"
             >
               <ArrowLeft className={ACTION_ICON} />
+              <span className="action-tile-label">Voltar</span>
             </button>
           )}
 
@@ -1009,6 +1051,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
             aria-label={email.folder === 'drafts' ? 'Continuar editando' : 'Responder'}
           >
             <Reply className={ACTION_ICON} />
+            <span className="action-tile-label">{email.folder === 'drafts' ? 'Editar' : 'Responder'}</span>
           </button>
 
           {onReplyAll && (
@@ -1020,6 +1063,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
               aria-label="Responder a Todos"
             >
               <ReplyAll className={ACTION_ICON} />
+              <span className="action-tile-label">Responder a todos</span>
             </button>
           )}
 
@@ -1032,12 +1076,13 @@ export const EmailView: React.FC<EmailViewProps> = ({
               aria-label="Encaminhar"
             >
               <Forward className={ACTION_ICON} />
+              <span className="action-tile-label">Encaminhar</span>
             </button>
           )}
         </div>
 
         {/* Grupo Direito: Arquivar, Excluir, Imprimir, Spam, Adiar, Follow-up, Tarefa, Traduzir, CRM e Mais */}
-        <div className="ml-auto flex items-center flex-wrap gap-2">
+        <div className={`ml-auto flex ${actionLabelsFit ? 'gap-1 items-start flex-nowrap' : 'gap-2 items-center flex-wrap'}`}>
           {/* Escudo Anectta: só aparecem quando a situação existe */}
           {shieldIcons && (
             <>
@@ -1053,6 +1098,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
             aria-label="Arquivar"
           >
             <FilledArchive className={ACTION_ICON} />
+            <span className="action-tile-label">Arquivar</span>
           </button>
 
           <button
@@ -1069,6 +1115,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
             aria-label="Excluir"
           >
             <FilledTrash className={ACTION_ICON} />
+            <span className="action-tile-label">Excluir</span>
           </button>
 
           <button
@@ -1080,6 +1127,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
             aria-label="Imprimir"
           >
             {isPrinting ? <Loader2 className={`${ACTION_ICON} animate-spin`} /> : <FilledPrinter className={ACTION_ICON} />}
+            <span className="action-tile-label">Imprimir</span>
           </button>
 
           {email.folder !== 'junk' && onMarkSpam && (
@@ -1091,6 +1139,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
               aria-label="Marcar como Spam"
             >
               <FilledOctagonAlert className={ACTION_ICON} />
+              <span className="action-tile-label">Spam</span>
             </button>
           )}
 
@@ -1103,6 +1152,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
               aria-label="Não é Spam"
             >
               <FilledCheckCircle className={ACTION_ICON} />
+              <span className="action-tile-label">Não é spam</span>
             </button>
           )}
 
@@ -1122,6 +1172,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
               aria-label="Adiar"
             >
               <FilledClock className={ACTION_ICON} />
+              <span className="action-tile-label">Adiar</span>
             </button>
             {isSnoozeMenuOpen && onSnoozeWithTime && (
               <>
@@ -1218,6 +1269,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                 aria-label="Follow-up"
               >
                 <FilledBellRing className={ACTION_ICON} />
+                <span className="action-tile-label">Lembrete</span>
               </button>
               {isFollowUpMenuOpen && (
                 <>
@@ -1259,6 +1311,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
               aria-label="Criar tarefa"
             >
               <FilledCheckSquare className={ACTION_ICON} />
+              <span className="action-tile-label">Tarefa</span>
             </button>
           )}
 
@@ -1275,6 +1328,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
             ) : (
               <Languages className={ACTION_ICON} />
             )}
+            <span className="action-tile-label">Traduzir</span>
           </button>
 
           {onToggleContactContext && !isModalMode && (
@@ -1286,6 +1340,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
               aria-label="CRM e Notas"
             >
               <FilledPanelRight className={ACTION_ICON} />
+              <span className="action-tile-label">CRM e Notas</span>
             </button>
           )}
         </div>
@@ -1305,6 +1360,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
             aria-label="Mais ações"
           >
             <MoreActionsDotsIcon />
+            <span className="action-tile-label">Mais</span>
           </button>
 
           {isMoreMenuOpen && (

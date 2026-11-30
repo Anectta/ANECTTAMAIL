@@ -1581,6 +1581,42 @@ html body .action-tile.is-active {
   border-color: transparent !important;
   background-color: color-mix(in srgb, var(--tile-color) 14%, transparent) !important;
 }
+/* Nome embaixo de cada ícone. O EmailView liga ".is-labeled" só quando tudo cabe numa linha;
+   em janela ou painel estreito ficam só os ícones (o nome continua no tooltip). */
+.action-tile-label {
+  display: none;
+}
+.email-action-bar.is-labeled :is(.action-tile, #action-tile-nome) {
+  width: auto !important;
+  height: auto !important;
+  min-width: 2rem;
+  padding: 5px 5px 4px !important;
+  flex-direction: column;
+  gap: 5px;
+}
+.email-action-bar.is-labeled :is(.action-tile-label, #action-tile-nome) {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.15;
+  font-weight: 500;
+  white-space: nowrap;
+  color: #cbd5e1 !important;
+}
+.clean-white .email-action-bar.is-labeled :is(.action-tile-label, #action-tile-nome) {
+  color: #475569 !important;
+}
+/* Escudo: nomes mais longos quebram em até duas linhas */
+.email-action-bar.is-labeled .shield-toolbar {
+  align-items: flex-start;
+}
+.email-action-bar.is-labeled .shield-toolbar :is(.action-tile-label, #action-tile-nome) {
+  white-space: normal;
+  max-width: 84px;
+  text-align: center;
+}
+.email-action-bar.is-labeled .shield-toolbar-sep {
+  align-self: center;
+}
 
 /* Temas claros: no item de pasta SELECIONADO, o número de não lidos (bolinha
    colorida) fica branco. A regra da pasta ativa pinta todos os spans com a cor

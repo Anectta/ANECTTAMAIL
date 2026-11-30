@@ -94,6 +94,8 @@ export const ShieldActions: React.FC<{
                 <span className="shield-pulse shield-pulse-tile animate-ping" aria-hidden="true" />
               )}
               {item.icon}
+              {/* Nome embaixo do ícone (a barra de ações esconde quando não cabe) */}
+              <span className="action-tile-label">{item.label}</span>
               {typeof item.count === 'number' && item.count > 0 && (
                 <span className="shield-badge shield-badge-tile">{item.count > 99 ? '99+' : item.count}</span>
               )}
