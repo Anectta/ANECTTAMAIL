@@ -59,6 +59,7 @@ import {
 import { EmailThread, groupEmailsIntoThreads } from '../utils/threadUtils';
 import type { BackfillProgress } from '../hooks/useMailBackfill';
 import type { MailImportJob } from '../hooks/useBackgroundMailImport';
+import { isOutgoingFolder, parseRecipients } from '../utils/recipientLabel';
 
 /** Texto do aviso de importação em segundo plano, por tipo de arquivo. */
 const IMPORT_MODE_LABEL: Record<string, string> = {
@@ -436,7 +437,9 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
           const s = advSender.trim().toLowerCase();
           const hit =
             (item.sender || '').toLowerCase().includes(s) ||
-            (item.senderEmail || '').toLowerCase().includes(s);
+            (item.senderEmail || '').toLowerCase().includes(s) ||
+            // Itens Enviados: a lista mostra o destinatário, então a busca também acha por ele
+            (isOutgoingFolder(item.folder) && (item.recipient || '').toLowerCase().includes(s));
           if (!hit) return false;
         }
         if (advHasAttachment && !hasAnyAttachment) {
@@ -1632,11 +1635,19 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                           : email.attachments && email.attachments.length > 0
                           ? filterRealAttachments(email.attachments, email.bodyHtml).length > 0
                           : Boolean(email.hasAttachment);
+                        // Itens Enviados, Rascunhos e Caixa de Saída: mostra PARA QUEM foi (não você)
+                        const outgoing = !isThread && isOutgoingFolder(email.folder);
+                        const toList = outgoing ? parseRecipients(email.recipient) : [];
+                        const firstTo = toList[0];
                         const senderDisplay = isThread
                           ? thread!.participants.length <= 2
                             ? thread!.participants.join(', ')
                             : `${thread!.participants[0]}, ${thread!.participants[thread!.participants.length - 1]}`
+                          : outgoing
+                          ? `Para: ${toList.map((r) => r.name).join(', ') || '(sem destinatário)'}`
                           : email.sender;
+                        const avatarName = firstTo ? firstTo.name : email.sender;
+                        const avatarEmail = firstTo ? firstTo.email || firstTo.name : email.senderEmail || email.sender;
 
                         return (
                           <div
@@ -1717,9 +1728,9 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                           {/* Sender Avatar */}
                           <div className="shrink-0 pt-0.5">
                             <SenderAvatar
-                              name={email.sender}
-                              email={email.senderEmail || email.sender}
-                              avatar={email.avatar}
+                              name={avatarName}
+                              email={avatarEmail}
+                              avatar={firstTo ? undefined : email.avatar}
                               size={36}
                             />
                           </div>
@@ -1741,7 +1752,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                 >
                                   {senderDisplay}
                                 </span>
-                                {vipEmails?.has((email.senderEmail || '').trim().toLowerCase()) && (
+                                {vipEmails?.has(((firstTo ? firstTo.email : email.senderEmail) || '').trim().toLowerCase()) && (
                                   <span
                                     className="px-1 py-0 rounded text-[9px] font-bold bg-amber-400/20 text-amber-300 border border-amber-400/40 shrink-0"
                                     title="Contato VIP"
