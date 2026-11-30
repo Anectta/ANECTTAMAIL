@@ -11,6 +11,7 @@ import { SimplePop3Client } from './pop3Client';
 import { isTlsHostTrusted } from './tlsTrust';
 import { implicitTls } from './mailSecurity';
 import { getDataStorageDir } from './storagePath';
+import { smtpEhloName } from './smtpEhlo';
 
 export interface MailServerConfig {
   protocol?: 'imap' | 'pop3';
@@ -2393,10 +2394,8 @@ export class MailService {
     }
 
     let lastError = '';
-    const ehloHostname =
-      userDomain && userDomain !== 'terra.com.br'
-        ? userDomain
-        : 'client.anecttamail.local';
+    // Mesmo nome de apresentação usado no teste da conta (connectionTest)
+    const ehloHostname = smtpEhloName(user);
 
     for (const candidate of candidates) {
       try {

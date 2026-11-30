@@ -3,6 +3,7 @@ import nodemailer from 'nodemailer';
 import { isTlsHostTrusted } from './tlsTrust';
 import { implicitTls } from './mailSecurity';
 import { MailService } from './mailService';
+import { smtpEhloName } from './smtpEhlo';
 
 /**
  * Teste completo de uma conta: entrada (IMAP/POP3) e saída (SMTP) separadamente, com login,
@@ -179,6 +180,8 @@ async function testPop3(server: TestServerInput, user: string, pass: string, ema
 async function testSmtp(server: TestServerInput, user: string, pass: string, email: string): Promise<TestStepResult> {
   const secure = server.port === 465 ? true : server.port === 587 || server.port === 25 ? false : server.security === 'ssl';
   const transporter = nodemailer.createTransport({
+    // Mesmo nome de apresentação do envio de verdade (sem ele, PCs sem ponto no nome viram "[127.0.0.1]")
+    name: smtpEhloName(user),
     host: server.host,
     port: server.port,
     secure,
