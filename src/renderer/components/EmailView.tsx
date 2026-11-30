@@ -510,32 +510,41 @@ export const EmailView: React.FC<EmailViewProps> = ({
   const [isTrackingOpen, setIsTrackingOpen] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
 
-  // Barra de ações: nome embaixo de cada ícone quando tudo cabe numa linha; em janela ou painel
-  // estreito, só os ícones (o nome continua no tooltip). Volta a mostrar os nomes quando houver espaço.
+  // Barra de ações: nome SEMPRE embaixo de cada ícone. O tamanho se ajusta à largura do painel:
+  //  - 'full': tamanho normal, numa linha;
+  //  - 'compact': letra menor e nomes longos em duas linhas, ainda numa linha só;
+  //  - 'wrap': painel muito estreito — compacto e a barra quebra em duas linhas.
   const actionBarRef = useRef<HTMLDivElement>(null);
-  const [actionLabelsFit, setActionLabelsFit] = useState(true);
-  const labeledBarWidthRef = useRef(0);
-  // Outro e-mail (os botões mudam): mede de novo com os nomes
+  const [actionBarMode, setActionBarMode] = useState<'full' | 'compact' | 'wrap'>('full');
+  const actionBarWidthsRef = useRef<{ full: number; compact: number }>({ full: 0, compact: 0 });
+  // Outro e-mail (os botões mudam): mede de novo a partir do tamanho normal
   useLayoutEffect(() => {
-    setActionLabelsFit(true);
+    actionBarWidthsRef.current = { full: 0, compact: 0 };
+    setActionBarMode('full');
   }, [email?.id]);
   useLayoutEffect(() => {
     const bar = actionBarRef.current;
     if (!bar || typeof ResizeObserver === 'undefined') return;
     const groups = Array.from(bar.children) as HTMLElement[];
     const measure = (fromGroup: boolean) => {
-      const labeled = bar.classList.contains('is-labeled');
-      // Sem os nomes os grupos encolhem; isso não deve fazer os nomes voltarem
-      if (fromGroup && !labeled) return;
+      const mode = (bar.dataset.mode || 'full') as 'full' | 'compact' | 'wrap';
+      // Quebrando linha, os grupos mudam de tamanho sozinhos; isso não é medida
+      if (fromGroup && mode === 'wrap') return;
       const cs = getComputedStyle(bar);
       const available = bar.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      if (labeled) {
+      const widths = actionBarWidthsRef.current;
+      if (mode !== 'wrap') {
+        // Largura natural numa linha (os grupos não quebram linha nestes modos)
         const gap = parseFloat(cs.columnGap) || 0;
-        labeledBarWidthRef.current =
-          groups.reduce((sum, g) => sum + g.scrollWidth, 0) + gap * Math.max(0, groups.length - 1);
+        widths[mode] = groups.reduce((sum, g) => sum + g.scrollWidth, 0) + gap * Math.max(0, groups.length - 1);
       }
-      const fits = labeledBarWidthRef.current > 0 && labeledBarWidthRef.current <= available;
-      setActionLabelsFit((prev) => (prev === fits ? prev : fits));
+      const next =
+        widths.full > 0 && widths.full <= available
+          ? 'full'
+          : widths.compact === 0 || widths.compact <= available
+          ? 'compact'
+          : 'wrap';
+      setActionBarMode((prev) => (prev === next ? prev : next));
     };
     measure(false);
     const barObserver = new ResizeObserver(() => measure(false));
@@ -546,7 +555,13 @@ export const EmailView: React.FC<EmailViewProps> = ({
       barObserver.disconnect();
       groupObserver.disconnect();
     };
-  }, [actionLabelsFit, email?.id]);
+  }, [actionBarMode, email?.id]);
+  const actionGroupClass =
+    actionBarMode === 'full'
+      ? 'gap-1 items-start flex-nowrap'
+      : actionBarMode === 'compact'
+      ? 'gap-0.5 items-start flex-nowrap'
+      : 'gap-0.5 items-start flex-wrap';
   const [isPrivacyPopoverOpen, setIsPrivacyPopoverOpen] = useState(false);
   const [privacyPopoverPos, setPrivacyPopoverPos] = useState<{ top: number; left: number }>({
     top: 64,
@@ -1023,13 +1038,14 @@ export const EmailView: React.FC<EmailViewProps> = ({
 
   return (
     <main className="flex-1 bg-slate-950 flex flex-col h-full overflow-hidden select-text">
-      {/* Barra de ações: cada ação com sua cor e o nome embaixo (só o ícone quando não cabe) */}
+      {/* Barra de ações: cada ação com sua cor e o nome embaixo (compacta, ou em duas linhas, quando o painel é estreito) */}
       <div
         ref={actionBarRef}
-        className={`email-action-bar${actionLabelsFit ? ' is-labeled' : ''} border-b border-slate-800/80 px-5 py-2.5 flex items-center gap-3 flex-wrap shrink-0 bg-slate-950/60`}
+        data-mode={actionBarMode}
+        className={`email-action-bar is-labeled${actionBarMode !== 'full' ? ' is-compact' : ''} border-b border-slate-800/80 ${actionBarMode === 'full' ? 'px-5' : 'px-3'} py-2.5 flex items-start gap-3 flex-wrap shrink-0 bg-slate-950/60`}
       >
         {/* Grupo Esquerdo: Voltar, Responder, Responder a Todos, Encaminhar */}
-        <div className={`flex ${actionLabelsFit ? 'gap-1 items-start flex-nowrap' : 'gap-2 items-center flex-wrap'}`}>
+        <div className={`flex ${actionGroupClass}`}>
           {onBackToList && (
             <button
               type="button"
@@ -1082,7 +1098,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
         </div>
 
         {/* Grupo Direito: Arquivar, Excluir, Imprimir, Spam, Adiar, Follow-up, Tarefa, Traduzir, CRM e Mais */}
-        <div className={`ml-auto flex ${actionLabelsFit ? 'gap-1 items-start flex-nowrap' : 'gap-2 items-center flex-wrap'}`}>
+        <div className={`ml-auto flex ${actionGroupClass}`}>
           {/* Escudo Anectta: só aparecem quando a situação existe */}
           {shieldIcons && (
             <>

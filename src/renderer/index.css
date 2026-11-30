@@ -1581,8 +1581,9 @@ html body .action-tile.is-active {
   border-color: transparent !important;
   background-color: color-mix(in srgb, var(--tile-color) 14%, transparent) !important;
 }
-/* Nome embaixo de cada ícone. O EmailView liga ".is-labeled" só quando tudo cabe numa linha;
-   em janela ou painel estreito ficam só os ícones (o nome continua no tooltip). */
+/* Nome embaixo de cada ícone da barra de ações do e-mail (".is-labeled"). Em painel estreito o
+   EmailView liga ".is-compact" (letra menor, nomes longos em duas linhas) e, se ainda não couber,
+   deixa a barra quebrar em duas linhas — o nome nunca some. */
 .action-tile-label {
   display: none;
 }
@@ -1604,6 +1605,16 @@ html body .action-tile.is-active {
 }
 .clean-white .email-action-bar.is-labeled :is(.action-tile-label, #action-tile-nome) {
   color: #475569 !important;
+}
+.email-action-bar.is-labeled.is-compact :is(.action-tile, #action-tile-nome) {
+  padding: 4px 3px 3px !important;
+  gap: 4px;
+}
+.email-action-bar.is-labeled.is-compact :is(.action-tile-label, #action-tile-nome) {
+  font-size: 10.5px;
+  white-space: normal;
+  max-width: 58px;
+  text-align: center;
 }
 /* Escudo: nomes mais longos quebram em até duas linhas */
 .email-action-bar.is-labeled .shield-toolbar {
