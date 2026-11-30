@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Maximize, Minimize, Minus, Plus } from 'lucide-react';
 
 /** Mesmos limites do zoom do processo principal (Ctrl + / Ctrl - / Ctrl 0). */
@@ -12,13 +12,25 @@ const round = (v: number) => Math.round(Math.min(MAX, Math.max(MIN, v)) * 100) /
 /**
  * Controle de zoom da barra superior: diminuir, aumentar, porcentagem (lista),
  * voltar a 100% e tela cheia. No app usa o zoom da janela; fora dele (navegador), o zoom da página.
+ *
+ * Publica `--window-zoom-inverse` (1 / zoom) no <html>: a área `.zoom-stable` da barra superior
+ * (este controle + minimizar/maximizar/fechar) fica sempre no mesmo tamanho e no mesmo lugar.
+ * Sem isso, cada clique em + ou − mudava a posição dos botões e o mouse parado ficava sobre
+ * o botão vizinho, e o clique seguinte fazia o contrário.
  */
 export const ZoomControls: React.FC = () => {
   const api = window.electronAPI;
   const [zoom, setZoomState] = useState(1);
+  // Zoom pedido e ainda sem resposta: dois cliques rápidos somam dois passos (antes, o 2º clique
+  // ainda lia o zoom antigo e pedia o mesmo valor do 1º).
+  const pendingRef = useRef<number | null>(null);
   const [fullScreen, setFullScreen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty('--window-zoom-inverse', String(1 / zoom));
+  }, [zoom]);
 
   useEffect(() => {
     let off: (() => void) | undefined;
@@ -53,7 +65,9 @@ export const ZoomControls: React.FC = () => {
   const applyZoom = async (value: number) => {
     const next = round(value);
     if (api?.setZoom) {
+      pendingRef.current = next;
       const applied = await api.setZoom(next);
+      if (pendingRef.current === next) pendingRef.current = null;
       setZoomState(typeof applied === 'number' ? applied : next);
     } else {
       (document.documentElement.style as CSSStyleDeclaration & { zoom: string }).zoom = String(next);
@@ -76,10 +90,10 @@ export const ZoomControls: React.FC = () => {
 
   return (
     <div className="flex items-center gap-0.5" role="group" aria-label="Zoom da tela">
-      <button type="button" className={btn} onClick={() => applyZoom(zoom + STEP)} disabled={zoom >= MAX} title="Aumentar zoom (Ctrl +)">
+      <button type="button" className={btn} onClick={() => applyZoom((pendingRef.current ?? zoom) + STEP)} disabled={zoom >= MAX} title="Aumentar zoom (Ctrl +)">
         <Plus className="w-3.5 h-3.5" />
       </button>
-      <button type="button" className={btn} onClick={() => applyZoom(zoom - STEP)} disabled={zoom <= MIN} title="Diminuir zoom (Ctrl -)">
+      <button type="button" className={btn} onClick={() => applyZoom((pendingRef.current ?? zoom) - STEP)} disabled={zoom <= MIN} title="Diminuir zoom (Ctrl -)">
         <Minus className="w-3.5 h-3.5" />
       </button>
 

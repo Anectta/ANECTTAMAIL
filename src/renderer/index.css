@@ -1440,6 +1440,13 @@ html header.mockup-header button.header-ghost:hover {
   background-color: color-mix(in srgb, var(--accent-contrast, #ffffff) 25%, transparent) !important;
 }
 
+/* Zoom e botões da janela no mesmo tamanho e no mesmo lugar em qualquer zoom (desfaz o zoom da
+   janela; o valor vem do ZoomControls). Assim, ao clicar várias vezes em + ou −, o mouse continua
+   sobre o mesmo botão. */
+.zoom-stable {
+  zoom: var(--window-zoom-inverse, 1);
+}
+
 /* Controles de janela */
 html header.mockup-header .header-icon-btn {
   background-color: transparent !important;

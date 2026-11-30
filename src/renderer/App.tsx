@@ -5310,35 +5310,37 @@ export const App: React.FC = () => {
                 </div>
               )}
 
-              {/* Zoom e tela cheia */}
-              <ZoomControls />
+              {/* Zoom, tela cheia e botões da janela: mesmo tamanho e lugar em qualquer zoom (.zoom-stable) */}
+              <div className="zoom-stable flex items-center space-x-2">
+                <ZoomControls />
 
-              {/* Window Controls */}
-              <div className="flex items-center space-x-0.5 pl-2">
-                <button
-                  type="button"
-                  onClick={() => window.electronAPI?.minimizeWindow?.()}
-                  className="header-icon-btn p-1.5 rounded transition-colors"
-                  title="Minimizar"
-                >
-                  <Minus className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => window.electronAPI?.maximizeWindow?.()}
-                  className="header-icon-btn p-1.5 rounded transition-colors"
-                  title="Maximizar"
-                >
-                  <Square className="w-3 h-3" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => window.electronAPI?.closeWindow?.()}
-                  className="header-icon-btn header-close-btn p-1.5 rounded transition-colors"
-                  title="Fechar"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                {/* Window Controls */}
+                <div className="flex items-center space-x-0.5 pl-2">
+                  <button
+                    type="button"
+                    onClick={() => window.electronAPI?.minimizeWindow?.()}
+                    className="header-icon-btn p-1.5 rounded transition-colors"
+                    title="Minimizar"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.electronAPI?.maximizeWindow?.()}
+                    className="header-icon-btn p-1.5 rounded transition-colors"
+                    title="Maximizar"
+                  >
+                    <Square className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.electronAPI?.closeWindow?.()}
+                    className="header-icon-btn header-close-btn p-1.5 rounded transition-colors"
+                    title="Fechar"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
