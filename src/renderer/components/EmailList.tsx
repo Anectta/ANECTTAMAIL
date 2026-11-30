@@ -57,6 +57,16 @@ import {
 } from '../utils/emailSort';
 import { EmailThread, groupEmailsIntoThreads } from '../utils/threadUtils';
 import type { BackfillProgress } from '../hooks/useMailBackfill';
+import type { MailImportJob } from '../hooks/useBackgroundMailImport';
+
+/** Texto do aviso de importação em segundo plano, por tipo de arquivo. */
+const IMPORT_MODE_LABEL: Record<string, string> = {
+  pst: 'e-mails do Outlook (.pst)',
+  mbox: 'e-mails do arquivo .mbox',
+  folder: 'e-mails da pasta escolhida',
+  eml: 'mensagens .eml',
+};
+const NO_IMPORT_JOBS: MailImportJob[] = [];
 import { classifyEmailTriage } from '../utils/triageAndTemplates';
 import { EMAIL_DRAG_MIME } from '../utils/emailDrag';
 
@@ -107,6 +117,9 @@ interface EmailListProps {
   backfillProgress?: BackfillProgress | null;
   isCancellingBackfill?: boolean;
   onCancelBackfill?: () => void;
+  /** Importações de arquivo (.pst/.mbox/.eml) em segundo plano. */
+  importJobs?: MailImportJob[];
+  onCancelImport?: (jobId: string) => void;
   /** Astro: quantas pendências há (aguardando sua resposta / enviados sem resposta). */
   astroSummary?: { needsReply: number; awaitingAnswer: number; cleanup: number; vip?: number };
   /** Contatos VIP (e-mails em minúsculas): selo ⭐ e grupo no topo dos Prioritários. */
@@ -166,6 +179,8 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
       backfillProgress = null,
       isCancellingBackfill = false,
       onCancelBackfill,
+      importJobs = NO_IMPORT_JOBS,
+      onCancelImport,
       astroSummary,
       onOpenAstro,
       vipEmails,
@@ -1319,6 +1334,61 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
               </div>
             );
           })()}
+
+          {/* Importação de arquivo (.pst/.mbox/.eml) em segundo plano */}
+          {importJobs.map((job) => {
+            const p = job.progress;
+            const pct = typeof p?.percent === 'number' ? p.percent : undefined;
+            const where = p?.folder || p?.file || job.label;
+            const what = IMPORT_MODE_LABEL[job.mode] || 'e-mails';
+            return (
+              <div
+                key={job.jobId}
+                className="px-2.5 py-2 bg-brand-500/15 border border-brand-500/35 rounded-md space-y-1.5 text-xs text-brand-200"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-semibold min-w-0">
+                    <Loader2 className="w-3.5 h-3.5 text-brand-400 animate-spin shrink-0" />
+                    <span className="truncate" title={`Importando ${what}${where ? ` — ${where}` : ''}`}>
+                      Importando {what}
+                      {where ? ` — ${where}` : ''}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[10px] font-mono text-brand-300">+{p?.imported ?? 0}</span>
+                    {onCancelImport && (
+                      <button
+                        type="button"
+                        disabled={job.cancelling}
+                        onClick={() => onCancelImport(job.jobId)}
+                        className="px-2 py-0.5 rounded bg-rose-600/90 hover:bg-rose-500 disabled:opacity-50 text-white text-[10px] font-semibold transition-colors"
+                        title="Interrompe a importação. O que já entrou fica na conta; para continuar, importe o mesmo arquivo de novo (nada é duplicado)."
+                      >
+                        {job.cancelling ? 'Cancelando...' : 'Cancelar'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {pct !== undefined && (
+                  <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full bg-brand-500 rounded-full transition-all duration-300"
+                      style={{ width: `${Math.max(4, pct)}%` }}
+                    />
+                  </div>
+                )}
+                <div className="text-[10px] text-slate-400 flex items-center justify-between gap-2">
+                  <span className="truncate">
+                    Para {job.accountEmail} · novos e-mails desta conta chegam ao terminar
+                  </span>
+                  <span className="shrink-0">
+                    {p?.fileCount && p.fileCount > 1 ? `arquivo ${p.fileIndex} de ${p.fileCount} · ` : ''}
+                    {pct !== undefined ? `${pct}%` : ''}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
 
           {/* Aviso de andamento enquanto exclui e-mails em lote */}
           {isDeletingBulk && (

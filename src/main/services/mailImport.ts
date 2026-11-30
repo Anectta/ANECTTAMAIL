@@ -18,7 +18,9 @@ import { stripEmailBody } from '../../renderer/utils/emailBodyStrip';
  *  - Mensagens repetidas (mesmo Message-ID) não entram duas vezes.
  *  - Com o banco local, o conteúdo é gravado direto no banco em lotes (arquivos grandes não
  *    sobrecarregam a memória); o app recebe só os resumos.
- *  - Lê em etapas, devolvendo a vez ao app entre elas (a tela não trava).
+ *  - Roda em segundo plano: cada lote gravado é entregue ao app na hora (onBatch), devolve a vez
+ *    ao app a cada ~12 ms (a tela e as outras tarefas seguem respondendo) e pode ser cancelada
+ *    (shouldCancel) — o que já foi gravado fica.
  */
 
 export type ImportMode = 'pst' | 'mbox' | 'eml' | 'folder';
@@ -40,6 +42,17 @@ export interface ImportProgress {
   duplicates: number;
   folder?: string;
   file?: string;
+  /** Andamento estimado do arquivo atual (0–99; o fim é avisado à parte). */
+  percent?: number;
+  /** Arquivo atual (1 = primeiro) e total de arquivos. */
+  fileIndex?: number;
+  fileCount?: number;
+}
+
+/** Lote já gravado: resumos dos e-mails e as pastas que eles usam (cada pasta vai uma vez só, mães antes). */
+export interface ImportBatch {
+  emails: any[];
+  folders: ImportedFolder[];
 }
 
 export interface ImportResult {
@@ -58,9 +71,17 @@ export interface ImportResult {
 
 const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024;
 const DB_BATCH = 200;
-const YIELD_EVERY = 25;
+/** Tempo máximo lendo o arquivo sem devolver a vez ao app. */
+const YIELD_BUDGET_MS = 12;
 
 const yieldToApp = () => new Promise<void>((r) => setImmediate(r));
+
+/** Interrompe a leitura quando o usuário cancela (o que já foi gravado fica). */
+class ImportCanceled extends Error {
+  constructor() {
+    super('Importação cancelada');
+  }
+}
 
 export const normalizeMessageId = (id?: string | null): string =>
   String(id || '')
@@ -171,12 +192,22 @@ class ImportSession {
   private seen: Set<string>;
   private pending: any[] = [];
   private lastProgressAt = 0;
+  private lastYieldAt = Date.now();
   readonly folders = new Map<string, ImportedFolder>();
+  /** E-mails devolvidos no fim (só quando ninguém recebe os lotes na hora). */
   readonly out: any[] = [];
+  /** Pastas que receberam e-mails (e as mães delas). */
+  private readonly usedFolders = new Set<string>();
+  /** Pastas já entregues em algum lote. */
+  private readonly sentFolders = new Set<string>();
   count = 0;
   duplicates = 0;
   failed = 0;
   processed = 0;
+  fileIndex = 0;
+  fileCount = 0;
+  /** Andamento estimado do arquivo atual (0–100), quando dá para saber. */
+  filePercent: (() => number | undefined) | null = null;
   private idx = 0;
   private readonly store = MailStore.get().isAvailable() ? MailStore.get() : null;
   private readonly stamp = Date.now().toString(36);
@@ -186,7 +217,9 @@ class ImportSession {
     private readonly accountEmail: string,
     private readonly mode: ImportMode,
     knownMessageIds: string[],
-    private readonly onProgress?: (p: ImportProgress) => void
+    private readonly onProgress?: (p: ImportProgress) => void,
+    private readonly onBatch?: (b: ImportBatch) => void,
+    private readonly shouldCancel?: () => boolean
   ) {
     this.seen = new Set(knownMessageIds.map(normalizeMessageId).filter(Boolean));
   }
@@ -199,7 +232,55 @@ class ImportSession {
     const now = Date.now();
     if (!force && now - this.lastProgressAt < 300) return;
     this.lastProgressAt = now;
-    this.onProgress?.({ processed: this.processed, imported: this.count, duplicates: this.duplicates, ...extra });
+    const pct = this.filePercent?.();
+    this.onProgress?.({
+      processed: this.processed,
+      imported: this.count,
+      duplicates: this.duplicates,
+      fileIndex: this.fileIndex || undefined,
+      fileCount: this.fileCount || undefined,
+      percent: pct !== undefined && Number.isFinite(pct) ? Math.max(0, Math.min(99, Math.round(pct))) : undefined,
+      ...extra,
+    });
+  }
+
+  /**
+   * Chamado a cada mensagem: confere o cancelamento e, passado o tempo limite, devolve a vez ao
+   * app (a tela, a sincronização das outras contas e o envio seguem respondendo).
+   */
+  async pause(extra: Partial<ImportProgress> = {}) {
+    if (this.shouldCancel?.()) throw new ImportCanceled();
+    if (Date.now() - this.lastYieldAt < YIELD_BUDGET_MS) return;
+    this.progress(extra);
+    await yieldToApp();
+    this.lastYieldAt = Date.now();
+    if (this.shouldCancel?.()) throw new ImportCanceled();
+  }
+
+  /** Pastas que receberam e-mails (com as mães), na ordem do caminho. */
+  usedFolderList(): ImportedFolder[] {
+    return Array.from(this.folders.values()).filter((f) => this.usedFolders.has(f.id));
+  }
+
+  private markUsed(folderId: string) {
+    let cur = this.folders.get(folderId);
+    while (cur && !this.usedFolders.has(cur.id)) {
+      this.usedFolders.add(cur.id);
+      cur = cur.parentId ? this.folders.get(cur.parentId) : undefined;
+    }
+  }
+
+  /** Pastas usadas que ainda não foram entregues (mães antes das filhas). */
+  private takeNewFolders(): ImportedFolder[] {
+    const fresh: ImportedFolder[] = [];
+    for (const id of this.usedFolders) {
+      if (this.sentFolders.has(id)) continue;
+      const f = this.folders.get(id);
+      if (!f) continue;
+      this.sentFolders.add(id);
+      fresh.push(f);
+    }
+    return fresh.sort((a, b) => a.path.split('/').length - b.path.split('/').length);
   }
 
   /** Converte para o formato do app, salva anexos e grava (ou guarda) o e-mail. */
@@ -263,29 +344,56 @@ class ImportSession {
     if (this.pending.length >= DB_BATCH) this.flush();
   }
 
-  /** Grava o lote pendente no banco (ou guarda para devolver ao app). */
+  /** Grava o lote pendente no banco e o entrega ao app na hora (ou guarda para devolver no fim). */
   flush() {
     if (this.pending.length === 0) return;
     const batch = this.pending;
     this.pending = [];
+    let delivered: any[];
     if (this.store) {
       const records = batch.map((e) => {
         const s = stripEmailBody(e);
         return { meta: s.meta, body: s.body, bodyHtml: s.bodyHtml, hasBody: s.hasBody, accountEmail: this.accountEmail };
       });
       this.store.upsert(records);
-      for (const r of records) this.out.push(r.meta);
+      delivered = records.map((r) => r.meta);
     } else {
-      this.out.push(...batch);
+      delivered = batch;
     }
+    for (const e of delivered) this.markUsed(e.folder);
+    if (this.onBatch) this.onBatch({ emails: delivered, folders: this.takeNewFolders() });
+    else this.out.push(...delivered);
   }
 }
 
 // ---------------- Leitores ----------------
 
+/** Total aproximado de itens do .pst (soma das pastas), para mostrar a porcentagem. */
+function estimatePstItems(root: PSTFolder): number {
+  let total = 0;
+  const visit = (folder: PSTFolder, depth: number) => {
+    if (depth > 40) return;
+    try {
+      total += Math.max(0, folder.contentCount || 0);
+    } catch {}
+    try {
+      if (folder.hasSubfolders) for (const sub of folder.getSubFolders()) visit(sub, depth + 1);
+    } catch {}
+  };
+  visit(root, 0);
+  return total;
+}
+
 async function importPst(filePath: string, session: ImportSession, accountId: string) {
   const pst = new PSTFile(filePath);
   try {
+    let estimate = 0;
+    try {
+      estimate = estimatePstItems(pst.getRootFolder());
+    } catch {}
+    let visited = 0;
+    session.filePercent = () => (estimate > 0 ? (visited / estimate) * 100 : undefined);
+
     const walk = async (folder: PSTFolder, segments: string[]) => {
       const name = folder.displayName || '';
       const isRoot = segments.length === 0 && (PST_ROOT_NAMES.includes(name.trim().toLowerCase()) || !name.trim());
@@ -293,8 +401,8 @@ async function importPst(filePath: string, session: ImportSession, accountId: st
       try {
         if (folder.contentCount > 0) {
           let child = folder.getNextChild();
-          let n = 0;
           while (child != null) {
+            visited++;
             try {
               if (child instanceof PSTMessage && !child.isAssociated) {
                 const msgClass = (child.messageClass || '').toUpperCase();
@@ -337,14 +445,12 @@ async function importPst(filePath: string, session: ImportSession, accountId: st
             } catch {
               session.failed++;
             }
-            if (++n % YIELD_EVERY === 0) {
-              session.progress({ folder: here.join('/') });
-              await yieldToApp();
-            }
+            await session.pause({ folder: here.join('/') });
             child = folder.getNextChild();
           }
         }
-      } catch {
+      } catch (err) {
+        if (err instanceof ImportCanceled) throw err;
         // pasta ilegível
       }
       if (folder.hasSubfolders) {
@@ -403,10 +509,14 @@ function parsedToRaw(parsed: any, folder: string): RawEmail {
 }
 
 async function importMbox(filePath: string, session: ImportSession, folder: string, label: string) {
+  const size = await fs.promises
+    .stat(filePath)
+    .then((s) => s.size)
+    .catch(() => 0);
   const stream = fs.createReadStream(filePath, { encoding: 'utf-8' });
   const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+  session.filePercent = () => (size > 0 ? (stream.bytesRead / size) * 100 : undefined);
   let lines: string[] = [];
-  let n = 0;
   const flushMessage = async () => {
     const raw = lines.join('\n').trim();
     lines = [];
@@ -416,18 +526,20 @@ async function importMbox(filePath: string, session: ImportSession, folder: stri
     } catch {
       session.failed++;
     }
-    if (++n % YIELD_EVERY === 0) {
-      session.progress({ folder: label });
-      await yieldToApp();
-    }
+    await session.pause({ folder: label });
   };
-  for await (const line of rl) {
-    // Separador de mensagens do formato mbox
-    if (line.startsWith('From ') && lines.length > 0) await flushMessage();
-    else if (line.startsWith('From ') && lines.length === 0) continue;
-    else lines.push(line.startsWith('>From ') ? line.slice(1) : line);
+  try {
+    for await (const line of rl) {
+      // Separador de mensagens do formato mbox
+      if (line.startsWith('From ') && lines.length > 0) await flushMessage();
+      else if (line.startsWith('From ') && lines.length === 0) continue;
+      else lines.push(line.startsWith('>From ') ? line.slice(1) : line);
+    }
+    await flushMessage();
+  } finally {
+    rl.close();
+    stream.destroy();
   }
-  await flushMessage();
 }
 
 async function importEml(filePath: string, session: ImportSession, folder: string) {
@@ -498,9 +610,21 @@ export async function importIntoAccount(options: {
   paths: string[];
   knownMessageIds?: string[];
   onProgress?: (p: ImportProgress) => void;
+  /** Recebe cada lote assim que é gravado (com ele, o resultado final não repete os e-mails). */
+  onBatch?: (b: ImportBatch) => void;
+  /** Consultado a cada mensagem: true interrompe (o que já foi gravado fica). */
+  shouldCancel?: () => boolean;
 }): Promise<ImportResult> {
   const { accountId, accountEmail, mode, paths } = options;
-  const session = new ImportSession(accountId, accountEmail, mode, options.knownMessageIds || [], options.onProgress);
+  const session = new ImportSession(
+    accountId,
+    accountEmail,
+    mode,
+    options.knownMessageIds || [],
+    options.onProgress,
+    options.onBatch,
+    options.shouldCancel
+  );
   let files: Array<{ filePath: string; segments: string[] }> = [];
   if (mode === 'folder') {
     for (const dir of paths) files.push(...(await collectProfileFiles(dir)));
@@ -512,15 +636,21 @@ export async function importIntoAccount(options: {
     }));
   }
 
+  session.fileCount = files.length;
   try {
-    for (const f of files) {
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
       const ext = path.extname(f.filePath).toLowerCase();
+      session.fileIndex = i + 1;
+      // .eml soltos: cada arquivo é uma mensagem, então o andamento é por arquivo
+      session.filePercent = mode === 'eml' ? () => (i / files.length) * 100 : null;
       session.progress({ file: path.basename(f.filePath) }, true);
       if (ext === '.pst') {
         if (await isBinaryPst(f.filePath)) await importPst(f.filePath, session, accountId);
         else session.failed++;
       } else if (ext === '.eml') {
         await importEml(f.filePath, session, resolveTargetFolder(f.segments, accountId, session.folders));
+        await session.pause({ file: path.basename(f.filePath) });
       } else {
         const folder = resolveTargetFolder(f.segments, accountId, session.folders);
         await importMbox(f.filePath, session, folder, f.segments.join('/'));
@@ -530,38 +660,32 @@ export async function importIntoAccount(options: {
     session.flush();
     session.progress({}, true);
 
-    // Só as pastas que receberam e-mails (e as mães delas)
-    const used = new Set(session.out.map((e) => e.folder));
-    const keep = new Set<string>();
-    for (const id of used) {
-      let cur = session.folders.get(id);
-      while (cur && !keep.has(cur.id)) {
-        keep.add(cur.id);
-        cur = cur.parentId ? session.folders.get(cur.parentId) : undefined;
-      }
-    }
     return {
       success: true,
       count: session.count,
       duplicates: session.duplicates,
       failed: session.failed,
       filesScanned: files.length,
-      folders: Array.from(session.folders.values()).filter((f) => keep.has(f.id)),
+      // Só as pastas que receberam e-mails (e as mães delas)
+      folders: session.usedFolderList(),
       emails: session.out,
       storedInDb: session.storedInDb,
     };
   } catch (err: any) {
+    // Cancelada ou com erro: o que já foi lido é gravado e entregue
     session.flush();
+    const canceled = err instanceof ImportCanceled;
     return {
       success: session.count > 0,
+      canceled: canceled || undefined,
       count: session.count,
       duplicates: session.duplicates,
       failed: session.failed,
       filesScanned: files.length,
-      folders: Array.from(session.folders.values()),
+      folders: session.usedFolderList(),
       emails: session.out,
       storedInDb: session.storedInDb,
-      error: err?.message || 'Falha na importação',
+      error: canceled ? undefined : err?.message || 'Falha na importação',
     };
   }
 }

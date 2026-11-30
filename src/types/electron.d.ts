@@ -83,12 +83,27 @@ export interface MailImportFolder {
   parentId?: string;
 }
 
+export type MailImportMode = 'pst' | 'mbox' | 'eml' | 'folder';
+
 export interface MailImportProgress {
+  /** Importação em segundo plano a que o aviso se refere. */
+  jobId?: string;
   processed: number;
   imported: number;
   duplicates: number;
   folder?: string;
   file?: string;
+  /** Andamento estimado do arquivo atual (0–99). */
+  percent?: number;
+  fileIndex?: number;
+  fileCount?: number;
+}
+
+/** Lote já gravado no banco durante a importação em segundo plano. */
+export interface MailImportBatch {
+  jobId: string;
+  emails: any[];
+  folders: MailImportFolder[];
 }
 
 export interface MailImportResult {
@@ -231,13 +246,20 @@ export interface ElectronAPI {
   suggestRepliesWithAI: (emailContent: string) => Promise<string[]>;
   testImapConnection: (config: any) => Promise<{ success: boolean; message: string }>;
   /** Importa e-mails de outro programa (.pst/.mbox/.eml/pasta) para uma conta. */
-  importMailIntoAccount?: (payload: {
+  /** Importação em segundo plano: abre a escolha do arquivo e devolve um código para iniciar. */
+  pickMailImportFiles?: (mode: MailImportMode) => Promise<{ canceled: boolean; token?: string; names?: string[]; error?: string }>;
+  /** Inicia a importação (responde na hora; o resto chega pelos avisos abaixo). */
+  startMailImport?: (payload: {
+    jobId: string;
+    token: string;
     accountId: string;
     accountEmail: string;
-    mode: 'pst' | 'mbox' | 'eml' | 'folder';
     knownMessageIds?: string[];
-  }) => Promise<MailImportResult>;
+  }) => Promise<{ started: boolean; error?: string }>;
+  cancelMailImport?: (jobId: string) => Promise<{ ok: boolean }>;
   onMailImportProgress?: (callback: (p: MailImportProgress) => void) => () => void;
+  onMailImportBatch?: (callback: (b: MailImportBatch) => void) => () => void;
+  onMailImportDone?: (callback: (d: { jobId: string; result: MailImportResult }) => void) => () => void;
   /** Descobre os servidores de e-mail a partir do endereço. */
   discoverMailSettings?: (email: string) => Promise<MailDiscoveryResult>;
   /** Testa entrada e saída separadamente, com mensagens claras. */

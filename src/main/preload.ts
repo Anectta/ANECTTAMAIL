@@ -488,13 +488,26 @@ const electronAPI = {
     ipcRenderer.invoke('sync:list-calendars', payload),
   syncCloudContacts: (payload: any) =>
     ipcRenderer.invoke('sync:contacts', payload),
-  // Importar e-mails de outro programa direto para uma conta
-  importMailIntoAccount: (payload: { accountId: string; accountEmail: string; mode: 'pst' | 'mbox' | 'eml' | 'folder'; knownMessageIds?: string[] }) =>
-    ipcRenderer.invoke('mail:import-into-account', payload),
+  // Importar e-mails de outro programa direto para uma conta, em segundo plano:
+  // escolher o arquivo devolve um código (os caminhos ficam no processo principal); iniciar responde na hora
+  pickMailImportFiles: (mode: 'pst' | 'mbox' | 'eml' | 'folder') => ipcRenderer.invoke('mail:import-pick', { mode }),
+  startMailImport: (payload: { jobId: string; token: string; accountId: string; accountEmail: string; knownMessageIds?: string[] }) =>
+    ipcRenderer.invoke('mail:import-start', payload),
+  cancelMailImport: (jobId: string) => ipcRenderer.invoke('mail:import-cancel', { jobId }),
   onMailImportProgress: (callback: (p: any) => void) => {
     const listener = (_e: any, p: any) => callback(p);
     ipcRenderer.on('mail:import-progress', listener);
     return () => ipcRenderer.removeListener('mail:import-progress', listener);
+  },
+  onMailImportBatch: (callback: (b: any) => void) => {
+    const listener = (_e: any, b: any) => callback(b);
+    ipcRenderer.on('mail:import-batch', listener);
+    return () => ipcRenderer.removeListener('mail:import-batch', listener);
+  },
+  onMailImportDone: (callback: (d: any) => void) => {
+    const listener = (_e: any, d: any) => callback(d);
+    ipcRenderer.on('mail:import-done', listener);
+    return () => ipcRenderer.removeListener('mail:import-done', listener);
   },
   importMigrationFolder: (payload: { accountId: string; mode?: 'folder' | 'pst' | 'mbox' | 'eml' }) =>
     ipcRenderer.invoke('mail:import-migration', payload),

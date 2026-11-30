@@ -111,7 +111,9 @@ import { saveSettingsLocal, loadSettingsLocal } from './utils/secureSettingsStor
 import { themeService } from './services/themeService';
 import { applyRulesToEmails, loadMailRules, MailRule, saveMailRules } from './services/rulesService';
 import { getEmailTimestampMs } from './utils/dateSortUtils';
-import type { AstroDecisionView, MailImportResult } from '../types/electron';
+import type { AstroDecisionView, MailImportBatch, MailImportResult } from '../types/electron';
+import { useBackgroundMailImport, type MailImportJob } from '@/hooks/useBackgroundMailImport';
+import { mapImportedFolders, mergeImportedBatch } from './utils/importMerge';
 import { getThreadMessagesForEmail } from './utils/threadUtils';
 import {
   buildIcsRsvpReply,
@@ -881,6 +883,9 @@ export const App: React.FC = () => {
   const syncInFlightRef = useRef(false);
   const syncInFlightSilentRef = useRef(false);
   const syncInFlightBackgroundRef = useRef(false);
+  // Contas importando um arquivo (.pst/.mbox) em segundo plano: só sincronizam quando a importação
+  // terminar (assim ela vem antes, como no assistente, e a conciliação por Message-ID não duplica)
+  const importingAccountIdsRef = useRef<Set<string>>(new Set());
   const syncManualRequestedRef = useRef(false);
   const syncPromiseRef = useRef<Promise<void> | null>(null);
   const closingInProgressRef = useRef(false);
@@ -2310,6 +2315,8 @@ export const App: React.FC = () => {
       const syncErrors: string[] = [];
 
       for (const acc of allAccounts) {
+        // Importação de arquivo em andamento nesta conta: ela sincroniza quando a importação terminar
+        if (importingAccountIdsRef.current.has(acc.id)) continue;
         const incoming = acc.incomingServer;
         const protocol = (incoming?.protocol || 'imap').toLowerCase();
         const host = incoming?.host;
@@ -2874,60 +2881,62 @@ export const App: React.FC = () => {
   };
 
   /**
-   * E-mails importados de outro programa (.pst/.mbox/.eml) para uma conta: cria as pastas
-   * próprias do arquivo (reaproveitando pastas de mesmo nome que a conta já tenha) e adiciona os
-   * e-mails. O conteúdo já foi gravado no banco pelo processo principal.
+   * Importação de outro programa (.pst/.mbox/.eml) em SEGUNDO PLANO: cada lote gravado entra na
+   * conta na hora, já nas pastas do arquivo (criadas conforme aparecem; pasta de mesmo nome é
+   * reaproveitada). O conteúdo já foi gravado no banco pelo processo principal.
    */
-  const handleImportedMail = useCallback(
-    (result: MailImportResult, account: AccountSettings) => {
-      if (!result || result.count === 0) return;
-      const accountFolders = customFoldersRef.current.filter((f) => f.accountId === account.id);
-      const idMap = new Map<string, string>();
-      const newFolders: CustomFolder[] = [];
-      for (const f of result.folders) {
-        const parent = f.parentSystem || (f.parentId ? idMap.get(f.parentId) || f.parentId : undefined);
-        const existing = accountFolders.find(
-          (cf) =>
-            cf.id === f.id ||
-            (cf.name.toLowerCase() === f.name.toLowerCase() && (cf.parentFolder || undefined) === parent)
-        );
-        if (existing) {
-          idMap.set(f.id, existing.id);
-          continue;
-        }
-        idMap.set(f.id, f.id);
-        newFolders.push({
-          id: f.id,
-          name: f.name,
-          accountId: account.id,
-          parentFolder: parent as MailFolder | undefined,
-          order: accountFolders.length + newFolders.length,
-          createdAt: new Date().toISOString(),
-        });
-      }
-      if (newFolders.length > 0) setCustomFolders((prev) => [...prev, ...newFolders]);
-      const incoming = (result.emails as EmailItem[]).map((e) => {
-        const mapped = idMap.get(e.folder);
-        return mapped && mapped !== e.folder ? { ...e, folder: mapped } : e;
-      });
-      setEmails((prev) => {
-        const have = new Set(prev.map((e) => e.id));
-        const added = incoming.filter((e) => !have.has(e.id));
-        if (added.length === 0) return prev;
-        const merged = [...added, ...prev];
-        merged.sort((a, b) => getEmailTimestampMs(b) - getEmailTimestampMs(a));
-        return merged;
-      });
-      showToast(
-        `✓ ${result.count} e-mail(s) importado(s) para ${account.email}` +
-          (result.duplicates > 0 ? ` (${result.duplicates} repetido(s) ignorado(s))` : '') +
-          (newFolders.length > 0 ? ` · ${newFolders.length} pasta(s) criada(s)` : '')
-      );
-    },
-    []
-  );
+  const importFolderMapsRef = useRef(new Map<string, Map<string, string>>());
+  const handleImportBatch = useCallback((job: MailImportJob, batch: MailImportBatch) => {
+    let idMap = importFolderMapsRef.current.get(job.jobId);
+    if (!idMap) {
+      idMap = new Map<string, string>();
+      importFolderMapsRef.current.set(job.jobId, idMap);
+    }
+    const accountFolders = customFoldersRef.current.filter((f) => f.accountId === job.accountId);
+    const created = mapImportedFolders(batch.folders || [], job.accountId, accountFolders, idMap);
+    if (created.length > 0) setCustomFolders((prev) => [...prev, ...created]);
+    const incoming = (batch.emails || []) as EmailItem[];
+    if (incoming.length === 0) return;
+    const folderMap = idMap;
+    // O que a conta já tinha (mesmo Message-ID) não entra; o processo principal já gravou no banco, então sai de lá
+    const { skippedIds } = mergeImportedBatch(emailsRef.current, incoming, job.accountId, folderMap);
+    if (skippedIds.length > 0) void window.electronAPI?.storeRemoveEmails?.(skippedIds);
+    setEmails((prev) => mergeImportedBatch(prev, incoming, job.accountId, folderMap).next);
+  }, []);
 
-  const handleAccountConnectedFromWizard = (newAccount: AccountSettings, importResult?: MailImportResult) => {
+  const handleImportDone = useCallback((job: MailImportJob, result: MailImportResult) => {
+    importFolderMapsRef.current.delete(job.jobId);
+    const who = job.accountEmail;
+    if (result.canceled) {
+      showToast(
+        `Importação cancelada: ${result.count} e-mail(s) já estão em ${who}. Para continuar, importe o mesmo arquivo de novo — nada é duplicado.`
+      );
+    } else if (result.count === 0 && !result.success) {
+      showToast(`Não foi possível importar para ${who}: ${result.error || 'nenhum e-mail encontrado no arquivo escolhido.'}`);
+    } else if (result.error) {
+      showToast(`Importação interrompida: ${result.count} e-mail(s) importados para ${who} — ${result.error}`);
+    } else {
+      showToast(
+        `✓ Importação concluída: ${result.count} e-mail(s) para ${who}` +
+          (result.duplicates > 0 ? ` (${result.duplicates} repetido(s) ignorado(s))` : '') +
+          (result.failed > 0 ? ` · ${result.failed} item(ns) ilegível(eis) pulado(s)` : '')
+      );
+    }
+    // A conta volta a receber e-mails: sincroniza agora
+    setTimeout(() => void handleSyncAllRef.current({ background: true }), 800);
+  }, []);
+
+  const backgroundImport = useBackgroundMailImport({
+    importingAccountIdsRef,
+    getKnownMessageIds: (accountId) =>
+      emailsRef.current
+        .filter((e) => e.accountId === accountId && e.messageIdHeader)
+        .map((e) => e.messageIdHeader as string),
+    onBatch: handleImportBatch,
+    onDone: handleImportDone,
+  });
+
+  const handleAccountConnectedFromWizard = (newAccount: AccountSettings) => {
     const existingAccounts = settings.accounts && settings.accounts.length > 0 ? [...settings.accounts] : [];
     const filtered = existingAccounts.filter(
       (a) => a.email.toLowerCase() !== newAccount.email.toLowerCase() && a.id !== 'acc-1'
@@ -2947,11 +2956,12 @@ export const App: React.FC = () => {
     setIsSetupWizardOpen(false);
     setSelectedEmailId(null);
     setSearchQuery('');
-    showToast(`✓ Conta ${newAccount.email} conectada com sucesso!`);
+    showToast(
+      importingAccountIdsRef.current.has(newAccount.id)
+        ? `✓ Conta ${newAccount.email} conectada. A importação continua em segundo plano — os e-mails vão aparecendo na conta.`
+        : `✓ Conta ${newAccount.email} conectada com sucesso!`
+    );
     soundService.play('send');
-    if (importResult && importResult.count > 0) {
-      setTimeout(() => handleImportedMail(importResult, newAccount), 300);
-    }
   };
 
   const handleCloseWizard = () => {
@@ -4854,6 +4864,7 @@ export const App: React.FC = () => {
     ensureFreshAccessToken,
     loadDeletedEmailIds,
     rememberDeletedEmailIds,
+    isAccountPaused: (accountId) => importingAccountIdsRef.current.has(accountId),
   });
   startBackfillRef.current = () => void mailBackfill.start();
 
@@ -5508,6 +5519,8 @@ export const App: React.FC = () => {
                   backfillProgress={mailBackfill.isRunning ? mailBackfill.progress : null}
                   isCancellingBackfill={mailBackfill.isCancelling}
                   onCancelBackfill={mailBackfill.cancel}
+                  importJobs={backgroundImport.jobs}
+                  onCancelImport={backgroundImport.cancel}
                   astroSummary={{
                     needsReply: astroAgenda.needsReply.length,
                     awaitingAnswer: astroAgenda.awaitingAnswer.length,
@@ -5953,12 +5966,8 @@ export const App: React.FC = () => {
           <SettingsModal
             isOpen={isSettingsOpen}
             initialTab={settingsInitialTab}
-            onImportMailResult={handleImportedMail}
-            getKnownMessageIds={(accountId) =>
-              emailsRef.current
-                .filter((e) => e.accountId === accountId && e.messageIdHeader)
-                .map((e) => e.messageIdHeader as string)
-            }
+            onStartBackgroundImport={backgroundImport.start}
+            isAccountImporting={backgroundImport.isImporting}
             onClose={() => setIsSettingsOpen(false)}
             settings={settings}
             onSaveSettings={handleSaveSettings}
@@ -6005,6 +6014,7 @@ export const App: React.FC = () => {
           <AccountSetupWizardView
             currentSettings={settings}
             onAccountConnected={handleAccountConnectedFromWizard}
+            onStartBackgroundImport={backgroundImport.start}
             onClose={handleCloseWizard}
             isFirstRun={isFirstRunSetup}
           />

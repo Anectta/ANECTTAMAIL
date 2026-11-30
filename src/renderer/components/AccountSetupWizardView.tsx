@@ -20,7 +20,7 @@ import {
 import { AccountSettings, AppSettings } from '@/types/settings';
 import { soundService } from '@/services/soundService';
 import { EmailProviderNotice, detectProviderType } from './EmailProviderNotice';
-import type { MailDiscoveryResult, MailTestStep, MailImportResult } from '../../types/electron';
+import type { MailDiscoveryResult, MailTestStep, MailImportMode } from '../../types/electron';
 import { MailImportStep } from './MailImportStep';
 import { BrandWordmark } from './BrandLogo';
 import {
@@ -89,13 +89,19 @@ const ProviderSeal: React.FC<{ id: MainProviderId; size: 'sm' | 'lg' }> = ({ id,
 
 interface AccountSetupWizardViewProps {
   currentSettings?: AppSettings;
-  onAccountConnected: (account: AccountSettings, importResult?: MailImportResult) => void;
+  onAccountConnected: (account: AccountSettings) => void;
+  /** Importa e-mails de outro programa em segundo plano (a escolha do arquivo abre aqui). */
+  onStartBackgroundImport?: (
+    account: AccountSettings,
+    mode: MailImportMode
+  ) => Promise<{ started: boolean; canceled?: boolean; error?: string }>;
   onClose: () => void;
   isFirstRun?: boolean;
 }
 
 export const AccountSetupWizardView: React.FC<AccountSetupWizardViewProps> = ({
   onAccountConnected,
+  onStartBackgroundImport,
   onClose,
   isFirstRun = false,
 }) => {
@@ -649,7 +655,13 @@ export const AccountSetupWizardView: React.FC<AccountSetupWizardViewProps> = ({
           {pendingAccount ? (
             <MailImportStep
               account={pendingAccount}
-              onFinish={(result) => onAccountConnected(pendingAccount, result)}
+              startImport={(mode) =>
+                onStartBackgroundImport
+                  ? onStartBackgroundImport(pendingAccount, mode)
+                  : Promise.resolve({ started: false, error: 'A importação não está disponível agora.' })
+              }
+              // Ao iniciar a importação (ou em "Começar do zero") a conta é conectada e o app liberado
+              onFinish={() => onAccountConnected(pendingAccount)}
             />
           ) : /* STEP 1: Provider selection list */
           !selectedProvider ? (

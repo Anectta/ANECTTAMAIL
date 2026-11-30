@@ -48,7 +48,7 @@ import { PrivacyCenterPanel } from './PrivacyCenterPanel';
 import { SupportHelpPanel } from './SupportHelpPanel';
 import { NotificationsSettingsPanel } from './NotificationsSettingsPanel';
 import { MotivationalSettingsPanel } from './MotivationalSettingsPanel';
-import type { MailImportResult } from '../../types/electron';
+import type { MailImportMode } from '../../types/electron';
 import { CalendarSettingsPanel } from './CalendarSettingsPanel';
 import { AppsSettingsPanel } from './AppsSettingsPanel';
 import { SkinGalleryPanel } from './SkinGalleryPanel';
@@ -72,10 +72,13 @@ interface SettingsModalProps {
   emails?: EmailItem[];
   onImportEmails?: (imported: EmailItem[]) => void;
   onComposeSupport?: (recipient: string, subject: string, body?: string) => void;
-  /** E-mails importados de outro programa (Configurações → Backup) para uma conta. */
-  onImportMailResult?: (result: MailImportResult, account: AccountSettings) => void;
-  /** Message-IDs que a conta já tem (a importação não duplica). */
-  getKnownMessageIds?: (accountId: string) => string[];
+  /** Importa e-mails de outro programa (Configurações → Backup) para uma conta, em segundo plano. */
+  onStartBackgroundImport?: (
+    account: AccountSettings,
+    mode: MailImportMode
+  ) => Promise<{ started: boolean; canceled?: boolean; error?: string }>;
+  /** A conta já tem uma importação em andamento? */
+  isAccountImporting?: (accountId: string) => boolean;
   initialTab?:
     | 'account'
     | 'appearance'
@@ -105,8 +108,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   emails = [],
   onImportEmails,
   onComposeSupport,
-  onImportMailResult,
-  getKnownMessageIds,
+  onStartBackgroundImport,
+  isAccountImporting,
   initialTab,
 }) => {
   const [activeTab, setActiveTab] = useState<
@@ -2384,8 +2387,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 }
                 accounts={formData.accounts}
                 activeAccountId={formData.activeAccountId}
-                onImportResult={onImportMailResult}
-                getKnownMessageIds={getKnownMessageIds}
+                onStartBackgroundImport={onStartBackgroundImport}
+                isAccountImporting={isAccountImporting}
                 onRestoredData={({ settings: restoredSettings, emails: restoredEmails }) => {
                   if (restoredSettings) {
                     setFormData(restoredSettings);

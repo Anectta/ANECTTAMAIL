@@ -1,22 +1,22 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Archive, CheckCircle2, FileArchive, FolderOpen, Loader2, Mail, AlertCircle, Inbox, Info } from 'lucide-react';
+import React, { useState } from 'react';
+import { Archive, CheckCircle2, FileArchive, FolderOpen, Loader2, Mail, AlertCircle, Info } from 'lucide-react';
 import type { AccountSettings } from '@/types/settings';
-import type { MailImportProgress, MailImportResult } from '../../types/electron';
+import type { MailImportMode } from '../../types/electron';
 import { soundService } from '@/services/soundService';
-
-type ImportMode = 'pst' | 'mbox' | 'folder' | 'eml';
 
 interface MailImportStepProps {
   account: AccountSettings;
-  /** Concluir: devolve o total importado (ou nada, se o usuário começou do zero). */
-  onFinish: (result?: MailImportResult) => void;
+  /** Abre a escolha do arquivo e inicia a importação em segundo plano (responde assim que ela começa). */
+  startImport: (mode: MailImportMode) => Promise<{ started: boolean; canceled?: boolean; error?: string }>;
+  /** Assistente: conclui (conecta a conta e libera o app) — ao iniciar a importação ou em "Começar do zero". */
+  onFinish?: () => void;
   /** 'wizard' = etapa final do assistente de conta; 'panel' = Configurações → Backup. */
   variant?: 'wizard' | 'panel';
-  /** Message-IDs que a conta já tem (não importar de novo). */
-  getKnownMessageIds?: (accountId: string) => string[];
+  /** Já há uma importação em andamento para esta conta. */
+  busy?: boolean;
 }
 
-const OPTIONS: Array<{ mode: ImportMode; title: string; detail: string; icon: React.ReactNode }> = [
+const OPTIONS: Array<{ mode: MailImportMode; title: string; detail: string; icon: React.ReactNode }> = [
   {
     mode: 'pst',
     title: 'Arquivo do Outlook (.pst)',
@@ -43,77 +43,38 @@ const OPTIONS: Array<{ mode: ImportMode; title: string; detail: string; icon: Re
   },
 ];
 
-/** Soma resultados de várias importações (o usuário pode trazer mais de um arquivo). */
-const mergeResults = (a: MailImportResult | null, b: MailImportResult): MailImportResult => {
-  if (!a) return b;
-  const folders = [...a.folders];
-  for (const f of b.folders) if (!folders.some((x) => x.id === f.id)) folders.push(f);
-  return {
-    success: a.success || b.success,
-    count: a.count + b.count,
-    duplicates: a.duplicates + b.duplicates,
-    failed: a.failed + b.failed,
-    filesScanned: a.filesScanned + b.filesScanned,
-    folders,
-    emails: [...a.emails, ...b.emails],
-    storedInDb: a.storedInDb && b.storedInDb,
-    error: b.error || a.error,
-  };
-};
-
-export const MailImportStep: React.FC<MailImportStepProps> = ({ account, onFinish, variant = 'wizard', getKnownMessageIds }) => {
+export const MailImportStep: React.FC<MailImportStepProps> = ({ account, startImport, onFinish, variant = 'wizard', busy = false }) => {
   const isPop3 = (account.incomingServer?.protocol || 'imap').toLowerCase() === 'pop3';
-  const [running, setRunning] = useState<ImportMode | null>(null);
-  const [progress, setProgress] = useState<MailImportProgress | null>(null);
-  const [total, setTotal] = useState<MailImportResult | null>(null);
+  const [starting, setStarting] = useState<MailImportMode | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const totalRef = useRef<MailImportResult | null>(null);
-  totalRef.current = total;
+  const [started, setStarted] = useState(false);
+  const wizard = variant === 'wizard';
 
-  useEffect(() => {
-    const off = window.electronAPI?.onMailImportProgress?.((p) => setProgress(p));
-    return () => off?.();
-  }, []);
-
-  const runImport = async (mode: ImportMode) => {
-    if (running) return;
-    if (!window.electronAPI?.importMailIntoAccount) {
-      setError('A importação está disponível apenas no aplicativo para computador.');
-      return;
-    }
+  const runImport = async (mode: MailImportMode) => {
+    if (starting || busy) return;
     soundService.play('click');
-    setRunning(mode);
-    setProgress(null);
+    setStarting(mode);
     setError(null);
     try {
-      // Mensagens já trazidas em importações anteriores desta etapa não entram de novo
-      const knownMessageIds = [
-        ...(getKnownMessageIds?.(account.id) || []),
-        ...((totalRef.current?.emails || []).map((e: any) => e?.messageIdHeader).filter(Boolean) as string[]),
-      ];
-      const res = await window.electronAPI.importMailIntoAccount({
-        accountId: account.id,
-        accountEmail: account.email,
-        mode,
-        knownMessageIds,
-      });
+      const res = await startImport(mode);
       if (res.canceled) return;
-      if (!res.success && res.count === 0) {
-        setError(res.error || 'Nenhum e-mail foi encontrado no arquivo escolhido.');
+      if (!res.started) {
+        setError(res.error || 'Não foi possível iniciar a importação.');
         soundService.play('error');
         return;
       }
-      setTotal((prev) => mergeResults(prev, res));
       soundService.play('pop');
+      // Assistente: a conta é conectada e o app liberado na hora; a importação segue em segundo plano
+      if (wizard) onFinish?.();
+      else setStarted(true);
     } catch (err: any) {
-      setError(err?.message || 'Erro durante a importação.');
+      setError(err?.message || 'Não foi possível iniciar a importação.');
       soundService.play('error');
     } finally {
-      setRunning(null);
+      setStarting(null);
     }
   };
 
-  const wizard = variant === 'wizard';
   // Visual claro (assistente) ou escuro/tema (Configurações)
   const t = wizard
     ? {
@@ -122,6 +83,7 @@ export const MailImportStep: React.FC<MailImportStepProps> = ({ account, onFinis
         detail: 'text-slate-500',
         infoPop3: 'bg-amber-50 border-amber-200 text-amber-900',
         infoImap: 'bg-slate-50 border-slate-200 text-slate-700',
+        note: 'text-slate-500',
         progress: 'bg-blue-50 border-blue-200 text-blue-900',
         error: 'bg-rose-50 border-rose-200 text-rose-800',
         ok: 'bg-emerald-50 border-emerald-200 text-emerald-900',
@@ -132,6 +94,7 @@ export const MailImportStep: React.FC<MailImportStepProps> = ({ account, onFinis
         detail: 'text-slate-400',
         infoPop3: 'bg-amber-500/10 border-amber-500/30 text-amber-200',
         infoImap: 'bg-slate-950/60 border-slate-800 text-slate-300',
+        note: 'text-slate-400',
         progress: 'bg-sky-500/10 border-sky-500/30 text-sky-200',
         error: 'bg-rose-500/10 border-rose-500/30 text-rose-200',
         ok: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200',
@@ -168,12 +131,12 @@ export const MailImportStep: React.FC<MailImportStepProps> = ({ account, onFinis
           <button
             key={opt.mode}
             type="button"
-            disabled={Boolean(running)}
+            disabled={Boolean(starting) || busy}
             onClick={() => void runImport(opt.mode)}
-            className={`text-left p-2.5 rounded-xl border ${t.card} disabled:opacity-60 transition-all cursor-pointer`}
+            className={`text-left p-2.5 rounded-xl border ${t.card} disabled:opacity-60 transition-all cursor-pointer disabled:cursor-not-allowed`}
           >
             <div className="flex items-center gap-2">
-              {running === opt.mode ? <Loader2 className="w-4 h-4 animate-spin text-blue-600" /> : opt.icon}
+              {starting === opt.mode ? <Loader2 className="w-4 h-4 animate-spin text-blue-600" /> : opt.icon}
               <span className={`text-xs font-bold ${t.title}`}>{opt.title}</span>
             </div>
             <span className={`block text-[10.5px] ${t.detail} mt-0.5`}>{opt.detail}</span>
@@ -181,13 +144,27 @@ export const MailImportStep: React.FC<MailImportStepProps> = ({ account, onFinis
         ))}
       </div>
 
-      {running && (
+      <p className={`mt-2 text-[10.5px] ${t.note}`}>
+        A importação roda em segundo plano: você já pode usar o e-mail enquanto ela acontece, e os e-mails vão
+        aparecendo na conta. Só o recebimento desta conta espera ela terminar (para não duplicar nada).
+      </p>
+
+      {busy && !started && (
         <div className={`mt-3 p-2.5 rounded-xl border text-[11px] flex items-center gap-2 ${t.progress}`}>
           <Loader2 className="w-4 h-4 animate-spin shrink-0" />
           <span>
-            Importando{progress ? `: ${progress.imported} e-mail(s)` : '...'}
-            {progress && progress.duplicates > 0 ? ` · ${progress.duplicates} repetido(s) ignorado(s)` : ''}
-            {progress?.folder ? ` · pasta "${progress.folder}"` : progress?.file ? ` · ${progress.file}` : ''}
+            Importação em andamento para {account.email}. Acompanhe no topo da lista de e-mails; para importar outro
+            arquivo, espere terminar ou cancele por lá.
+          </span>
+        </div>
+      )}
+
+      {started && (
+        <div className={`mt-3 p-2.5 rounded-xl border text-[11px] flex items-start gap-2 ${t.ok}`}>
+          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+          <span>
+            Importação iniciada para {account.email}. Acompanhe no topo da lista de e-mails — você já pode fechar as
+            Configurações.
           </span>
         </div>
       )}
@@ -199,32 +176,21 @@ export const MailImportStep: React.FC<MailImportStepProps> = ({ account, onFinis
         </div>
       )}
 
-      {total && (
-        <div className={`mt-3 p-2.5 rounded-xl border text-[11px] flex items-start gap-2 ${t.ok}`}>
-          <Inbox className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-          <span>
-            <strong>{total.count} e-mail(s) prontos</strong> para {account.email}
-            {total.folders.length > 0 ? `, em ${total.folders.length} pasta(s) própria(s)` : ''}.
-            {total.duplicates > 0 ? ` ${total.duplicates} repetido(s) ignorado(s).` : ''}
-            {total.failed > 0 ? ` ${total.failed} item(ns) ilegível(eis) foram pulados.` : ''} Você pode importar outro
-            arquivo ou concluir.
-          </span>
+      {wizard && (
+        <div className="mt-4 flex items-center gap-2">
+          <button
+            type="button"
+            disabled={Boolean(starting)}
+            onClick={() => {
+              soundService.play('click');
+              onFinish?.();
+            }}
+            className="flex-1 py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl shadow-sm transition-all disabled:opacity-60 cursor-pointer text-xs sm:text-sm"
+          >
+            Começar do zero
+          </button>
         </div>
       )}
-
-      <div className={`mt-4 flex items-center gap-2 ${!wizard && !total ? 'hidden' : ''}`}>
-        <button
-          type="button"
-          disabled={Boolean(running)}
-          onClick={() => {
-            soundService.play('click');
-            onFinish(total || undefined);
-          }}
-          className="flex-1 py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl shadow-sm transition-all disabled:opacity-60 cursor-pointer text-xs sm:text-sm"
-        >
-          {total ? (wizard ? 'Concluir' : 'Adicionar à conta') : 'Começar do zero'}
-        </button>
-      </div>
     </div>
   );
 };

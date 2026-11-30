@@ -10,7 +10,7 @@ import {
   FolderInput,
 } from 'lucide-react';
 import { AccountSettings, AppSettings, BackupSettings } from '../types/settings';
-import type { MailImportResult } from '../../types/electron';
+import type { MailImportMode } from '../../types/electron';
 import { MailImportStep } from './MailImportStep';
 import { EmailItem } from '../types/email';
 
@@ -21,9 +21,13 @@ interface BackupSettingsPanelProps {
   /** Contas para escolher o destino da importação. */
   accounts?: AccountSettings[];
   activeAccountId?: string;
-  /** E-mails importados de outro programa para uma conta. */
-  onImportResult?: (result: MailImportResult, account: AccountSettings) => void;
-  getKnownMessageIds?: (accountId: string) => string[];
+  /** Importa e-mails de outro programa para uma conta, em segundo plano. */
+  onStartBackgroundImport?: (
+    account: AccountSettings,
+    mode: MailImportMode
+  ) => Promise<{ started: boolean; canceled?: boolean; error?: string }>;
+  /** A conta já tem uma importação em andamento? */
+  isAccountImporting?: (accountId: string) => boolean;
 }
 
 const DEFAULT_BACKUP: BackupSettings = {
@@ -56,8 +60,8 @@ export const BackupSettingsPanel: React.FC<BackupSettingsPanelProps> = ({
   onRestoredData,
   accounts,
   activeAccountId,
-  onImportResult,
-  getKnownMessageIds,
+  onStartBackgroundImport,
+  isAccountImporting,
 }) => {
   const [defaultDir, setDefaultDir] = useState<string>('');
   const [isRunning, setIsRunning] = useState(false);
@@ -66,7 +70,6 @@ export const BackupSettingsPanel: React.FC<BackupSettingsPanelProps> = ({
   const importAccounts = (accounts || []).filter((a) => a?.email && a.id !== 'acc-1');
   const [importAccountId, setImportAccountId] = useState<string>(activeAccountId || '');
   const importAccount = importAccounts.find((a) => a.id === importAccountId) || importAccounts[0];
-  const [importRound, setImportRound] = useState(0);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   const current: BackupSettings = {
@@ -385,14 +388,15 @@ export const BackupSettingsPanel: React.FC<BackupSettingsPanelProps> = ({
             </label>
             {importAccount && (
               <MailImportStep
-                key={`${importAccount.id}-${importRound}`}
+                key={importAccount.id}
                 account={importAccount}
                 variant="panel"
-                getKnownMessageIds={getKnownMessageIds}
-                onFinish={(result) => {
-                  if (result && result.count > 0) onImportResult?.(result, importAccount);
-                  setImportRound((n) => n + 1);
-                }}
+                busy={Boolean(isAccountImporting?.(importAccount.id))}
+                startImport={(mode) =>
+                  onStartBackgroundImport
+                    ? onStartBackgroundImport(importAccount, mode)
+                    : Promise.resolve({ started: false, error: 'A importação não está disponível agora.' })
+                }
               />
             )}
           </>

@@ -31,7 +31,12 @@ import { MailStore, StoreUpsertRecord } from './services/mailStore';
 import { discoverMailSettings } from './services/accountDiscovery';
 import { testAccount } from './services/connectionTest';
 import { implicitTls } from './services/mailSecurity';
-import { importIntoAccount } from './services/mailImport';
+import {
+  importIntoAccount,
+  type ImportMode as MailImportMode,
+  type ImportResult as MailImportResult,
+} from './services/mailImport';
+import { randomUUID } from 'crypto';
 import { AIAssistantService } from './services/aiAssistantService';
 import { AstroStore } from './services/astro/astroStore';
 import { runLearning, type LearningStatus } from './services/astro/astroLearning';
@@ -3217,58 +3222,129 @@ ipcMain.handle('mail:import-emails', async (_event, payload: { accountId: string
 });
 
 // Assistente de Migração Guiado (.PST Outlook, .MBOX Thunderbird/Apple Mail, .EML em lote ou Pasta de Perfil)
-// Importar e-mails de outro programa (.pst/.mbox/.eml/pasta de perfil) para uma conta específica
+// Importar e-mails de outro programa (.pst/.mbox/.eml/pasta de perfil) para uma conta específica.
+// Roda em SEGUNDO PLANO: escolher o arquivo e iniciar são etapas separadas; o andamento, cada lote
+// gravado e o fim chegam por eventos (mail:import-progress / -batch / -done) e dá para cancelar.
+// Os caminhos escolhidos ficam aqui (a tela recebe só um código), como na versão anterior.
+const MAIL_IMPORT_MODES: MailImportMode[] = ['pst', 'mbox', 'eml', 'folder'];
+const mailImportPicks = new Map<string, { mode: MailImportMode; paths: string[]; at: number }>();
+const mailImportJobs = new Map<string, { accountId: string; cancel: boolean }>();
+
+ipcMain.handle('mail:import-pick', async (event, payload: { mode: MailImportMode }) => {
+  if (!isTrustedRendererSender(event)) return { canceled: true, error: 'não autorizado' };
+  const mode: MailImportMode = MAIL_IMPORT_MODES.includes(payload?.mode) ? payload.mode : 'pst';
+  const targetWin = BrowserWindow.fromWebContents(event.sender) || BrowserWindow.getFocusedWindow() || mainWindow;
+  const dialogOptions: Electron.OpenDialogOptions =
+    mode === 'folder'
+      ? { title: 'Selecionar a pasta de e-mails (perfil do Thunderbird ou pasta com arquivos)', properties: ['openDirectory'] }
+      : mode === 'pst'
+      ? {
+          title: 'Selecionar arquivo do Outlook (.pst)',
+          properties: ['openFile', 'multiSelections'],
+          filters: [{ name: 'Arquivo de dados do Outlook (*.pst)', extensions: ['pst'] }],
+        }
+      : mode === 'mbox'
+      ? {
+          title: 'Selecionar arquivo .mbox',
+          properties: ['openFile', 'multiSelections'],
+          filters: [
+            { name: 'Caixa de e-mail MBOX (*.mbox)', extensions: ['mbox'] },
+            { name: 'Todos os arquivos (*.*)', extensions: ['*'] },
+          ],
+        }
+      : {
+          title: 'Selecionar mensagens .eml',
+          properties: ['openFile', 'multiSelections'],
+          filters: [{ name: 'Mensagens EML (*.eml)', extensions: ['eml'] }],
+        };
+  const pick = await dialog.showOpenDialog(targetWin!, dialogOptions);
+  if (pick.canceled || pick.filePaths.length === 0) return { canceled: true };
+  // Escolhas antigas não usadas expiram
+  const now = Date.now();
+  for (const [key, value] of mailImportPicks) if (now - value.at > 30 * 60 * 1000) mailImportPicks.delete(key);
+  const token = randomUUID();
+  mailImportPicks.set(token, { mode, paths: pick.filePaths, at: now });
+  return { canceled: false, token, names: pick.filePaths.map((p) => path.basename(p)) };
+});
+
 ipcMain.handle(
-  'mail:import-into-account',
-  async (event, payload: { accountId: string; accountEmail: string; mode: 'pst' | 'mbox' | 'eml' | 'folder'; knownMessageIds?: string[] }) => {
-    if (!isTrustedRendererSender(event)) return { success: false, error: 'não autorizado' };
-    const mode = payload?.mode || 'pst';
-    const targetWin = BrowserWindow.fromWebContents(event.sender) || BrowserWindow.getFocusedWindow() || mainWindow;
-    const dialogOptions: Electron.OpenDialogOptions =
-      mode === 'folder'
-        ? { title: 'Selecionar a pasta de e-mails (perfil do Thunderbird ou pasta com arquivos)', properties: ['openDirectory'] }
-        : mode === 'pst'
-        ? {
-            title: 'Selecionar arquivo do Outlook (.pst)',
-            properties: ['openFile', 'multiSelections'],
-            filters: [{ name: 'Arquivo de dados do Outlook (*.pst)', extensions: ['pst'] }],
-          }
-        : mode === 'mbox'
-        ? {
-            title: 'Selecionar arquivo .mbox',
-            properties: ['openFile', 'multiSelections'],
-            filters: [
-              { name: 'Caixa de e-mail MBOX (*.mbox)', extensions: ['mbox'] },
-              { name: 'Todos os arquivos (*.*)', extensions: ['*'] },
-            ],
-          }
-        : {
-            title: 'Selecionar mensagens .eml',
-            properties: ['openFile', 'multiSelections'],
-            filters: [{ name: 'Mensagens EML (*.eml)', extensions: ['eml'] }],
-          };
-    const pick = await dialog.showOpenDialog(targetWin!, dialogOptions);
-    if (pick.canceled || pick.filePaths.length === 0) {
-      return { success: false, canceled: true, count: 0, duplicates: 0, failed: 0, filesScanned: 0, folders: [], emails: [], storedInDb: false };
+  'mail:import-start',
+  async (
+    event,
+    payload: { jobId: string; token: string; accountId: string; accountEmail: string; knownMessageIds?: string[] }
+  ) => {
+    if (!isTrustedRendererSender(event)) return { started: false, error: 'não autorizado' };
+    const jobId = String(payload?.jobId || '');
+    const accountId = String(payload?.accountId || '');
+    const accountEmail = String(payload?.accountEmail || '');
+    const picked = mailImportPicks.get(String(payload?.token || ''));
+    if (!jobId || !accountId || !picked) return { started: false, error: 'Escolha o arquivo de novo para importar.' };
+    if (mailImportJobs.has(jobId)) return { started: false, error: 'Esta importação já foi iniciada.' };
+    for (const j of mailImportJobs.values()) {
+      if (j.accountId === accountId) return { started: false, error: 'Já há uma importação em andamento para esta conta.' };
     }
-    const result = await importIntoAccount({
-      accountId: payload.accountId,
-      accountEmail: payload.accountEmail,
-      mode,
-      paths: pick.filePaths,
-      knownMessageIds: Array.isArray(payload?.knownMessageIds) ? payload.knownMessageIds : [],
-      onProgress: (p) => {
-        if (!event.sender.isDestroyed()) event.sender.send('mail:import-progress', p);
-      },
-    });
-    imapSyncLog(
-      `importação ${payload.accountEmail} (${mode}): ${result.count} importados, ${result.duplicates} repetidos ignorados, ` +
-        `${result.failed} com erro, ${result.filesScanned} arquivo(s)` +
-        (result.error ? ` — ${result.error}` : '')
-    );
-    return result;
+    mailImportPicks.delete(String(payload.token));
+
+    const job = { accountId, cancel: false };
+    mailImportJobs.set(jobId, job);
+    const sender = event.sender;
+    const send = (channel: string, data: unknown) => {
+      if (!sender.isDestroyed()) sender.send(channel, data);
+    };
+    // Janela fechada ou recarregada: interrompe (o que já foi gravado fica)
+    const onGone = () => {
+      job.cancel = true;
+    };
+    sender.once('destroyed', onGone);
+
+    void (async () => {
+      let result: MailImportResult;
+      try {
+        result = await importIntoAccount({
+          accountId,
+          accountEmail,
+          mode: picked.mode,
+          paths: picked.paths,
+          knownMessageIds: Array.isArray(payload?.knownMessageIds) ? payload.knownMessageIds : [],
+          onProgress: (p) => send('mail:import-progress', { jobId, ...p }),
+          onBatch: (b) => send('mail:import-batch', { jobId, ...b }),
+          shouldCancel: () => job.cancel,
+        });
+      } catch (err: any) {
+        result = {
+          success: false,
+          count: 0,
+          duplicates: 0,
+          failed: 0,
+          filesScanned: picked.paths.length,
+          folders: [],
+          emails: [],
+          storedInDb: false,
+          error: err?.message || 'Falha na importação',
+        };
+      } finally {
+        mailImportJobs.delete(jobId);
+        if (!sender.isDestroyed()) sender.removeListener('destroyed', onGone);
+      }
+      imapSyncLog(
+        `importação ${accountEmail} (${picked.mode}): ${result.count} importados, ${result.duplicates} repetidos ignorados, ` +
+          `${result.failed} com erro, ${result.filesScanned} arquivo(s)` +
+          (result.canceled ? ' — cancelada' : '') +
+          (result.error ? ` — ${result.error}` : '')
+      );
+      send('mail:import-done', { jobId, result });
+    })();
+    return { started: true };
   }
 );
+
+ipcMain.handle('mail:import-cancel', (event, payload: { jobId: string }) => {
+  if (!isTrustedRendererSender(event)) return { ok: false };
+  const job = mailImportJobs.get(String(payload?.jobId || ''));
+  if (!job) return { ok: false };
+  job.cancel = true;
+  return { ok: true };
+});
 
 ipcMain.handle(
   'mail:import-migration',

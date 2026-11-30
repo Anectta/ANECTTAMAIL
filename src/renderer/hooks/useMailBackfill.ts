@@ -76,6 +76,8 @@ export interface MailBackfillOptions {
   loadDeletedEmailIds: () => string[];
   /** Marca IDs como "não baixar de novo" (ex.: mensagem POP3 que já veio de um arquivo importado). */
   rememberDeletedEmailIds?: (ids: string[]) => void;
+  /** Conta com importação de arquivo em andamento: o download dela espera a importação terminar. */
+  isAccountPaused?: (accountId: string) => boolean;
 }
 
 export function useMailBackfill(opts: MailBackfillOptions) {
@@ -90,6 +92,8 @@ export function useMailBackfill(opts: MailBackfillOptions) {
 
   /** Acrescenta mensagens baixadas sem sobrescrever as que o app já tem. */
   const mergeEmails = useCallback((received: EmailItem[], accountId?: string, protocol: 'imap' | 'pop3' = 'imap') => {
+    // Importação de arquivo começou no meio do download: o lote fica para depois (baixa de novo ao terminar)
+    if (accountId && optsRef.current.isAccountPaused?.(accountId)) return;
     let incoming = received;
     // POP3: mensagens já importadas de um arquivo (.pst/.mbox) não entram de novo
     if (protocol === 'pop3' && accountId) {
@@ -147,7 +151,7 @@ export function useMailBackfill(opts: MailBackfillOptions) {
       const unfetchableMap = readJson<Record<string, number[]>>(UNFETCHABLE_KEY, {});
 
       for (const folder of folders) {
-        if (cancelRef.current) return;
+        if (cancelRef.current || optsRef.current.isAccountPaused?.(acc.id)) return;
         const folderKey = `${acc.id}:${folder.serverKey}`;
         if ((skipMap[folderKey] || 0) > Date.now()) continue;
         const unfetchable = new Set<number>(unfetchableMap[folderKey] || []);
@@ -275,7 +279,7 @@ export function useMailBackfill(opts: MailBackfillOptions) {
       const label = `${SYSTEM_FOLDER_LABELS.inbox} · ${acc.email}`;
       let errors = 0;
 
-      while (!cancelRef.current) {
+      while (!cancelRef.current && !optsRef.current.isAccountPaused?.(acc.id)) {
         let res: any;
         try {
           res = await api({
@@ -339,6 +343,7 @@ export function useMailBackfill(opts: MailBackfillOptions) {
     try {
       for (const acc of optsRef.current.accounts) {
         if (cancelRef.current) break;
+        if (optsRef.current.isAccountPaused?.(acc.id)) continue;
         const incoming = acc.incomingServer;
         const host = incoming?.host?.trim();
         const user = incoming?.username || acc.email;
