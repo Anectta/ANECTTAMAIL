@@ -7,6 +7,8 @@ import { PSTFile, PSTFolder, PSTMessage } from 'pst-extractor';
 import { MailService, resolveCidImagesInHtml } from './mailService';
 import { MailStore } from './mailStore';
 import { stripEmailBody } from '../../renderer/utils/emailBodyStrip';
+import { htmlToText } from '../../shared/text/htmlText';
+import { cleanPreviewText, decodeHtmlEntities } from '../../shared/text/previewText';
 
 /**
  * Importação de e-mails de outros programas (.pst do Outlook, .mbox do Thunderbird e outros,
@@ -309,8 +311,9 @@ class ImportSession {
     const html = raw.html
       ? resolveCidImagesInHtml(raw.html, raw.attachments.map((a) => ({ ...a, cid: a.cid, contentId: a.cid })))
       : undefined;
-    const text = raw.text || (raw.html ? raw.html.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ') : '');
-    const snippet = text.replace(/\s+/g, ' ').trim().slice(0, 140);
+    // Só HTML (comum no .pst): vira texto sem as tags e sem os códigos (&nbsp;, &amp;...)
+    const text = raw.text || (raw.html ? decodeHtmlEntities(htmlToText(raw.html)) : '');
+    const snippet = cleanPreviewText(text).slice(0, 140);
 
     const email: any = {
       id,

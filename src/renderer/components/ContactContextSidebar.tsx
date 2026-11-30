@@ -1,3 +1,4 @@
+import { cleanPreviewText } from '../../shared/text/previewText';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   X,
@@ -378,7 +379,7 @@ export const ContactContextSidebar: React.FC<ContactContextSidebarProps> = ({
                       </span>
                     </div>
                     <p className="text-[10px] text-slate-400 line-clamp-2 mt-1">
-                      {m.snippet || m.body?.slice(0, 90)}
+                      {cleanPreviewText(m.snippet || m.body?.slice(0, 90))}
                     </p>
                   </button>
                 );

@@ -1,3 +1,4 @@
+import { cleanPreviewText } from '../../shared/text/previewText';
 import React, { useState, useEffect } from 'react';
 import { X, Mail } from 'lucide-react';
 import { NotifierMascot } from './NotifierMascot';
@@ -104,7 +105,7 @@ export const NotificationPopupView: React.FC = () => {
               </p>
               {many && data.snippet && (
                 <p className="text-[10px] truncate" style={{ color: '#7f95bb' }}>
-                  {data.snippet}
+                  {cleanPreviewText(data.snippet)}
                 </p>
               )}
             </>

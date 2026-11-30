@@ -1,3 +1,4 @@
+import { cleanPreviewText } from '../../shared/text/previewText';
 import React, { useRef, useImperativeHandle, forwardRef, useState, useEffect, useMemo } from 'react';
 import {
   Search,
@@ -1925,7 +1926,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
 
                             {/* Snippet */}
                             <p className="text-[11px] text-slate-500 line-clamp-1 leading-relaxed">
-                              {email.snippet}
+                              {cleanPreviewText(email.snippet)}
                             </p>
 
                             {/* Chips de Arquivos Anexados no modo Busca Dedicada de Anexos */}

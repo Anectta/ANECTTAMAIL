@@ -1,3 +1,4 @@
+import { cleanPreviewText } from '../../shared/text/previewText';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import {
   Archive,
@@ -2608,7 +2609,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                           </div>
                           {!isExpanded && (
                             <p className="text-[11px] text-slate-400 truncate max-w-md">
-                              {msg.snippet || msg.body}
+                              {cleanPreviewText(msg.snippet || msg.body)}
                             </p>
                           )}
                         </div>

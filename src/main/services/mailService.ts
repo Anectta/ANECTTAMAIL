@@ -12,6 +12,8 @@ import { isTlsHostTrusted } from './tlsTrust';
 import { implicitTls } from './mailSecurity';
 import { getDataStorageDir } from './storagePath';
 import { smtpEhloName } from './smtpEhlo';
+import { htmlToText } from '../../shared/text/htmlText';
+import { cleanPreviewText } from '../../shared/text/previewText';
 
 export interface MailServerConfig {
   protocol?: 'imap' | 'pop3';
@@ -822,8 +824,9 @@ export class MailService {
             ? resolveCidImagesInHtml(rawHtmlContent, parsed.attachments)
             : rawHtmlContent;
         bodyHtml = htmlContent || undefined;
-        bodyText = textContent || (htmlContent ? htmlContent.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : '');
-        snippet = bodyText.slice(0, 120);
+        // Só HTML: vira texto sem as tags e sem os códigos (&nbsp;, &amp;...), que apareciam no resumo
+        bodyText = textContent || (htmlContent ? cleanPreviewText(htmlToText(htmlContent)) : '');
+        snippet = cleanPreviewText(bodyText).slice(0, 120);
 
         if (parsed.messageId) {
           messageIdHeader = String(parsed.messageId).trim();
