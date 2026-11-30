@@ -49,6 +49,7 @@ import {
   Award,
   BellRing,
   ClipboardPlus,
+  PanelRight,
 } from 'lucide-react';
 import { CustomFolder, EmailItem, MailFolder } from '@/types/email';
 import { SenderAvatar } from './SenderAvatar';
@@ -59,7 +60,6 @@ import { adaptHtmlForDark, isSimpleEmailHtml } from '../utils/smartDarkEmail';
 import {
   FilledCheckCircle,
   FilledOctagonAlert,
-  FilledPanelRight,
   FilledPrinter,
   FilledTrash,
 } from './ActionIcons';
@@ -1096,7 +1096,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
           )}
         </div>
 
-        {/* Grupo Direito: Excluir, Imprimir, Spam, Traduzir, CRM e Mais (Arquivar, Adiar, Lembrete e Tarefa ficam no menu Mais) */}
+        {/* Grupo Direito: Excluir, Imprimir, Spam, Traduzir e Mais (Arquivar, Adiar, Lembrete, Tarefa e CRM ficam no menu Mais) */}
         <div className={`ml-auto flex ${actionGroupClass}`}>
           {/* Escudo Anectta: só aparecem quando a situação existe */}
           {shieldIcons && (
@@ -1175,19 +1175,6 @@ export const EmailView: React.FC<EmailViewProps> = ({
             )}
             <span className="action-tile-label">Traduzir</span>
           </button>
-
-          {onToggleContactContext && !isModalMode && (
-            <button
-              type="button"
-              onClick={onToggleContactContext}
-              {...actionTile('yellow', !!isContactContextOpen)}
-              title="Abrir/Fechar Painel Lateral Mini-CRM, Histórico, Anexos e Notas Privadas"
-              aria-label="CRM e Notas"
-            >
-              <FilledPanelRight className={ACTION_ICON} />
-              <span className="action-tile-label">CRM e Notas</span>
-            </button>
-          )}
         </div>
 
         {/* Botão "Mais ações" com menu suspenso em duas colunas */}
@@ -1228,7 +1215,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                 onClick={(e) => e.stopPropagation()}
                 className="absolute right-0 top-full mt-1.5 z-[85] w-[280px] rounded-xl bg-slate-900 border border-slate-700/90 shadow-2xl p-2.5 animate-in fade-in duration-150"
               >
-                {/* Saíram da barra de ações: Arquivar, Adiar, Lembrete e Criar tarefa */}
+                {/* Saíram da barra de ações: Arquivar, Adiar, Lembrete, Criar tarefa e CRM e Notas */}
                 <div className="grid grid-cols-2 gap-1.5 pb-2 mb-2 border-b border-slate-800">
                   <button
                     type="button"
@@ -1291,6 +1278,25 @@ export const EmailView: React.FC<EmailViewProps> = ({
                     >
                       <ClipboardPlus className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
                       <span>Criar tarefa</span>
+                    </button>
+                  )}
+
+                  {onToggleContactContext && !isModalMode && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMoreMenuOpen(false);
+                        onToggleContactContext();
+                      }}
+                      title="Abrir/Fechar Painel Lateral Mini-CRM, Histórico, Anexos e Notas Privadas"
+                      className={`flex items-center space-x-1.5 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap border rounded-lg transition-colors ${
+                        isContactContextOpen
+                          ? 'text-yellow-300 bg-yellow-500/20 border-yellow-500/40'
+                          : 'text-slate-300 hover:text-white bg-slate-950/80 hover:bg-slate-800 border-slate-800'
+                      }`}
+                    >
+                      <PanelRight className="w-3.5 h-3.5 shrink-0 text-yellow-400" />
+                      <span>CRM e Notas</span>
                     </button>
                   )}
                 </div>
