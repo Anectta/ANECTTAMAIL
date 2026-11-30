@@ -47,6 +47,8 @@ import {
   Languages,
   Copy,
   Award,
+  BellRing,
+  ClipboardPlus,
 } from 'lucide-react';
 import { CustomFolder, EmailItem, MailFolder } from '@/types/email';
 import { SenderAvatar } from './SenderAvatar';
@@ -55,11 +57,7 @@ import { AstroReplySuggestion } from './AstroReplySuggestion';
 import type { AstroDecisionView } from '../../types/electron';
 import { adaptHtmlForDark, isSimpleEmailHtml } from '../utils/smartDarkEmail';
 import {
-  FilledArchive,
-  FilledBellRing,
   FilledCheckCircle,
-  FilledCheckSquare,
-  FilledClock,
   FilledOctagonAlert,
   FilledPanelRight,
   FilledPrinter,
@@ -1098,7 +1096,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
           )}
         </div>
 
-        {/* Grupo Direito: Arquivar, Excluir, Imprimir, Spam, Adiar, Follow-up, Tarefa, Traduzir, CRM e Mais */}
+        {/* Grupo Direito: Excluir, Imprimir, Spam, Traduzir, CRM e Mais (Arquivar, Adiar, Lembrete e Tarefa ficam no menu Mais) */}
         <div className={`ml-auto flex ${actionGroupClass}`}>
           {/* Escudo Anectta: só aparecem quando a situação existe */}
           {shieldIcons && (
@@ -1107,17 +1105,6 @@ export const EmailView: React.FC<EmailViewProps> = ({
               <span className="shield-toolbar-sep mx-0.5" aria-hidden="true" />
             </>
           )}
-          <button
-            type="button"
-            onClick={() => onArchive(email.id)}
-            {...actionTile('teal')}
-            title="Arquivar"
-            aria-label="Arquivar"
-          >
-            <FilledArchive className={ACTION_ICON} />
-            <span className="action-tile-label">Arquivar</span>
-          </button>
-
           <button
             type="button"
             onClick={() =>
@@ -1173,165 +1160,6 @@ export const EmailView: React.FC<EmailViewProps> = ({
             </button>
           )}
 
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                if (onSnoozeWithTime) {
-                  setIsFollowUpMenuOpen(false);
-                  setIsSnoozeMenuOpen((prev) => !prev);
-                } else {
-                  onSnooze(email.id);
-                }
-              }}
-              {...actionTile('amber', isSnoozeMenuOpen)}
-              title="Adiar e-mail para voltar à Caixa de Entrada depois"
-              aria-label="Adiar"
-            >
-              <FilledClock className={ACTION_ICON} />
-              <span className="action-tile-label">Adiar</span>
-            </button>
-            {isSnoozeMenuOpen && onSnoozeWithTime && (
-              <>
-                <div className="fixed inset-0 z-[80]" onClick={() => setIsSnoozeMenuOpen(false)} />
-                <div className="absolute left-0 top-full mt-1.5 z-[85] w-60 rounded-xl bg-slate-900 border border-slate-700/90 shadow-2xl p-2 space-y-1 text-xs">
-                  <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Adiar até...
-                  </div>
-                  {[
-                    {
-                      label: 'Daqui a 3 horas',
-                      ms: Date.now() + 3 * 60 * 60 * 1000,
-                    },
-                    {
-                      label: 'Amanhã às 09:00',
-                      ms: (() => {
-                        const d = new Date();
-                        d.setDate(d.getDate() + 1);
-                        d.setHours(9, 0, 0, 0);
-                        return d.getTime();
-                      })(),
-                    },
-                    {
-                      label: 'Próxima segunda às 09:00',
-                      ms: (() => {
-                        const d = new Date();
-                        const diff = (8 - d.getDay()) % 7 || 7;
-                        d.setDate(d.getDate() + diff);
-                        d.setHours(9, 0, 0, 0);
-                        return d.getTime();
-                      })(),
-                    },
-                  ].map((opt) => (
-                    <button
-                      key={opt.label}
-                      type="button"
-                      onClick={() => {
-                        onSnoozeWithTime(email.id, opt.ms, opt.label);
-                        setIsSnoozeMenuOpen(false);
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 transition-colors flex items-center justify-between"
-                    >
-                      <span>{opt.label}</span>
-                      <Clock className="w-3 h-3 text-amber-400" />
-                    </button>
-                  ))}
-                  <div className="pt-1.5 mt-1 border-t border-slate-800 space-y-1.5 px-1">
-                    <input
-                      type="datetime-local"
-                      value={customSnoozeValue}
-                      onChange={(e) => setCustomSnoozeValue(e.target.value)}
-                      className="w-full px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 text-[11px]"
-                    />
-                    <button
-                      type="button"
-                      disabled={!customSnoozeValue}
-                      onClick={() => {
-                        const ts = new Date(customSnoozeValue).getTime();
-                        if (!Number.isNaN(ts) && ts > Date.now()) {
-                          onSnoozeWithTime(
-                            email.id,
-                            ts,
-                            new Date(ts).toLocaleString('pt-BR', {
-                              day: '2-digit',
-                              month: '2-digit',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })
-                          );
-                          setIsSnoozeMenuOpen(false);
-                          setCustomSnoozeValue('');
-                        }
-                      }}
-                      className="w-full py-1 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-[11px] font-semibold"
-                    >
-                      Aplicar data personalizada
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-
-          {onSetFollowUp && (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsSnoozeMenuOpen(false);
-                  setIsFollowUpMenuOpen((prev) => !prev);
-                }}
-                {...actionTile('violet', !!email.followUpAt || isFollowUpMenuOpen)}
-                title={email.followUpAt ? 'Follow-up definido — alterar lembrete' : 'Definir lembrete se não houver resposta (Follow-up)'}
-                aria-label="Follow-up"
-              >
-                <FilledBellRing className={ACTION_ICON} />
-                <span className="action-tile-label">Lembrete</span>
-              </button>
-              {isFollowUpMenuOpen && (
-                <>
-                  <div className="fixed inset-0 z-[80]" onClick={() => setIsFollowUpMenuOpen(false)} />
-                  <div className="absolute left-0 top-full mt-1.5 z-[85] w-56 rounded-xl bg-slate-900 border border-slate-700/90 shadow-2xl p-2 space-y-1 text-xs">
-                    <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Lembrar se sem resposta em...
-                    </div>
-                    {[
-                      { label: 'Em 24 horas', ms: Date.now() + 24 * 60 * 60 * 1000 },
-                      { label: 'Em 2 dias', ms: Date.now() + 2 * 24 * 60 * 60 * 1000 },
-                      { label: 'Em 3 dias', ms: Date.now() + 3 * 24 * 60 * 60 * 1000 },
-                      { label: 'Em 1 semana', ms: Date.now() + 7 * 24 * 60 * 60 * 1000 },
-                    ].map((opt) => (
-                      <button
-                        key={opt.label}
-                        type="button"
-                        onClick={() => {
-                          onSetFollowUp(email.id, opt.ms, opt.label);
-                          setIsFollowUpMenuOpen(false);
-                        }}
-                        className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 transition-colors"
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          {onCreateTaskFromEmail && (
-            <button
-              type="button"
-              onClick={() => onCreateTaskFromEmail(email)}
-              {...actionTile('emerald')}
-              title="Transformar este e-mail em tarefa no módulo Tarefas"
-              aria-label="Criar tarefa"
-            >
-              <FilledCheckSquare className={ACTION_ICON} />
-              <span className="action-tile-label">Tarefa</span>
-            </button>
-          )}
-
           <button
             type="button"
             disabled={isTranslating}
@@ -1370,9 +1198,11 @@ export const EmailView: React.FC<EmailViewProps> = ({
             onClick={() => {
               soundService.play('click');
               setIsPrivacyPopoverOpen(false);
+              setIsSnoozeMenuOpen(false);
+              setIsFollowUpMenuOpen(false);
               setIsMoreMenuOpen((prev) => !prev);
             }}
-            {...actionTile('slate', isMoreMenuOpen)}
+            {...actionTile('slate', isMoreMenuOpen || isSnoozeMenuOpen || isFollowUpMenuOpen)}
             title="Mais ações"
             aria-label="Mais ações"
           >
@@ -1398,6 +1228,73 @@ export const EmailView: React.FC<EmailViewProps> = ({
                 onClick={(e) => e.stopPropagation()}
                 className="absolute right-0 top-full mt-1.5 z-[85] w-[280px] rounded-xl bg-slate-900 border border-slate-700/90 shadow-2xl p-2.5 animate-in fade-in duration-150"
               >
+                {/* Saíram da barra de ações: Arquivar, Adiar, Lembrete e Criar tarefa */}
+                <div className="grid grid-cols-2 gap-1.5 pb-2 mb-2 border-b border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      onArchive(email.id);
+                    }}
+                    title="Arquivar"
+                    className="flex items-center space-x-1.5 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap border rounded-lg transition-colors text-slate-300 hover:text-white bg-slate-950/80 hover:bg-slate-800 border-slate-800"
+                  >
+                    <Archive className="w-3.5 h-3.5 shrink-0 text-teal-400" />
+                    <span>Arquivar</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      if (onSnoozeWithTime) {
+                        setIsFollowUpMenuOpen(false);
+                        setIsSnoozeMenuOpen(true);
+                      } else {
+                        onSnooze(email.id);
+                      }
+                    }}
+                    title="Adiar e-mail para voltar à Caixa de Entrada depois"
+                    className="flex items-center space-x-1.5 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap border rounded-lg transition-colors text-slate-300 hover:text-white bg-slate-950/80 hover:bg-slate-800 border-slate-800"
+                  >
+                    <Clock className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                    <span>Adiar</span>
+                  </button>
+
+                  {onSetFollowUp && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMoreMenuOpen(false);
+                        setIsSnoozeMenuOpen(false);
+                        setIsFollowUpMenuOpen(true);
+                      }}
+                      title={email.followUpAt ? 'Follow-up definido — alterar lembrete' : 'Definir lembrete se não houver resposta (Follow-up)'}
+                      className={`flex items-center space-x-1.5 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap border rounded-lg transition-colors ${
+                        email.followUpAt ? 'text-violet-300 bg-violet-500/20 border-violet-500/40' : 'text-slate-300 hover:text-white bg-slate-950/80 hover:bg-slate-800 border-slate-800'
+                      }`}
+                    >
+                      <BellRing className="w-3.5 h-3.5 shrink-0 text-violet-400" />
+                      <span>Lembrete</span>
+                    </button>
+                  )}
+
+                  {onCreateTaskFromEmail && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMoreMenuOpen(false);
+                        onCreateTaskFromEmail(email);
+                      }}
+                      title="Transformar este e-mail em tarefa no módulo Tarefas"
+                      className="flex items-center space-x-1.5 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap border rounded-lg transition-colors text-slate-300 hover:text-white bg-slate-950/80 hover:bg-slate-800 border-slate-800"
+                    >
+                      <ClipboardPlus className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                      <span>Criar tarefa</span>
+                    </button>
+                  )}
+                </div>
+
                 <div className="grid grid-cols-2 gap-2">
                   {/* Coluna Esquerda: Tarefa, Ler depois, Importante, Privacidade */}
                   <div className="flex flex-col gap-1.5">
@@ -1567,6 +1464,116 @@ export const EmailView: React.FC<EmailViewProps> = ({
                     )}
                   </div>
                 </div>
+              </div>
+            </>
+          )}
+
+          {isSnoozeMenuOpen && onSnoozeWithTime && (
+            <>
+              <div className="fixed inset-0 z-[80]" onClick={() => setIsSnoozeMenuOpen(false)} />
+              <div className="absolute right-0 top-full mt-1.5 z-[85] w-60 rounded-xl bg-slate-900 border border-slate-700/90 shadow-2xl p-2 space-y-1 text-xs">
+                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Adiar até...
+                </div>
+                {[
+                  {
+                    label: 'Daqui a 3 horas',
+                    ms: Date.now() + 3 * 60 * 60 * 1000,
+                  },
+                  {
+                    label: 'Amanhã às 09:00',
+                    ms: (() => {
+                      const d = new Date();
+                      d.setDate(d.getDate() + 1);
+                      d.setHours(9, 0, 0, 0);
+                      return d.getTime();
+                    })(),
+                  },
+                  {
+                    label: 'Próxima segunda às 09:00',
+                    ms: (() => {
+                      const d = new Date();
+                      const diff = (8 - d.getDay()) % 7 || 7;
+                      d.setDate(d.getDate() + diff);
+                      d.setHours(9, 0, 0, 0);
+                      return d.getTime();
+                    })(),
+                  },
+                ].map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => {
+                      onSnoozeWithTime(email.id, opt.ms, opt.label);
+                      setIsSnoozeMenuOpen(false);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 transition-colors flex items-center justify-between"
+                  >
+                    <span>{opt.label}</span>
+                    <Clock className="w-3 h-3 text-amber-400" />
+                  </button>
+                ))}
+                <div className="pt-1.5 mt-1 border-t border-slate-800 space-y-1.5 px-1">
+                  <input
+                    type="datetime-local"
+                    value={customSnoozeValue}
+                    onChange={(e) => setCustomSnoozeValue(e.target.value)}
+                    className="w-full px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 text-[11px]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!customSnoozeValue}
+                    onClick={() => {
+                      const ts = new Date(customSnoozeValue).getTime();
+                      if (!Number.isNaN(ts) && ts > Date.now()) {
+                        onSnoozeWithTime(
+                          email.id,
+                          ts,
+                          new Date(ts).toLocaleString('pt-BR', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        );
+                        setIsSnoozeMenuOpen(false);
+                        setCustomSnoozeValue('');
+                      }
+                    }}
+                    className="w-full py-1 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-[11px] font-semibold"
+                  >
+                    Aplicar data personalizada
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+
+          {isFollowUpMenuOpen && onSetFollowUp && (
+            <>
+              <div className="fixed inset-0 z-[80]" onClick={() => setIsFollowUpMenuOpen(false)} />
+              <div className="absolute right-0 top-full mt-1.5 z-[85] w-56 rounded-xl bg-slate-900 border border-slate-700/90 shadow-2xl p-2 space-y-1 text-xs">
+                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Lembrar se sem resposta em...
+                </div>
+                {[
+                  { label: 'Em 24 horas', ms: Date.now() + 24 * 60 * 60 * 1000 },
+                  { label: 'Em 2 dias', ms: Date.now() + 2 * 24 * 60 * 60 * 1000 },
+                  { label: 'Em 3 dias', ms: Date.now() + 3 * 24 * 60 * 60 * 1000 },
+                  { label: 'Em 1 semana', ms: Date.now() + 7 * 24 * 60 * 60 * 1000 },
+                ].map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => {
+                      onSetFollowUp(email.id, opt.ms, opt.label);
+                      setIsFollowUpMenuOpen(false);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 transition-colors"
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </>
           )}
