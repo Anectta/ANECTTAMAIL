@@ -21,7 +21,6 @@ import {
   UserPlus,
   UserCheck,
   ArrowLeft,
-  CheckSquare,
   BookOpen,
   Tag,
   CheckCheck,
@@ -61,6 +60,7 @@ import {
   FilledCheckCircle,
   FilledOctagonAlert,
   FilledPrinter,
+  TaskChecklistIcon,
   FilledTrash,
 } from './ActionIcons';
 import { ShieldActions, type ShieldActionItem } from './ShieldActions';
@@ -1318,7 +1318,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                             : 'text-slate-300 hover:text-white bg-slate-950/80 hover:bg-slate-800 border-slate-800'
                         }`}
                       >
-                        <CheckSquare className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                        <TaskChecklistIcon className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
                         <span>Tarefa</span>
                       </button>
                     )}

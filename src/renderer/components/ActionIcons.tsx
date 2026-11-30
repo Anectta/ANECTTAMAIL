@@ -90,3 +90,26 @@ export const FilledPanelRight: React.FC<IconProps> = ({ className }) => (
     <path d="M15 3.8v16.4" stroke="#1f2937" strokeWidth="2" strokeLinecap="round" />
   </Svg>
 );
+
+/**
+ * Tarefa: prancheta com lista de checagem (dois itens feitos e um a fazer).
+ * Traço em `currentColor`, no mesmo estilo dos ícones de linha dos menus.
+ */
+export const TaskChecklistIcon: React.FC<IconProps> = ({ className }) => (
+  <Svg className={className}>
+    <path
+      d="M8.5 4.2H6.6A2.1 2.1 0 0 0 4.5 6.3v13.6a2.1 2.1 0 0 0 2.1 2.1h10.8a2.1 2.1 0 0 0 2.1-2.1V6.3a2.1 2.1 0 0 0-2.1-2.1h-1.9"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <rect x="8.5" y="2" width="7" height="4" rx="1.2" fill="currentColor" />
+    <g stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m7.4 10.3 1.2 1.2 2.1-2.3" />
+      <path d="m7.4 14.5 1.2 1.2 2.1-2.3" />
+      <rect x="7.3" y="17.2" width="3.4" height="3.3" rx="0.7" strokeWidth="1.3" />
+      <path d="M13 10.4h3.6M13 14.6h3.6M13 18.9h3.6" />
+    </g>
+  </Svg>
+);
