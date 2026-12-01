@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { EmailItem } from '@/types/email';
 import { CorporateContact } from './ContactsView';
+import { groupsOfContact, sortGroups, type ContactGroup } from '../utils/contactGroups';
 import { SenderAvatar } from './SenderAvatar';
 import { filterRealAttachments } from '../utils/attachmentUtils';
 import { formatReceivedLabel, getEmailTimestampMs } from '../utils/dateSortUtils';
@@ -85,6 +86,8 @@ interface ContactContextSidebarProps {
   email: EmailItem;
   allEmails: EmailItem[];
   contacts: CorporateContact[];
+  /** Grupos de Contatos: mostra em quais grupos o remetente está. */
+  contactGroups?: ContactGroup[];
   onClose: () => void;
   onSelectEmail: (id: string) => void;
   onAddContact?: (contact: { name: string; email: string }) => void;
@@ -95,6 +98,7 @@ export const ContactContextSidebar: React.FC<ContactContextSidebarProps> = ({
   email,
   allEmails,
   contacts,
+  contactGroups = [],
   onClose,
   onSelectEmail,
   onAddContact,
@@ -106,6 +110,10 @@ export const ContactContextSidebar: React.FC<ContactContextSidebarProps> = ({
   const savedContact = useMemo(
     () => contacts.find((c) => c.email.trim().toLowerCase() === contactEmail),
     [contacts, contactEmail]
+  );
+  const savedContactGroups = useMemo(
+    () => (savedContact ? sortGroups(groupsOfContact(contactGroups, savedContact.id)).map((g) => g.name) : []),
+    [contactGroups, savedContact]
   );
 
   const [emailNote, setEmailNote] = useState(() => getPrivateNoteForEmail(email.id));
@@ -218,7 +226,7 @@ export const ContactContextSidebar: React.FC<ContactContextSidebarProps> = ({
           </div>
         </div>
 
-        {(savedContact?.company || savedContact?.phone || (savedContact?.groups && savedContact.groups.length > 0)) && (
+        {savedContact && (savedContact.company || savedContact.phone || savedContactGroups.length > 0) && (
           <div className="space-y-1 text-[11px] text-slate-400 bg-slate-900/70 rounded-xl p-2.5 border border-slate-800/80">
             {savedContact.company && (
               <div className="flex items-center gap-1.5 truncate">
@@ -232,10 +240,10 @@ export const ContactContextSidebar: React.FC<ContactContextSidebarProps> = ({
                 <span className="truncate">{savedContact.phone}</span>
               </div>
             )}
-            {savedContact.groups && savedContact.groups.length > 0 && (
+            {savedContactGroups.length > 0 && (
               <div className="flex items-center gap-1.5 truncate">
                 <Tag className="w-3 h-3 text-slate-500 shrink-0" />
-                <span className="truncate">{savedContact.groups.join(', ')}</span>
+                <span className="truncate">{savedContactGroups.join(', ')}</span>
               </div>
             )}
           </div>

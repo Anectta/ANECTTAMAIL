@@ -16,6 +16,8 @@ import {
   Download,
   Tag,
   RefreshCw,
+  Plus,
+  UsersRound,
 } from 'lucide-react';
 import { SenderAvatar } from './SenderAvatar';
 import {
@@ -24,6 +26,20 @@ import {
   parseCsvContacts,
   parseVCardContacts,
 } from '../utils/contactsIoUtils';
+import {
+  GROUP_NAME_MAX,
+  addContactToGroupNames,
+  createGroup,
+  deleteGroup,
+  groupMemberEmails,
+  groupMembers,
+  groupsOfContact,
+  sameGroupName,
+  setContactGroups,
+  sortGroups,
+  updateGroup,
+  type ContactGroup,
+} from '../utils/contactGroups';
 
 export interface CorporateContact {
   id: string;
@@ -33,6 +49,10 @@ export interface CorporateContact {
   company?: string;
   phone?: string;
   avatar?: string;
+  /**
+   * Nomes de grupo vindos de importação (CSV/vCard) ou de versões antigas. Os grupos de verdade
+   * ficam em ContactGroup (utils/contactGroups.ts); este campo só serve de entrada.
+   */
   groups?: string[];
 }
 
@@ -41,14 +61,20 @@ export const DEFAULT_CORPORATE_CONTACTS: CorporateContact[] = [];
 
 interface ContactsViewProps {
   contacts?: CorporateContact[];
-  onAddContact?: (contact: Omit<CorporateContact, 'id'>) => void;
+  /** Devolve o id do contato salvo (ou do que já existia com o mesmo e-mail). */
+  onAddContact?: (contact: Omit<CorporateContact, 'id'>) => string | null | void;
   onImportContacts?: (contacts: Array<Omit<CorporateContact, 'id'>>) => number;
   onUpdateContact?: (contact: CorporateContact) => void;
   onDeleteContact?: (id: string) => void;
   onComposeToContact?: (email: string) => void;
   onComposeToGroup?: (emails: string[], groupName: string) => void;
   onSyncCloudContacts?: () => Promise<string>;
+  /** Grupos de Contatos (ContactGroup). */
+  groups?: ContactGroup[];
+  onGroupsChange?: (groups: ContactGroup[]) => void;
 }
+
+type Tab = 'contacts' | 'groups';
 
 export const ContactsView: React.FC<ContactsViewProps> = ({
   contacts: controlledContacts,
@@ -59,11 +85,18 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   onComposeToContact,
   onComposeToGroup,
   onSyncCloudContacts,
+  groups: controlledGroups,
+  onGroupsChange,
 }) => {
   const [internalContacts, setInternalContacts] = useState<CorporateContact[]>(DEFAULT_CORPORATE_CONTACTS);
   const contacts = controlledContacts ?? internalContacts;
+  const [internalGroups, setInternalGroups] = useState<ContactGroup[]>([]);
+  const groups = controlledGroups ?? internalGroups;
+  const changeGroups = (next: ContactGroup[]) => (onGroupsChange ? onGroupsChange(next) : setInternalGroups(next));
 
+  const [tab, setTab] = useState<Tab>('contacts');
   const [search, setSearch] = useState('');
+  /** 'all' ou o id do grupo escolhido no filtro. */
   const [selectedGroup, setSelectedGroup] = useState<string>('all');
   const [ioNotice, setIoNotice] = useState<string | null>(null);
   const [isSyncingCloud, setIsSyncingCloud] = useState(false);
@@ -76,22 +109,27 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   const [formPhone, setFormPhone] = useState('');
   const [formCompany, setFormCompany] = useState('');
   const [formRole, setFormRole] = useState('');
-  const [formGroups, setFormGroups] = useState('');
+  const [formGroupIds, setFormGroupIds] = useState<string[]>([]);
+  /** Grupos novos digitados no formulário do contato (criados ao salvar). */
+  const [formNewGroups, setFormNewGroups] = useState<string[]>([]);
+  const [formNewGroupInput, setFormNewGroupInput] = useState('');
   const [formError, setFormError] = useState('');
 
-  const allGroups = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const c of contacts) {
-      for (const g of c.groups || []) {
-        const clean = g.trim();
-        if (!clean) continue;
-        counts.set(clean, (counts.get(clean) || 0) + 1);
-      }
-    }
-    return Array.from(counts.entries())
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-  }, [contacts]);
+  // Grupos: busca, editor e exclusão
+  const [groupSearch, setGroupSearch] = useState('');
+  const [groupEditor, setGroupEditor] = useState<{ id: string | null } | null>(null);
+
+  const sortedGroups = useMemo(() => sortGroups(groups), [groups]);
+  const membersCount = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const g of groups) m.set(g.id, groupMembers(g, contacts).length);
+    return m;
+  }, [groups, contacts]);
+  const groupNamesOf = (contactId: string) =>
+    sortGroups(groupsOfContact(groups, contactId)).map((g) => g.name);
+
+  // Filtro por grupo: se o grupo escolhido foi excluído, volta para "Todos"
+  const activeFilterGroup = selectedGroup === 'all' ? null : groups.find((g) => g.id === selectedGroup) || null;
 
   const showNotice = (msg: string) => {
     setIoNotice(msg);
@@ -137,13 +175,14 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
             : 'Todos os contatos do arquivo já estão cadastrados.'
         );
       } else {
-        setInternalContacts((prev) => {
-          const existing = new Set(prev.map((c) => c.email.trim().toLowerCase()));
-          const unique = parsed
-            .filter((p) => !existing.has(p.email.trim().toLowerCase()))
-            .map((p, idx) => ({ ...p, id: `contact-imp-${Date.now()}-${idx}` }));
-          return [...unique, ...prev];
-        });
+        const existing = new Set(contacts.map((c) => c.email.trim().toLowerCase()));
+        const unique = parsed
+          .filter((p) => !existing.has(p.email.trim().toLowerCase()))
+          .map((p, idx) => ({ ...p, id: `contact-imp-${Date.now()}-${idx}` }));
+        let nextGroups = groups;
+        for (const u of unique) if (u.groups?.length) nextGroups = addContactToGroupNames(nextGroups, u.id, u.groups);
+        setInternalContacts((prev) => [...unique.map(({ groups: _g, ...rest }) => rest), ...prev]);
+        if (nextGroups !== groups) changeGroups(nextGroups);
         showNotice(`✓ ${parsed.length} contato(s) processado(s).`);
       }
     } catch {
@@ -151,13 +190,16 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
     }
   };
 
+  // Exportação: cada contato leva os nomes dos grupos em que está
+  const withGroupNames = (list: CorporateContact[]) => list.map((c) => ({ ...c, groups: groupNamesOf(c.id) }));
+
   const handleExportCsv = () => {
     const target = selectedGroup === 'all' ? contacts : filteredContacts;
     if (target.length === 0) {
       showNotice('Não há contatos para exportar.');
       return;
     }
-    const csv = exportContactsToCsv(target);
+    const csv = exportContactsToCsv(withGroupNames(target));
     triggerDownload(csv, `anectta-contatos-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8');
     showNotice(`✓ ${target.length} contato(s) exportado(s) em CSV.`);
   };
@@ -168,9 +210,15 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       showNotice('Não há contatos para exportar.');
       return;
     }
-    const vcf = exportContactsToVCard(target);
+    const vcf = exportContactsToVCard(withGroupNames(target));
     triggerDownload(vcf, `anectta-contatos-${new Date().toISOString().slice(0, 10)}.vcf`, 'text/vcard;charset=utf-8');
     showNotice(`✓ ${target.length} contato(s) exportado(s) em vCard (.vcf).`);
+  };
+
+  const resetGroupFields = (ids: string[]) => {
+    setFormGroupIds(ids);
+    setFormNewGroups([]);
+    setFormNewGroupInput('');
   };
 
   const openNewContactModal = () => {
@@ -180,7 +228,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
     setFormPhone('');
     setFormCompany('');
     setFormRole('');
-    setFormGroups(selectedGroup !== 'all' ? selectedGroup : '');
+    resetGroupFields(activeFilterGroup ? [activeFilterGroup.id] : []);
     setFormError('');
     setIsModalOpen(true);
   };
@@ -192,9 +240,45 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
     setFormPhone(c.phone || '');
     setFormCompany(c.company || '');
     setFormRole(c.role || '');
-    setFormGroups((c.groups || []).join(', '));
+    resetGroupFields(groupsOfContact(groups, c.id).map((g) => g.id));
     setFormError('');
     setIsModalOpen(true);
+  };
+
+  const addFormNewGroup = () => {
+    const name = formNewGroupInput.replace(/\s+/g, ' ').trim();
+    if (!name) return;
+    if (name.length > GROUP_NAME_MAX) {
+      setFormError(`Use um nome de grupo com até ${GROUP_NAME_MAX} caracteres.`);
+      return;
+    }
+    const existing = groups.find((g) => sameGroupName(g.name, name));
+    if (existing) {
+      setFormGroupIds((prev) => (prev.includes(existing.id) ? prev : [...prev, existing.id]));
+    } else if (!formNewGroups.some((n) => sameGroupName(n, name))) {
+      setFormNewGroups((prev) => [...prev, name]);
+    }
+    setFormNewGroupInput('');
+    if (formError) setFormError('');
+  };
+
+  /** Ajusta os grupos do contato salvo (os marcados + os novos digitados). */
+  const applyContactGroups = (contactId: string) => {
+    let next = groups;
+    const ids = [...formGroupIds];
+    for (const name of formNewGroups) {
+      const r = createGroup(next, name, [contactId]);
+      if (r.ok) {
+        next = r.groups;
+        ids.push(r.group.id);
+      } else {
+        next = addContactToGroupNames(next, contactId, [name]);
+        const g = next.find((x) => sameGroupName(x.name, name));
+        if (g) ids.push(g.id);
+      }
+    }
+    next = setContactGroups(next, contactId, ids);
+    if (next !== groups) changeGroups(next);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -205,11 +289,6 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       return;
     }
     const cleanName = formName.trim() || cleanEmail.split('@')[0];
-    const parsedGroups = formGroups
-      .split(/[,;]+/)
-      .map((g) => g.trim())
-      .filter(Boolean);
-    const uniqueGroups = Array.from(new Set(parsedGroups));
 
     const payload: Omit<CorporateContact, 'id'> = {
       name: cleanName,
@@ -217,13 +296,14 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       phone: formPhone.trim() || undefined,
       company: formCompany.trim() || undefined,
       role: formRole.trim() || undefined,
-      groups: uniqueGroups.length > 0 ? uniqueGroups : undefined,
     };
 
+    let contactId: string | null = null;
     if (editingId) {
       const existing = contacts.find((c) => c.id === editingId);
+      const { groups: _legacy, ...existingRest } = existing || ({ id: editingId } as CorporateContact);
       const updated: CorporateContact = {
-        ...(existing || { id: editingId }),
+        ...existingRest,
         ...payload,
         id: editingId,
       };
@@ -232,17 +312,21 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       } else {
         setInternalContacts((prev) => prev.map((c) => (c.id === editingId ? updated : c)));
       }
+      contactId = editingId;
+    } else if (onAddContact) {
+      contactId = onAddContact(payload) || null;
     } else {
-      if (onAddContact) {
-        onAddContact(payload);
+      const dup = contacts.find((c) => c.email.toLowerCase() === cleanEmail);
+      if (dup) {
+        contactId = dup.id;
       } else {
-        setInternalContacts((prev) => {
-          if (prev.some((c) => c.email.toLowerCase() === cleanEmail)) return prev;
-          return [{ ...payload, id: `contact-${Date.now()}` }, ...prev];
-        });
+        contactId = `contact-${Date.now()}`;
+        const created = { ...payload, id: contactId };
+        setInternalContacts((prev) => [created, ...prev]);
       }
     }
 
+    if (contactId) applyContactGroups(contactId);
     setIsModalOpen(false);
   };
 
@@ -254,13 +338,25 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
     }
   };
 
-  const filteredContacts = contacts.filter((c) => {
-    if (selectedGroup !== 'all') {
-      const hasGroup = (c.groups || []).some(
-        (g) => g.trim().toLowerCase() === selectedGroup.toLowerCase()
-      );
-      if (!hasGroup) return false;
+  const handleDeleteGroup = (g: ContactGroup) => {
+    if (!window.confirm(`Excluir o grupo "${g.name}"? Os contatos continuam salvos.`)) return;
+    changeGroups(deleteGroup(groups, g.id));
+    if (selectedGroup === g.id) setSelectedGroup('all');
+    showNotice(`Grupo "${g.name}" excluído.`);
+  };
+
+  const composeToGroup = (g: ContactGroup) => {
+    const emails = groupMemberEmails(g, contacts);
+    if (emails.length === 0) {
+      showNotice(`O grupo "${g.name}" ainda não tem contatos.`);
+      return;
     }
+    onComposeToGroup?.(emails, g.name);
+  };
+
+  const memberIdsOfFilter = activeFilterGroup ? new Set(activeFilterGroup.contactIds) : null;
+  const filteredContacts = contacts.filter((c) => {
+    if (memberIdsOfFilter && !memberIdsOfFilter.has(c.id)) return false;
     const q = search.toLowerCase();
     if (!q) return true;
     return (
@@ -269,9 +365,19 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       (c.role && c.role.toLowerCase().includes(q)) ||
       (c.company && c.company.toLowerCase().includes(q)) ||
       (c.phone && c.phone.toLowerCase().includes(q)) ||
-      (c.groups && c.groups.some((g) => g.toLowerCase().includes(q)))
+      groupNamesOf(c.id).some((g) => g.toLowerCase().includes(q))
     );
   });
+
+  const filteredGroups = sortedGroups.filter((g) => {
+    const q = groupSearch.trim().toLowerCase();
+    return !q || g.name.toLowerCase().includes(q);
+  });
+
+  const tabBtn = (active: boolean) =>
+    `inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+      active ? 'bg-white text-blue-700 shadow-sm border border-slate-200' : 'text-slate-600 hover:text-slate-900 border border-transparent'
+    }`;
 
   return (
     <div className="flex-1 flex flex-col h-full p-6 select-text overflow-y-auto custom-scroll bg-white text-slate-800">
@@ -343,18 +449,41 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
             <Download className="w-3.5 h-3.5 text-indigo-600" />
             <span>vCard</span>
           </button>
-          <button
-            type="button"
-            onClick={openNewContactModal}
-            className="flex items-center space-x-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors cursor-pointer"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>+ Novo Contato</span>
-          </button>
+          {tab === 'groups' ? (
+            <button
+              type="button"
+              onClick={() => setGroupEditor({ id: null })}
+              className="flex items-center space-x-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+            >
+              <UsersRound className="w-4 h-4" />
+              <span>+ Novo Grupo</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={openNewContactModal}
+              className="flex items-center space-x-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>+ Novo Contato</span>
+            </button>
+          )}
         </div>
       </div>
 
       <div className="py-5 space-y-4 max-w-none">
+        {/* Abas: Contatos | Grupos */}
+        <div className="inline-flex p-0.5 rounded-lg bg-slate-100 border border-slate-200" role="tablist" aria-label="Contatos e grupos">
+          <button type="button" role="tab" aria-selected={tab === 'contacts'} onClick={() => setTab('contacts')} className={tabBtn(tab === 'contacts')}>
+            <Users className="w-3.5 h-3.5" />
+            <span>Contatos ({contacts.length})</span>
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'groups'} onClick={() => setTab('groups')} className={tabBtn(tab === 'groups')}>
+            <UsersRound className="w-3.5 h-3.5" />
+            <span>Grupos ({groups.length})</span>
+          </button>
+        </div>
+
         {ioNotice && (
           <div className="px-3.5 py-2.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium flex items-center justify-between">
             <span>{ioNotice}</span>
@@ -368,186 +497,311 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
           </div>
         )}
 
-        {/* Search Bar + Group Filter Chips */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div className="relative flex-1 min-w-[240px] max-w-md">
+        {tab === 'contacts' ? (
+          <>
+            {/* Search Bar + Group Filter Chips */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="relative flex-1 min-w-[240px] max-w-md">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Pesquisar contatos por nome, e-mail, cargo, empresa ou grupo..."
+                    className="w-full bg-slate-50 border border-slate-300 rounded-lg pl-9 pr-4 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#1473E6]"
+                  />
+                </div>
+
+                {activeFilterGroup && filteredContacts.length > 0 && onComposeToGroup && (
+                  <button
+                    type="button"
+                    onClick={() => composeToGroup(activeFilterGroup)}
+                    className="flex items-center space-x-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+                    title={`Enviar e-mail para todos os contatos do grupo ${activeFilterGroup.name}`}
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>
+                      Enviar para grupo "{activeFilterGroup.name}" ({membersCount.get(activeFilterGroup.id) || 0})
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              {sortedGroups.length > 0 && (
+                <div className="flex items-center flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedGroup('all')}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                      !activeFilterGroup
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                    }`}
+                  >
+                    Todos ({contacts.length})
+                  </button>
+                  {sortedGroups.map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => setSelectedGroup(g.id)}
+                      className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                        activeFilterGroup?.id === g.id
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                      }`}
+                    >
+                      <Tag className="w-3 h-3" />
+                      <span>
+                        {g.name} ({membersCount.get(g.id) || 0})
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Contacts Grid */}
+            {filteredContacts.length === 0 ? (
+              <div className="p-8 text-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 space-y-2">
+                <Users className="w-8 h-8 text-slate-400 mx-auto" />
+                <p className="text-xs font-semibold text-slate-700">
+                  {search.trim()
+                    ? 'Nenhum contato encontrado para esta pesquisa.'
+                    : activeFilterGroup
+                    ? `O grupo "${activeFilterGroup.name}" ainda não tem contatos.`
+                    : 'Nenhum contato cadastrado ainda.'}
+                </p>
+                {activeFilterGroup ? (
+                  <button
+                    type="button"
+                    onClick={() => setGroupEditor({ id: activeFilterGroup.id })}
+                    className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-medium transition-colors"
+                  >
+                    <UsersRound className="w-3.5 h-3.5" />
+                    <span>Escolher contatos do grupo</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={openNewContactModal}
+                    className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-medium transition-colors"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>Adicionar Primeiro Contato</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+                {filteredContacts.map((c) => {
+                  const cGroups = groupNamesOf(c.id);
+                  return (
+                    <div
+                      key={c.id || c.email}
+                      className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white hover:border-blue-300 hover:shadow-sm transition-all flex items-start space-x-3.5 group relative"
+                    >
+                      {/* Sender Avatar */}
+                      <div className="pt-0.5 shrink-0">
+                        <SenderAvatar name={c.name} email={c.email} avatar={c.avatar} size={46} />
+                      </div>
+
+                      {/* Info */}
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h4 className="text-xs font-bold text-slate-900 truncate">{c.name}</h4>
+                            {c.role && <p className="text-[11px] text-[#1473E6] truncate">{c.role}</p>}
+                          </div>
+
+                          <div className="flex items-center space-x-1 opacity-80 group-hover:opacity-100 shrink-0">
+                            {onComposeToContact && (
+                              <button
+                                type="button"
+                                onClick={() => onComposeToContact(c.email)}
+                                title={`Enviar e-mail para ${c.email}`}
+                                className="p-1.5 rounded-md text-[#1473E6] hover:bg-blue-50 transition-colors"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => openEditContactModal(c)}
+                              title="Editar contato"
+                              className="p-1.5 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition-colors"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(c.id)}
+                              title="Excluir contato"
+                              className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {(c.company || cGroups.length > 0) && (
+                          <div className="flex items-center flex-wrap gap-1.5 pt-0.5">
+                            {c.company && (
+                              <span className="inline-block text-[10px] text-slate-600 px-2 py-0.5 rounded bg-white border border-slate-200">
+                                {c.company}
+                              </span>
+                            )}
+                            {cGroups.map((g) => (
+                              <span
+                                key={g}
+                                className="inline-flex items-center space-x-1 text-[10px] font-medium text-blue-700 px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200"
+                              >
+                                <Tag className="w-2.5 h-2.5" />
+                                <span>{g}</span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="space-y-0.5 text-xs text-slate-600 pt-2 border-t border-slate-200/80">
+                          <div className="flex items-center space-x-1.5 truncate">
+                            <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span className="font-mono text-[11px] text-slate-700 truncate">{c.email}</span>
+                          </div>
+                          {c.phone && (
+                            <div className="flex items-center space-x-1.5">
+                              <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <span className="text-[11px]">{c.phone}</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            {/* Grupos: busca + lista */}
+            <div className="relative max-w-md">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Pesquisar contatos por nome, e-mail, cargo, empresa ou grupo..."
+                value={groupSearch}
+                onChange={(e) => setGroupSearch(e.target.value)}
+                placeholder="Pesquisar grupos pelo nome..."
                 className="w-full bg-slate-50 border border-slate-300 rounded-lg pl-9 pr-4 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#1473E6]"
               />
             </div>
 
-            {selectedGroup !== 'all' && filteredContacts.length > 0 && onComposeToGroup && (
-              <button
-                type="button"
-                onClick={() =>
-                  onComposeToGroup(
-                    filteredContacts.map((c) => c.email),
-                    selectedGroup
-                  )
-                }
-                className="flex items-center space-x-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors cursor-pointer"
-                title={`Enviar e-mail para todos os ${filteredContacts.length} contatos do grupo ${selectedGroup}`}
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>
-                  Enviar para grupo "{selectedGroup}" ({filteredContacts.length})
-                </span>
-              </button>
-            )}
-          </div>
-
-          {allGroups.length > 0 && (
-            <div className="flex items-center flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSelectedGroup('all')}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
-                  selectedGroup === 'all'
-                    ? 'bg-blue-600 text-white border-blue-600'
-                    : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
-                }`}
-              >
-                Todos ({contacts.length})
-              </button>
-              {allGroups.map((g) => (
-                <button
-                  key={g.name}
-                  type="button"
-                  onClick={() => setSelectedGroup(g.name)}
-                  className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
-                    selectedGroup === g.name
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
-                  }`}
-                >
-                  <Tag className="w-3 h-3" />
-                  <span>
-                    {g.name} ({g.count})
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Contacts Grid */}
-        {filteredContacts.length === 0 ? (
-          <div className="p-8 text-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 space-y-2">
-            <Users className="w-8 h-8 text-slate-400 mx-auto" />
-            <p className="text-xs font-semibold text-slate-700">
-              {search.trim()
-                ? 'Nenhum contato encontrado para esta pesquisa.'
-                : 'Nenhum contato cadastrado ainda.'}
-            </p>
-            <button
-              type="button"
-              onClick={openNewContactModal}
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-medium transition-colors"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Adicionar Primeiro Contato</span>
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-            {filteredContacts.map((c) => (
-              <div
-                key={c.id || c.email}
-                className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white hover:border-blue-300 hover:shadow-sm transition-all flex items-start space-x-3.5 group relative"
-              >
-                {/* Sender Avatar */}
-                <div className="pt-0.5 shrink-0">
-                  <SenderAvatar
-                    name={c.name}
-                    email={c.email}
-                    avatar={c.avatar}
-                    size={46}
-                  />
-                </div>
-
-                {/* Info */}
-                <div className="flex-1 min-w-0 space-y-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h4 className="text-xs font-bold text-slate-900 truncate">
-                        {c.name}
-                      </h4>
-                      {c.role && <p className="text-[11px] text-[#1473E6] truncate">{c.role}</p>}
-                    </div>
-
-                    <div className="flex items-center space-x-1 opacity-80 group-hover:opacity-100 shrink-0">
-                      {onComposeToContact && (
-                        <button
-                          type="button"
-                          onClick={() => onComposeToContact(c.email)}
-                          title={`Enviar e-mail para ${c.email}`}
-                          className="p-1.5 rounded-md text-[#1473E6] hover:bg-blue-50 transition-colors"
-                        >
-                          <Send className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => openEditContactModal(c)}
-                        title="Editar contato"
-                        className="p-1.5 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition-colors"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(c.id)}
-                        title="Excluir contato"
-                        className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {(c.company || (c.groups && c.groups.length > 0)) && (
-                    <div className="flex items-center flex-wrap gap-1.5 pt-0.5">
-                      {c.company && (
-                        <span className="inline-block text-[10px] text-slate-600 px-2 py-0.5 rounded bg-white border border-slate-200">
-                          {c.company}
-                        </span>
-                      )}
-                      {(c.groups || []).map((g) => (
-                        <span
-                          key={g}
-                          className="inline-flex items-center space-x-1 text-[10px] font-medium text-blue-700 px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200"
-                        >
-                          <Tag className="w-2.5 h-2.5" />
-                          <span>{g}</span>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="space-y-0.5 text-xs text-slate-600 pt-2 border-t border-slate-200/80">
-                    <div className="flex items-center space-x-1.5 truncate">
-                      <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="font-mono text-[11px] text-slate-700 truncate">
-                        {c.email}
-                      </span>
-                    </div>
-                    {c.phone && (
-                      <div className="flex items-center space-x-1.5">
-                        <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <span className="text-[11px]">{c.phone}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
+            {filteredGroups.length === 0 ? (
+              <div className="p-8 text-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 space-y-2">
+                <UsersRound className="w-8 h-8 text-slate-400 mx-auto" />
+                <p className="text-xs font-semibold text-slate-700">
+                  {groupSearch.trim() ? 'Nenhum grupo encontrado para esta pesquisa.' : 'Nenhum grupo criado ainda.'}
+                </p>
+                {!groupSearch.trim() && (
+                  <>
+                    <p className="text-[11px] text-slate-500">
+                      Crie um grupo (ex.: Clientes, Diretoria) e escolha os contatos. Depois é só digitar o nome do grupo em
+                      Para, Cc ou CCO ao escrever um e-mail.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setGroupEditor({ id: null })}
+                      className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-medium transition-colors"
+                    >
+                      <UsersRound className="w-3.5 h-3.5" />
+                      <span>Criar Primeiro Grupo</span>
+                    </button>
+                  </>
+                )}
               </div>
-            ))}
-          </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+                {filteredGroups.map((g) => {
+                  const members = groupMembers(g, contacts);
+                  const preview = members.slice(0, 3).map((m) => m.name || m.email);
+                  return (
+                    <div
+                      key={g.id}
+                      className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white hover:border-blue-300 hover:shadow-sm transition-all flex items-start space-x-3.5 group"
+                    >
+                      <div className="w-[46px] h-[46px] rounded-full bg-blue-50 border border-blue-200 flex items-center justify-center shrink-0">
+                        <UsersRound className="w-5 h-5 text-blue-600" />
+                      </div>
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h4 className="text-xs font-bold text-slate-900 truncate" title={g.name}>
+                              {g.name}
+                            </h4>
+                            <p className="text-[11px] text-[#1473E6]">
+                              {members.length === 0 ? 'Sem contatos' : members.length === 1 ? '1 contato' : `${members.length} contatos`}
+                            </p>
+                          </div>
+                          <div className="flex items-center space-x-1 opacity-80 group-hover:opacity-100 shrink-0">
+                            {onComposeToGroup && members.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => composeToGroup(g)}
+                                title={`Enviar e-mail para o grupo ${g.name}`}
+                                className="p-1.5 rounded-md text-[#1473E6] hover:bg-blue-50 transition-colors"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setGroupEditor({ id: g.id })}
+                              title="Editar grupo e escolher contatos"
+                              className="p-1.5 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition-colors"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteGroup(g)}
+                              title="Excluir grupo (os contatos continuam salvos)"
+                              className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="pt-2 border-t border-slate-200/80 flex items-center gap-2 min-w-0">
+                          {members.length > 0 ? (
+                            <>
+                              <div className="flex gap-1 shrink-0">
+                                {members.slice(0, 5).map((m) => (
+                                  <SenderAvatar key={m.id} name={m.name} email={m.email} avatar={m.avatar} size={24} />
+                                ))}
+                              </div>
+                              <span className="text-[11px] text-slate-600 truncate">
+                                {preview.join(', ')}
+                                {members.length > preview.length ? ` e mais ${members.length - preview.length}` : ''}
+                              </span>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setGroupEditor({ id: g.id })}
+                              className="text-[11px] font-semibold text-blue-700 hover:underline"
+                            >
+                              + Escolher contatos
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
         )}
       </div>
 
@@ -565,30 +819,20 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
             <div className="px-5 py-3.5 bg-blue-600 text-white flex items-center justify-between">
               <div className="flex items-center space-x-2">
                 <UserPlus className="w-4 h-4" />
-                <h3 className="text-sm font-bold">
-                  {editingId ? 'Editar Contato' : 'Novo Contato'}
-                </h3>
+                <h3 className="text-sm font-bold">{editingId ? 'Editar Contato' : 'Novo Contato'}</h3>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="p-1 rounded hover:bg-blue-700 text-white"
-              >
+              <button type="button" onClick={() => setIsModalOpen(false)} className="p-1 rounded hover:bg-blue-700 text-white">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-5 space-y-3.5 text-xs">
               {formError && (
-                <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-medium">
-                  {formError}
-                </div>
+                <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-medium">{formError}</div>
               )}
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Nome Completo
-                </label>
+                <label className="block font-semibold text-slate-700 mb-1">Nome Completo</label>
                 <input
                   type="text"
                   autoFocus
@@ -621,9 +865,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Telefone (opcional)
-                  </label>
+                  <label className="block font-semibold text-slate-700 mb-1">Telefone (opcional)</label>
                   <div className="relative">
                     <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
@@ -637,9 +879,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Empresa (opcional)
-                  </label>
+                  <label className="block font-semibold text-slate-700 mb-1">Empresa (opcional)</label>
                   <div className="relative">
                     <Building2 className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
@@ -654,9 +894,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Cargo / Observação (opcional)
-                </label>
+                <label className="block font-semibold text-slate-700 mb-1">Cargo / Observação (opcional)</label>
                 <div className="relative">
                   <Briefcase className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
@@ -669,42 +907,77 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 </div>
               </div>
 
+              {/* Grupos do contato: marcar os existentes ou criar um novo */}
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Grupos / Listas (opcional, separados por vírgula)
-                </label>
-                <div className="relative">
-                  <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={formGroups}
-                    onChange={(e) => setFormGroups(e.target.value)}
-                    placeholder="Ex: Clientes, Diretoria, Financeiro"
-                    className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-[#1473E6]"
-                  />
-                </div>
-                {allGroups.length > 0 && (
-                  <div className="flex flex-wrap gap-1 mt-1.5">
-                    {allGroups.slice(0, 6).map((g) => (
-                      <button
-                        key={g.name}
-                        type="button"
-                        onClick={() => {
-                          const existing = formGroups
-                            .split(/[,;]+/)
-                            .map((s) => s.trim())
-                            .filter(Boolean);
-                          if (!existing.some((x) => x.toLowerCase() === g.name.toLowerCase())) {
-                            setFormGroups([...existing, g.name].join(', '));
-                          }
-                        }}
-                        className="px-2 py-0.5 rounded-full text-[10px] bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-700 border border-slate-200 transition-colors"
+                <label className="block font-semibold text-slate-700 mb-1">Grupos (opcional)</label>
+                {(sortedGroups.length > 0 || formNewGroups.length > 0) && (
+                  <div className="flex flex-wrap gap-1.5 mb-1.5">
+                    {sortedGroups.map((g) => {
+                      const on = formGroupIds.includes(g.id);
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => setFormGroupIds((prev) => (on ? prev.filter((x) => x !== g.id) : [...prev, g.id]))}
+                          className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors ${
+                            on
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-blue-50 hover:text-blue-700'
+                          }`}
+                        >
+                          {on ? <Check className="w-2.5 h-2.5" /> : <Tag className="w-2.5 h-2.5" />}
+                          <span>{g.name}</span>
+                        </button>
+                      );
+                    })}
+                    {formNewGroups.map((name) => (
+                      <span
+                        key={`novo-${name}`}
+                        className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-blue-600 text-white border-blue-600"
+                        title="Grupo novo (criado ao salvar)"
                       >
-                        + {g.name}
-                      </button>
+                        <Plus className="w-2.5 h-2.5" />
+                        <span>{name}</span>
+                        <button
+                          type="button"
+                          onClick={() => setFormNewGroups((prev) => prev.filter((n) => n !== name))}
+                          className="hover:text-blue-100"
+                          aria-label={`Remover o grupo novo ${name}`}
+                        >
+                          <X className="w-2.5 h-2.5" />
+                        </button>
+                      </span>
                     ))}
                   </div>
                 )}
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={formNewGroupInput}
+                      maxLength={GROUP_NAME_MAX}
+                      onChange={(e) => setFormNewGroupInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addFormNewGroup();
+                        }
+                      }}
+                      placeholder="Novo grupo (ex.: Clientes, Diretoria)"
+                      className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-[#1473E6]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={addFormNewGroup}
+                    disabled={!formNewGroupInput.trim()}
+                    className="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 border border-slate-300 transition-colors"
+                  >
+                    + Incluir
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -727,6 +1000,216 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
           </form>
         </div>
       )}
+
+      {/* Modal: Novo / Editar Grupo */}
+      {groupEditor && (
+        <GroupEditorModal
+          key={groupEditor.id || 'novo'}
+          group={groupEditor.id ? groups.find((g) => g.id === groupEditor.id) || null : null}
+          groups={groups}
+          contacts={contacts}
+          onClose={() => setGroupEditor(null)}
+          onSave={(next, saved, isNew) => {
+            changeGroups(next);
+            setGroupEditor(null);
+            showNotice(
+              isNew
+                ? `✓ Grupo "${saved.name}" criado com ${saved.contactIds.length} contato(s).`
+                : `✓ Grupo "${saved.name}" atualizado (${saved.contactIds.length} contato(s)).`
+            );
+          }}
+        />
+      )}
+    </div>
+  );
+};
+
+/**
+ * Criar ou editar um grupo: nome e contatos (caixas de marcação com busca).
+ */
+const GroupEditorModal: React.FC<{
+  group: ContactGroup | null;
+  groups: ContactGroup[];
+  contacts: CorporateContact[];
+  onClose: () => void;
+  onSave: (groups: ContactGroup[], saved: ContactGroup, isNew: boolean) => void;
+}> = ({ group, groups, contacts, onClose, onSave }) => {
+  const [name, setName] = useState(group?.name || '');
+  const [selected, setSelected] = useState<Set<string>>(() => {
+    const existing = new Set(contacts.map((c) => c.id));
+    return new Set((group?.contactIds || []).filter((id) => existing.has(id)));
+  });
+  const [query, setQuery] = useState('');
+  const [onlySelected, setOnlySelected] = useState(false);
+  const [error, setError] = useState('');
+
+  const sortedContacts = useMemo(
+    () => [...contacts].sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'pt-BR')),
+    [contacts]
+  );
+  const q = query.trim().toLowerCase();
+  const visible = sortedContacts.filter((c) => {
+    if (onlySelected && !selected.has(c.id)) return false;
+    if (!q) return true;
+    return (
+      (c.name || '').toLowerCase().includes(q) ||
+      c.email.toLowerCase().includes(q) ||
+      (c.company || '').toLowerCase().includes(q)
+    );
+  });
+  const allVisibleSelected = visible.length > 0 && visible.every((c) => selected.has(c.id));
+
+  const toggle = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const toggleAllVisible = () =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) visible.forEach((c) => next.delete(c.id));
+      else visible.forEach((c) => next.add(c.id));
+      return next;
+    });
+
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    // Mantém a ordem antiga dos membros e acrescenta os novos na ordem da lista
+    const kept = (group?.contactIds || []).filter((id) => selected.has(id));
+    const added = sortedContacts.map((c) => c.id).filter((id) => selected.has(id) && !kept.includes(id));
+    const ids = [...kept, ...added];
+    const r = group ? updateGroup(groups, group.id, { name, contactIds: ids }) : createGroup(groups, name, ids);
+    if (!r.ok) {
+      setError(r.error);
+      return;
+    }
+    onSave(r.groups, r.group, !group);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4" onClick={onClose}>
+      <form
+        onSubmit={save}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
+        aria-label={group ? 'Editar grupo' : 'Novo grupo'}
+      >
+        <div className="px-5 py-3.5 bg-blue-600 text-white flex items-center justify-between shrink-0">
+          <div className="flex items-center space-x-2">
+            <UsersRound className="w-4 h-4" />
+            <h3 className="text-sm font-bold">{group ? 'Editar Grupo' : 'Novo Grupo'}</h3>
+          </div>
+          <button type="button" onClick={onClose} className="p-1 rounded hover:bg-blue-700 text-white" aria-label="Fechar">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3.5 text-xs overflow-y-auto custom-scroll">
+          {error && <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-medium">{error}</div>}
+
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">
+              Nome do grupo <span className="text-rose-500">*</span>
+            </label>
+            <div className="relative">
+              <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                autoFocus
+                value={name}
+                maxLength={GROUP_NAME_MAX}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (error) setError('');
+                }}
+                placeholder="Ex: Clientes, Diretoria, Fornecedores"
+                className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-[#1473E6]"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="font-semibold text-slate-700">
+                Contatos do grupo <span className="font-normal text-slate-500">({selected.size} selecionado{selected.size === 1 ? '' : 's'})</span>
+              </label>
+              {contacts.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex items-center gap-1 text-[11px] text-slate-600 cursor-pointer select-none">
+                    <input type="checkbox" checked={onlySelected} onChange={(e) => setOnlySelected(e.target.checked)} className="accent-blue-600" />
+                    Só os marcados
+                  </label>
+                  <button
+                    type="button"
+                    onClick={toggleAllVisible}
+                    disabled={visible.length === 0}
+                    className="text-[11px] font-semibold text-blue-700 hover:underline disabled:opacity-50"
+                  >
+                    {allVisibleSelected ? 'Desmarcar todos' : 'Marcar todos'}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {contacts.length === 0 ? (
+              <p className="px-3 py-3 rounded-lg bg-slate-50 border border-dashed border-slate-300 text-slate-600 text-center">
+                Você ainda não tem contatos. Crie o grupo agora e inclua os contatos depois.
+              </p>
+            ) : (
+              <>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Buscar contato por nome, e-mail ou empresa..."
+                    className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-[#1473E6]"
+                  />
+                </div>
+                <ul className="max-h-72 overflow-y-auto custom-scroll rounded-lg border border-slate-200 divide-y divide-slate-100" role="listbox" aria-multiselectable="true">
+                  {visible.length === 0 ? (
+                    <li className="px-3 py-4 text-center text-slate-500">Nenhum contato encontrado.</li>
+                  ) : (
+                    visible.map((c) => {
+                      const on = selected.has(c.id);
+                      return (
+                        <li key={c.id} role="option" aria-selected={on}>
+                          <label className={`flex items-center gap-2.5 px-3 py-2 cursor-pointer transition-colors ${on ? 'bg-blue-50/70' : 'hover:bg-slate-50'}`}>
+                            <input type="checkbox" checked={on} onChange={() => toggle(c.id)} className="accent-blue-600 shrink-0" />
+                            <SenderAvatar name={c.name} email={c.email} avatar={c.avatar} size={26} />
+                            <span className="min-w-0 flex-1">
+                              <span className="block font-semibold text-slate-800 truncate">{c.name || c.email}</span>
+                              <span className="block font-mono text-[10.5px] text-slate-500 truncate">{c.email}</span>
+                            </span>
+                            {c.company && <span className="text-[10px] text-slate-500 truncate max-w-[110px]">{c.company}</span>}
+                          </label>
+                        </li>
+                      );
+                    })
+                  )}
+                </ul>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end space-x-2 shrink-0">
+          <button type="button" onClick={onClose} className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-200 transition-colors">
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            className="flex items-center space-x-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors"
+          >
+            <Check className="w-3.5 h-3.5" />
+            <span>{group ? 'Salvar Grupo' : 'Criar Grupo'}</span>
+          </button>
+        </div>
+      </form>
     </div>
   );
 };

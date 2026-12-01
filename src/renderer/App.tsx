@@ -10,6 +10,15 @@ import { CommandPalette } from '@/components/CommandPalette';
 import { WebAppPanel } from '@/components/WebAppPanel';
 import { WhatsAppPanel } from '@/components/WhatsAppPanel';
 import type { CorporateContact } from '@/components/ContactsView';
+import {
+  CONTACT_GROUPS_MIGRATED_KEY,
+  addContactToGroupNames,
+  loadContactGroups,
+  migrateTagGroups,
+  removeContactFromGroups,
+  saveContactGroups,
+  type ContactGroup,
+} from './utils/contactGroups';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useImapServerSync } from '@/hooks/useImapServerSync';
 import { useMailBackfill } from '@/hooks/useMailBackfill';
@@ -670,39 +679,63 @@ export const App: React.FC = () => {
       // ignore
     }
   }, [contacts]);
+  const contactsRef = useRef(contacts);
+  contactsRef.current = contacts;
+
+  // Grupos de Contatos (ContactGroup: muitos-para-muitos com os Contatos), salvos no computador
+  const [contactGroups, setContactGroups] = useState<ContactGroup[]>(() => loadContactGroups());
+  useEffect(() => {
+    saveContactGroups(contactGroups);
+  }, [contactGroups]);
+  // Uma vez: os grupos antigos (nomes digitados em cada contato) viram ContactGroup
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(CONTACT_GROUPS_MIGRATED_KEY)) return;
+      const r = migrateTagGroups(contactsRef.current, contactGroups);
+      if (r.changed) {
+        setContactGroups(r.groups);
+        setContacts(r.contacts);
+      }
+      localStorage.setItem(CONTACT_GROUPS_MIGRATED_KEY, '1');
+    } catch {
+      // sem armazenamento: tenta de novo na próxima abertura
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const extractCleanEmail = (raw: string) => {
     const match = raw.match(/<([^>]+)>/);
     return (match ? match[1] : raw).trim().toLowerCase();
   };
 
+  /** Salva o contato e devolve o id dele (ou o do contato que já tinha o mesmo e-mail). */
   const handleAddContact = useCallback(
-    (contact: Omit<CorporateContact, 'id'>) => {
+    (contact: Omit<CorporateContact, 'id'>): string | null => {
       const cleanEmail = extractCleanEmail(contact.email);
       if (!cleanEmail || !cleanEmail.includes('@')) {
         showToast('Endereço de e-mail inválido para contato.');
-        return;
+        return null;
       }
       const cleanName =
         (contact.name || '').replace(/["<>]/g, '').trim() || cleanEmail.split('@')[0];
 
+      const existing = contactsRef.current.find((c) => c.email.trim().toLowerCase() === cleanEmail);
+      if (existing) {
+        showToast(`ℹ️ ${cleanEmail} já está cadastrado nos Contatos.`);
+        return existing.id;
+      }
+      const { groups: groupNames, ...rest } = contact;
+      const id = `contact-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       setContacts((prev) => {
-        if (prev.some((c) => c.email.trim().toLowerCase() === cleanEmail)) {
-          showToast(`ℹ️ ${cleanEmail} já está cadastrado nos Contatos.`);
-          return prev;
-        }
-        soundService.play('pop');
-        showToast(`✓ "${cleanName}" (${cleanEmail}) incluído nos Contatos!`);
-        return [
-          {
-            ...contact,
-            id: `contact-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            name: cleanName,
-            email: cleanEmail,
-          },
-          ...prev,
-        ];
+        if (prev.some((c) => c.email.trim().toLowerCase() === cleanEmail)) return prev;
+        return [{ ...rest, id, name: cleanName, email: cleanEmail }, ...prev];
       });
+      if (groupNames && groupNames.length > 0) {
+        setContactGroups((prev) => addContactToGroupNames(prev, id, groupNames));
+      }
+      soundService.play('pop');
+      showToast(`✓ "${cleanName}" (${cleanEmail}) incluído nos Contatos!`);
+      return id;
     },
     []
   );
@@ -710,26 +743,39 @@ export const App: React.FC = () => {
   const handleImportContacts = useCallback(
     (incoming: Array<Omit<CorporateContact, 'id'>>): number => {
       if (!incoming || incoming.length === 0) return 0;
-      const existingSet = new Set(contacts.map((c) => c.email.trim().toLowerCase()));
+      // E-mail → id (contatos que já existem e os que entram agora)
+      const idByEmail = new Map(contacts.map((c) => [c.email.trim().toLowerCase(), c.id]));
       const additions: CorporateContact[] = [];
+      // Grupos que vieram no arquivo (CSV: coluna de grupo · vCard: CATEGORIES)
+      const memberships: Array<{ id: string; names: string[] }> = [];
 
       for (let i = 0; i < incoming.length; i++) {
-        const item = incoming[i];
+        const { groups: groupNames, ...item } = incoming[i];
         const cleanEmail = extractCleanEmail(item.email);
-        if (!cleanEmail || !cleanEmail.includes('@') || existingSet.has(cleanEmail)) continue;
-        existingSet.add(cleanEmail);
+        if (!cleanEmail || !cleanEmail.includes('@')) continue;
+        const knownId = idByEmail.get(cleanEmail);
+        if (knownId) {
+          if (groupNames?.length) memberships.push({ id: knownId, names: groupNames });
+          continue;
+        }
+        const id = `contact-imp-${Date.now()}-${i}`;
+        idByEmail.set(cleanEmail, id);
         additions.push({
           ...item,
-          id: `contact-imp-${Date.now()}-${i}`,
+          id,
           name: (item.name || '').trim() || cleanEmail.split('@')[0],
           email: cleanEmail,
         });
+        if (groupNames?.length) memberships.push({ id, names: groupNames });
       }
 
       if (additions.length > 0) {
         setContacts((prev) => [...additions, ...prev]);
         soundService.play('pop');
         showToast(`✓ ${additions.length} contato(s) importado(s)!`);
+      }
+      if (memberships.length > 0) {
+        setContactGroups((prev) => memberships.reduce((acc, m) => addContactToGroupNames(acc, m.id, m.names), prev));
       }
       return additions.length;
     },
@@ -792,6 +838,8 @@ export const App: React.FC = () => {
         }
       }
       setContacts((prev) => prev.filter((c) => c.id !== id));
+      // O contato sai de todos os grupos em que estava
+      setContactGroups((prev) => removeContactFromGroups(prev, id));
       soundService.play('click');
       showToast('Contato removido.');
     },
@@ -5661,6 +5709,7 @@ export const App: React.FC = () => {
                   email={displayedEmail}
                   allEmails={emails}
                   contacts={contacts}
+                  contactGroups={contactGroups}
                   onClose={handleToggleContactContext}
                   onSelectEmail={(id) => handleSelectEmail(id)}
                   onAddContact={(c) => {
@@ -5707,6 +5756,8 @@ export const App: React.FC = () => {
               onSyncCloudContacts={handleSyncCloudContacts}
               onUpdateContact={handleUpdateContact}
               onDeleteContact={handleDeleteContact}
+              groups={contactGroups}
+              onGroupsChange={setContactGroups}
               onComposeToContact={(email) => {
                 setComposeDefaults({ recipient: email, subject: '' });
                 setIsComposeOpen(true);
@@ -5942,6 +5993,7 @@ export const App: React.FC = () => {
             activeAccountId={composeAccountId || currentAccount.id}
             signatures={settings.signatures || []}
             contacts={contacts}
+            contactGroups={contactGroups}
             draftAutoSaveEnabled={settings.drafts?.autoSaveEnabled ?? true}
             draftAutoSaveMinutes={settings.drafts?.autoSaveMinutes ?? 3}
             spellCheckEnabled={(settings.spellcheck?.enabled ?? true) && (settings.spellcheck?.checkEmailCompose ?? true)}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   X,
   Send,
@@ -37,6 +37,7 @@ import {
   Lock,
   ShieldCheck,
   Award,
+  UsersRound,
 } from 'lucide-react';
 import { PriorityLevel } from '@/types/email';
 import {
@@ -49,6 +50,15 @@ import { RecentFileItem } from '../../types/electron';
 import { EmailSending } from './animated-icons';
 import { NotifierMascot } from './NotifierMascot';
 import { CorporateContact } from './ContactsView';
+import { RecipientInput, type GroupInsertInfo } from './RecipientInput';
+import {
+  addAddressesToField,
+  groupMemberEmails,
+  resolveGroupRecipients,
+  sortGroups,
+  splitRecipientTokens,
+  type ContactGroup,
+} from '../utils/contactGroups';
 import {
   OutgoingAnimationType,
   compileToInlineHtml,
@@ -158,6 +168,8 @@ interface ComposeModalProps {
   activeAccountId?: string;
   signatures?: EmailSignature[];
   contacts?: CorporateContact[];
+  /** Grupos de Contatos: aparecem nas sugestões de Para/Cc/CCO e viram os endereços do grupo. */
+  contactGroups?: ContactGroup[];
   /** Salvamento automático do rascunho (local). */
   draftAutoSaveEnabled?: boolean;
   draftAutoSaveMinutes?: number;
@@ -311,6 +323,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
   activeAccountId = '',
   signatures = [],
   contacts = [],
+  contactGroups = [],
   draftAutoSaveEnabled = true,
   draftAutoSaveMinutes = 3,
   outgoingAnimation = 'airplane',
@@ -951,6 +964,24 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
     const live = getLiveEditorContent();
     const sanitizedEditorHtml = live.html ? sanitizeRichEditorHtml(live.html) : '';
 
+    // Grupos digitados pelo nome (sem escolher na lista) viram os endereços do grupo, sem repetir ninguém
+    const resolvedRecipients = resolveGroupRecipients({ to: recipient, cc, bcc }, contactGroups, contacts);
+    const toField = splitRecipientTokens(resolvedRecipients.to).join(', ');
+    const ccField = splitRecipientTokens(resolvedRecipients.cc).join(', ');
+    const bccField = splitRecipientTokens(resolvedRecipients.bcc).join(', ');
+    if (resolvedRecipients.changed) {
+      setRecipient(toField);
+      setCc(ccField);
+      setBcc(bccField);
+    }
+    if (!toField && !ccField && !bccField) {
+      setIsDispatching(false);
+      setIsSending(false);
+      setErrorMessage('O grupo escolhido não tem contatos com e-mail. Inclua contatos no grupo ou escreva os destinatários.');
+      formRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     let finalBody = live.text;
     let finalHtml: string | undefined;
 
@@ -965,7 +996,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
           return;
         }
         const { foundKeys, missingEmails } = findPublicKeysForRecipients(
-          [recipient, cc, bcc].filter(Boolean).join(', ')
+          [toField, ccField, bccField].filter(Boolean).join(', ')
         );
         if (missingEmails.length > 0 || foundKeys.length === 0) {
           setIsDispatching(false);
@@ -1036,7 +1067,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
           return;
         }
         const { foundCerts, missingEmails } = findSmimeCertsForRecipients(
-          [recipient, cc, bcc].filter(Boolean).join(', ')
+          [toField, ccField, bccField].filter(Boolean).join(', ')
         );
         if (missingEmails.length > 0 || foundCerts.length === 0) {
           setIsDispatching(false);
@@ -1115,9 +1146,9 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
       await new Promise((res) => setTimeout(res, animationDelay));
 
       await onSend({
-        recipient: recipient.trim(),
-        cc: cc.trim() || undefined,
-        bcc: bcc.trim() || undefined,
+        recipient: toField,
+        cc: ccField || undefined,
+        bcc: bccField || undefined,
         subject,
         body: finalBody,
         html: compiledHtml,
@@ -1157,6 +1188,68 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
     syncEditorFromDom();
     setIsSnippetPickerOpen(false);
   };
+
+  // ---- Destinatários: grupos de contatos (sugestões, listas "Contatos..." e aviso ao incluir)
+  const [groupNotice, setGroupNotice] = useState<string | null>(null);
+  const groupNoticeTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(groupNoticeTimer.current), []);
+  const announceGroup = (field: 'Para' | 'Cc' | 'CCO', info: GroupInsertInfo) => {
+    let text =
+      info.added > 0
+        ? `Grupo "${info.name}": ${info.added} ${info.added === 1 ? 'endereço incluído' : 'endereços incluídos'} em ${field}`
+        : `Grupo "${info.name}": todos os endereços já estavam na mensagem`;
+    if (info.added > 0 && info.skipped > 0) text += ` · ${info.skipped} já ${info.skipped === 1 ? 'estava' : 'estavam'} na mensagem`;
+    text += '.';
+    if (field === 'Para' && info.added > 1) text += ' Dica: para envio em massa, use CCO — assim ninguém vê os endereços dos outros.';
+    setGroupNotice(text);
+    window.clearTimeout(groupNoticeTimer.current);
+    groupNoticeTimer.current = window.setTimeout(() => setGroupNotice(null), 9000);
+  };
+  const groupsWithEmails = useMemo(
+    () =>
+      sortGroups(contactGroups)
+        .map((group) => ({ group, emails: groupMemberEmails(group, contacts) }))
+        .filter((x) => x.emails.length > 0),
+    [contactGroups, contacts]
+  );
+  const pickFromList = (field: 'to' | 'cc' | 'bcc', value: string) => {
+    if (!value) return;
+    const setters = { to: setRecipient, cc: setCc, bcc: setBcc };
+    const values = { to: recipient, cc, bcc };
+    if (value.startsWith('group:')) {
+      const entry = groupsWithEmails.find((x) => x.group.id === value.slice(6));
+      if (!entry) return;
+      const others = (['to', 'cc', 'bcc'] as const).filter((k) => k !== field).map((k) => values[k]);
+      const r = addAddressesToField(values[field], entry.emails, others);
+      setters[field](r.value);
+      announceGroup(field === 'to' ? 'Para' : field === 'cc' ? 'Cc' : 'CCO', { name: entry.group.name, added: r.added, skipped: r.skipped });
+    } else {
+      setters[field]((prev) => appendRecipientToken(prev, value));
+    }
+  };
+  const listOptions = (prefix: string) => (
+    <>
+      {groupsWithEmails.length > 0 && (
+        <optgroup label="Grupos">
+          {groupsWithEmails.map(({ group, emails }) => (
+            <option key={`${prefix}-g-${group.id}`} value={`group:${group.id}`} className="bg-slate-900 text-slate-100">
+              {group.name} ({emails.length})
+            </option>
+          ))}
+        </optgroup>
+      )}
+      <optgroup label="Contatos">
+        {contacts.map((c) => (
+          <option key={`${prefix}-${c.id || c.email}`} value={c.email} className="bg-slate-900 text-slate-100">
+            {c.name ? `${c.name} (${c.email})` : c.email}
+          </option>
+        ))}
+      </optgroup>
+    </>
+  );
+  const recipientPlaceholder = (fallback: string) =>
+    contactGroups.length > 0 || contacts.length > 0 ? 'Digite um nome, e-mail ou grupo (separe com vírgula)' : fallback;
+  const recipientInputClass = 'w-full bg-transparent text-xs text-slate-100 placeholder-slate-600 focus:outline-none font-mono';
 
   const hasAnyRecipient = Boolean(recipient.trim() || cc.trim() || bcc.trim());
 
@@ -1436,72 +1529,58 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
             </div>
           )}
 
-          {/* Recipient (Para + toggles Cc/CCO) */}
+          {/* Recipient (Para + toggles Cc/CCO) — sugestões de contatos e grupos ao digitar */}
           <div className="flex items-center border-b border-slate-800 pb-2 gap-2">
             <span className="w-16 text-xs text-slate-400 font-medium shrink-0">Para:</span>
-            <input
-              type="text"
-              list="anectta-contacts-datalist"
+            <RecipientInput
               value={recipient}
-              onChange={(e) => setRecipient(e.target.value)}
-              placeholder="destinatario@empresa.com (separe múltiplos com vírgula ou ;)"
-              className="flex-1 bg-transparent text-xs text-slate-100 placeholder-slate-600 focus:outline-none font-mono"
+              onChange={setRecipient}
+              contacts={contacts}
+              groups={contactGroups}
+              otherValues={[cc, bcc]}
+              onGroupInserted={(info) => announceGroup('Para', info)}
+              ariaLabel="Para"
+              placeholder={recipientPlaceholder('destinatario@empresa.com (separe múltiplos com vírgula ou ;)')}
+              className={recipientInputClass}
             />
             {contacts.length > 0 && (
-              <>
-                <datalist id="anectta-contacts-datalist">
-                  {contacts.map((c) => (
-                    <option key={c.id || c.email} value={c.email}>
-                      {c.name ? `${c.name} <${c.email}>` : c.email}
-                    </option>
-                  ))}
-                </datalist>
-                <select
-                  value=""
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      setRecipient((prev) => appendRecipientToken(prev, e.target.value));
-                    }
-                  }}
-                  title="Adicionar contato salvo em Para"
-                  className="bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 border border-slate-700 rounded px-2 py-1 focus:outline-none focus:border-brand-500 cursor-pointer max-w-[150px]"
-                >
-                  <option value="" disabled>
-                    Contatos...
-                  </option>
-                  {contacts.map((c) => (
-                    <option key={c.id || c.email} value={c.email} className="bg-slate-900 text-slate-100">
-                      {c.name ? `${c.name} (${c.email})` : c.email}
-                    </option>
-                  ))}
-                </select>
-              </>
+              <select
+                value=""
+                onChange={(e) => pickFromList('to', e.target.value)}
+                title="Adicionar contato ou grupo salvo em Para"
+                className="bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 border border-slate-700 rounded px-2 py-1 focus:outline-none focus:border-brand-500 cursor-pointer max-w-[150px]"
+              >
+                <option value="" disabled>
+                  Contatos...
+                </option>
+                {listOptions('to')}
+              </select>
             )}
-            <div className="flex items-center space-x-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => setShowCc((v) => !v)}
-                className={`px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors ${
-                  showCc || cc.trim()
-                    ? 'bg-brand-500/20 text-brand-300 border-brand-500/40'
-                    : 'bg-slate-800/70 text-slate-400 hover:text-slate-200 border-slate-700/70'
-                }`}
-                title="Exibir/ocultar campo Com Cópia (Cc)"
-              >
-                Cc
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowBcc((v) => !v)}
-                className={`px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors ${
-                  showBcc || bcc.trim()
-                    ? 'bg-brand-500/20 text-brand-300 border-brand-500/40'
-                    : 'bg-slate-800/70 text-slate-400 hover:text-slate-200 border-slate-700/70'
-                }`}
-                title="Exibir/ocultar campo Cópia Oculta (CCO)"
-              >
-                CCO
-              </button>
+            <div className="flex items-center space-x-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowCc((v) => !v)}
+                className={`px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors ${
+                  showCc || cc.trim()
+                    ? 'bg-brand-500/20 text-brand-300 border-brand-500/40'
+                    : 'bg-slate-800/70 text-slate-400 hover:text-slate-200 border-slate-700/70'
+                }`}
+                title="Exibir/ocultar campo Com Cópia (Cc)"
+              >
+                Cc
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowBcc((v) => !v)}
+                className={`px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors ${
+                  showBcc || bcc.trim()
+                    ? 'bg-brand-500/20 text-brand-300 border-brand-500/40'
+                    : 'bg-slate-800/70 text-slate-400 hover:text-slate-200 border-slate-700/70'
+                }`}
+                title="Exibir/ocultar campo Cópia Oculta (CCO)"
+              >
+                CCO
+              </button>
             </div>
           </div>
 
@@ -1509,33 +1588,28 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
           {(showCc || cc.trim()) && (
             <div className="flex items-center border-b border-slate-800 pb-2 gap-2 animate-in fade-in duration-100">
               <span className="w-16 text-xs text-slate-400 font-medium shrink-0">Cc:</span>
-              <input
-                type="text"
-                list={contacts.length > 0 ? 'anectta-contacts-datalist' : undefined}
+              <RecipientInput
                 value={cc}
-                onChange={(e) => setCc(e.target.value)}
-                placeholder="copia@empresa.com (separe múltiplos com vírgula ou ;)"
-                className="flex-1 bg-transparent text-xs text-slate-100 placeholder-slate-600 focus:outline-none font-mono"
+                onChange={setCc}
+                contacts={contacts}
+                groups={contactGroups}
+                otherValues={[recipient, bcc]}
+                onGroupInserted={(info) => announceGroup('Cc', info)}
+                ariaLabel="Cc"
+                placeholder={recipientPlaceholder('copia@empresa.com (separe múltiplos com vírgula ou ;)')}
+                className={recipientInputClass}
               />
               {contacts.length > 0 && (
                 <select
                   value=""
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      setCc((prev) => appendRecipientToken(prev, e.target.value));
-                    }
-                  }}
-                  title="Adicionar contato salvo em Cc"
+                  onChange={(e) => pickFromList('cc', e.target.value)}
+                  title="Adicionar contato ou grupo salvo em Cc"
                   className="bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 border border-slate-700 rounded px-2 py-1 focus:outline-none focus:border-brand-500 cursor-pointer max-w-[140px]"
                 >
                   <option value="" disabled>
                     + Cc...
                   </option>
-                  {contacts.map((c) => (
-                    <option key={`cc-${c.id || c.email}`} value={c.email} className="bg-slate-900 text-slate-100">
-                      {c.name ? `${c.name} (${c.email})` : c.email}
-                    </option>
-                  ))}
+                  {listOptions('cc')}
                 </select>
               )}
               <button
@@ -1556,33 +1630,28 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
           {(showBcc || bcc.trim()) && (
             <div className="flex items-center border-b border-slate-800 pb-2 gap-2 animate-in fade-in duration-100">
               <span className="w-16 text-xs text-slate-400 font-medium shrink-0">CCO:</span>
-              <input
-                type="text"
-                list={contacts.length > 0 ? 'anectta-contacts-datalist' : undefined}
+              <RecipientInput
                 value={bcc}
-                onChange={(e) => setBcc(e.target.value)}
-                placeholder="copia.oculta@empresa.com (invisível para os demais destinatários)"
-                className="flex-1 bg-transparent text-xs text-slate-100 placeholder-slate-600 focus:outline-none font-mono"
+                onChange={setBcc}
+                contacts={contacts}
+                groups={contactGroups}
+                otherValues={[recipient, cc]}
+                onGroupInserted={(info) => announceGroup('CCO', info)}
+                ariaLabel="CCO"
+                placeholder={recipientPlaceholder('copia.oculta@empresa.com (invisível para os demais destinatários)')}
+                className={recipientInputClass}
               />
               {contacts.length > 0 && (
                 <select
                   value=""
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      setBcc((prev) => appendRecipientToken(prev, e.target.value));
-                    }
-                  }}
-                  title="Adicionar contato salvo em CCO"
+                  onChange={(e) => pickFromList('bcc', e.target.value)}
+                  title="Adicionar contato ou grupo salvo em CCO"
                   className="bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 border border-slate-700 rounded px-2 py-1 focus:outline-none focus:border-brand-500 cursor-pointer max-w-[140px]"
                 >
                   <option value="" disabled>
                     + CCO...
                   </option>
-                  {contacts.map((c) => (
-                    <option key={`bcc-${c.id || c.email}`} value={c.email} className="bg-slate-900 text-slate-100">
-                      {c.name ? `${c.name} (${c.email})` : c.email}
-                    </option>
-                  ))}
+                  {listOptions('bcc')}
                 </select>
               )}
               <button
@@ -1594,6 +1663,17 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
                 className="p-1 rounded text-slate-500 hover:text-slate-200 hover:bg-slate-800 transition-colors"
                 title="Limpar e ocultar CCO"
               >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Aviso ao incluir um grupo (quantos endereços entraram) */}
+          {groupNotice && (
+            <div className="flex items-start gap-2 px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-[11px] text-emerald-200 animate-in fade-in duration-150" role="status">
+              <UsersRound className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+              <span className="flex-1">{groupNotice}</span>
+              <button type="button" onClick={() => setGroupNotice(null)} className="text-emerald-300/80 hover:text-white" aria-label="Fechar aviso">
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
