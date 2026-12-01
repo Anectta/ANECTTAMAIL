@@ -49,6 +49,7 @@ import {
   BellRing,
   ClipboardPlus,
   PanelRight,
+  Trophy,
 } from 'lucide-react';
 import { CustomFolder, EmailItem, MailFolder } from '@/types/email';
 import { SenderAvatar } from './SenderAvatar';
@@ -242,6 +243,9 @@ interface EmailViewProps {
   onSnoozeWithTime?: (id: string, untilMs: number, label: string) => void;
   onSetFollowUp?: (id: string, followUpAtMs: number, label: string) => void;
   onCreateTaskFromEmail?: (email: EmailItem) => void;
+  /** Dashboard Comercial: a conversa deste e-mail foi marcada à mão como pedido fechado. */
+  isWon?: boolean;
+  onToggleWon?: (id: string) => void;
   onUnsubscribe?: (email: EmailItem) => Promise<void> | void;
   onToggleContactContext?: () => void;
   isContactContextOpen?: boolean;
@@ -302,6 +306,8 @@ export const EmailView: React.FC<EmailViewProps> = ({
   onSnoozeWithTime,
   onSetFollowUp,
   onCreateTaskFromEmail,
+  isWon = false,
+  onToggleWon,
   onUnsubscribe,
   onToggleContactContext,
   isContactContextOpen = false,
@@ -1410,6 +1416,29 @@ export const EmailView: React.FC<EmailViewProps> = ({
                     >
                       <PanelRight className="w-3.5 h-3.5 shrink-0 text-yellow-400" />
                       <span>CRM e Notas</span>
+                    </button>
+                  )}
+
+                  {onToggleWon && email.folder !== 'sent' && email.folder !== 'drafts' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMoreMenuOpen(false);
+                        onToggleWon(email.id);
+                      }}
+                      title={
+                        isWon
+                          ? 'Desmarcar: a conversa volta a seguir só a detecção automática no Dashboard Comercial'
+                          : 'Conta esta conversa como pedido fechado (ganho) no funil do Dashboard Comercial'
+                      }
+                      className={`col-span-2 flex items-center space-x-1.5 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap border rounded-lg transition-colors ${
+                        isWon
+                          ? 'text-emerald-300 bg-emerald-500/15 border-emerald-500/40'
+                          : 'text-slate-300 hover:text-white bg-slate-950/80 hover:bg-slate-800 border-slate-800'
+                      }`}
+                    >
+                      <Trophy className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                      <span>{isWon ? 'Pedido fechado ✓ (desmarcar)' : 'Marcar como pedido fechado'}</span>
                     </button>
                   )}
                 </div>

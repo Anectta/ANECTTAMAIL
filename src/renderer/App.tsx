@@ -70,6 +70,8 @@ import {
 } from './utils/vipContacts';
 import { useAstroAgenda } from './hooks/useAstroAgenda';
 import { AstroAgendaPanel, type CleanupRuleTarget } from './components/AstroAgendaPanel';
+import { loadLeftInboxAt, saveLeftInboxAt } from './utils/dashboardMetrics';
+import { loadWonIds, saveWonIds } from './utils/commercialMetrics';
 import { removeServerDuplicates } from './utils/emailDedupe';
 import { pickNewArrivals, buildNewMailNotice } from './utils/newMailDetect';
 import { findFoldersDeletedOnServer } from './utils/serverFolderSync';
@@ -3139,6 +3141,43 @@ export const App: React.FC = () => {
   const isUnifiedView = settings.activeAccountId === '__unified__';
 
 
+  // Dashboard Comercial: conversas marcadas à mão como pedido fechado (ganho)
+  const [wonIds, setWonIds] = useState<Set<string>>(() => loadWonIds());
+  const handleToggleWon = useCallback((id: string) => {
+    setWonIds((prev) => {
+      const next = new Set(prev);
+      const won = !next.has(id);
+      if (won) next.add(id);
+      else next.delete(id);
+      saveWonIds(next);
+      showToast(
+        won
+          ? '✓ Marcado como pedido fechado: a conversa conta como ganho no Dashboard Comercial.'
+          : 'Pedido fechado desmarcado.'
+      );
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Dashboard (backlog por conversa): registra quando cada e-mail sai da Caixa de Entrada
+  const inboxFolderSnapshotRef = useRef<Map<string, MailFolder> | null>(null);
+  useEffect(() => {
+    const prev = inboxFolderSnapshotRef.current;
+    const next = new Map<string, MailFolder>();
+    let left: Record<string, number> | null = null;
+    const now = Date.now();
+    for (const e of emails) {
+      next.set(e.id, e.folder);
+      if (prev && prev.get(e.id) === 'inbox' && e.folder !== 'inbox' && e.folder !== 'snooze') {
+        left = left || loadLeftInboxAt();
+        if (!left[e.id]) left[e.id] = now;
+      }
+    }
+    inboxFolderSnapshotRef.current = next;
+    if (left) saveLeftInboxAt(left);
+  }, [emails]);
+
   // Dashboard → "clique para agir": a lista mostra só estes e-mails enquanto a pasta, a conta e a
   // busca forem as mesmas de quando o filtro foi aberto (trocar qualquer uma delas desfaz o filtro).
   const [dashboardFocus, setDashboardFocus] = useState<{
@@ -6025,6 +6064,8 @@ export const App: React.FC = () => {
                   onSnoozeWithTime={handleSnoozeWithTime}
                   onSetFollowUp={handleSetFollowUp}
                   onCreateTaskFromEmail={handleCreateTaskFromEmail}
+                  isWon={Boolean(readerEmail && wonIds.has(readerEmail.id))}
+                  onToggleWon={handleToggleWon}
                   onUnsubscribe={handleUnsubscribeEmail}
                   onToggleContactContext={handleToggleContactContext}
                   isContactContextOpen={isContactContextOpen}
@@ -6157,6 +6198,7 @@ export const App: React.FC = () => {
               accounts={settings.accounts || []}
               offlineQueueCount={offlineOutboxQueue.length}
               defaultAccountId={astroDefaultAccountId}
+              wonIds={wonIds}
               onFilterBySender={(senderEmail) => {
                 setActiveModule('mail');
                 setCurrentFolder('inbox');

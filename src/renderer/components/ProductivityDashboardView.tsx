@@ -12,6 +12,7 @@ import {
   Inbox,
   Mail,
   Newspaper,
+  Repeat,
   RotateCcw,
   Send,
   ShieldCheck,
@@ -26,23 +27,31 @@ import {
 import { EmailItem, TaskItem } from '@/types/email';
 import { AccountSettings } from '@/types/settings';
 import { SenderAvatar } from './SenderAvatar';
+import { CommercialDashboard } from './CommercialDashboard';
+import { card, loadNumber, nf, pctLabel, saveNumber, TargetSelect, Trend } from './dashboardUi';
 import { getEmailTimestampMs } from '../utils/dateSortUtils';
-import { classifyEmailTriage } from '../utils/triageAndTemplates';
 import {
   AGING_MS,
   HEAT_BANDS,
   HEAT_DAYS,
   accountOf,
-  buildReplyIndex,
+  buildThreads,
   computeHeatmap,
   computePeriod,
   computeTopics,
   formatDuration,
   healthScore,
   isReceived,
+  loadBusinessHours,
+  loadLeftInboxAt,
+  noiseKind,
+  overdueTasks,
   periodWindow,
+  saveBusinessHours,
+  threadStatus,
   topSenders,
   trendPct,
+  type BusinessHours,
   type DashContext,
   type DashRange,
 } from '../utils/dashboardMetrics';
@@ -58,62 +67,60 @@ interface ProductivityDashboardViewProps {
   onOpenModule?: (module: 'mail' | 'calendar' | 'tasks') => void;
   /** Clique para agir: abre a Caixa de Entrada só com estes e-mails. */
   onDrillDown?: (label: string, ids: string[]) => void;
+  /** E-mails marcados à mão como pedido fechado (aba Comercial). */
+  wonIds?: Set<string>;
 }
+
+const NO_WON = new Set<string>();
 
 const SLA_TARGET_KEY = 'anectta_dashboard_sla_target_min';
 const SLA_TARGETS = [60, 120, 180, 240, 480, 1440];
-const fmtHours = (min: number) => (min >= 1440 ? `${min / 1440}d` : `${min / 60}h`);
-const nf = (n: number) => n.toLocaleString('pt-BR');
-const pctLabel = (v: number | null, digits = 0) =>
-  v === null ? '—' : `${v.toLocaleString('pt-BR', { maximumFractionDigits: digits, minimumFractionDigits: digits })}%`;
+const TAB_KEY = 'anectta_dashboard_tab_v1';
+const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const HOURS = Array.from({ length: 25 }, (_, i) => i);
 
-const loadSlaTarget = () => {
-  try {
-    const v = Number(localStorage.getItem(SLA_TARGET_KEY));
-    return SLA_TARGETS.includes(v) ? v : 180;
-  } catch {
-    return 180;
-  }
+const bhLabel = (bh: BusinessHours) => {
+  const d = [...bh.days].sort();
+  const days = d.join() === '1,2,3,4,5' ? 'Seg–Sex' : d.join() === '0,1,2,3,4,5,6' ? 'Todos os dias' : d.map((x) => WEEKDAYS[x]).join(', ');
+  return `${days}, ${String(bh.start).padStart(2, '0')}h–${String(bh.end).padStart(2, '0')}h`;
 };
-
-/** Selo de variação em relação ao período anterior. */
-const Trend: React.FC<{ pct: number | null; goodWhenUp: boolean }> = ({ pct, goodWhenUp }) => {
-  if (pct === null) return null;
-  const neutral = pct === 0;
-  const good = !neutral && pct > 0 === goodWhenUp;
-  const tone = neutral
-    ? 'bg-slate-100 text-slate-600 border-slate-200'
-    : good
-    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-    : 'bg-rose-50 text-rose-700 border-rose-200';
-  const Icon = neutral ? ArrowRight : pct > 0 ? TrendingUp : TrendingDown;
-  return (
-    <span
-      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border text-[10px] font-semibold whitespace-nowrap ${tone}`}
-      title="Variação em relação ao período anterior do mesmo tamanho"
-    >
-      <Icon className="w-3 h-3" />
-      {pct > 0 ? '+' : ''}
-      {pct}% vs anterior
-    </span>
-  );
-};
-
-const card = 'bg-white rounded-2xl border border-slate-200 shadow-2xs';
 
 export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps> = ({
   emails,
   tasks,
   accounts,
   defaultAccountId = '',
-  offlineQueueCount = 0,
+
   onFilterBySender,
   onOpenModule,
   onDrillDown,
+  wonIds = NO_WON,
 }) => {
+  const [tab, setTab] = useState<'geral' | 'comercial'>(() => {
+    try {
+      return localStorage.getItem(TAB_KEY) === 'comercial' ? 'comercial' : 'geral';
+    } catch {
+      return 'geral';
+    }
+  });
+  const changeTab = (t: 'geral' | 'comercial') => {
+    setTab(t);
+    try {
+      localStorage.setItem(TAB_KEY, t);
+    } catch {
+      /* só não lembra */
+    }
+  };
   const [rangeDays, setRangeDays] = useState<DashRange>(30);
   const [accountFilter, setAccountFilter] = useState<string | null>(null);
-  const [slaTargetMin, setSlaTargetMin] = useState<number>(loadSlaTarget);
+  const [slaTargetMin, setSlaTargetMin] = useState<number>(() => loadNumber(SLA_TARGET_KEY, SLA_TARGETS, 180));
+  const [businessHours, setBusinessHours] = useState<BusinessHours>(loadBusinessHours);
+  const [bhOpen, setBhOpen] = useState(false);
+  const updateBh = (next: BusinessHours) => {
+    if (next.end <= next.start || next.days.length === 0) return;
+    setBusinessHours(next);
+    saveBusinessHours(next);
+  };
   const defaultAcc = defaultAccountId || accounts[0]?.id || '';
   const filterAccount = accounts.find((a) => a.id === accountFilter) || null;
 
@@ -124,11 +131,12 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
       myAddresses: new Set(accounts.map((a) => (a.email || '').trim().toLowerCase()).filter(Boolean)),
     };
     const scoped = accountFilter ? emails.filter((e) => accountOf(e, defaultAcc) === accountFilter) : emails;
-    const index = buildReplyIndex(scoped, ctx);
+    const threads = buildThreads(scoped, ctx, defaultAcc);
     const win = periodWindow(rangeDays, now);
     const prevWin = rangeDays === 0 ? null : periodWindow(rangeDays, now, 1);
-    const cur = computePeriod(scoped, tasks, index, win, ctx);
-    const prev = prevWin ? computePeriod(scoped, tasks, index, prevWin, ctx) : null;
+    const opts = { businessHours, leftInboxAt: loadLeftInboxAt() };
+    const cur = computePeriod(scoped, threads, tasks, win, ctx, opts);
+    const prev = prevWin ? computePeriod(scoped, threads, tasks, prevWin, ctx, opts) : null;
 
     // Caixa de Entrada agora (independe do período)
     const inboxAll = scoped.filter((e) => e.folder === 'inbox');
@@ -143,10 +151,10 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
       if (!isReceived(e)) continue;
       const ts = getEmailTimestampMs(e);
       if (ts < win.from || ts > win.to) continue;
-      const cat = classifyEmailTriage(e);
-      if (cat === 'priority') priority++;
-      else if (cat === 'newsletters') newsletters++;
-      else if (cat === 'notifications') notifications++;
+      const kind = noiseKind(e);
+      if (kind === 'priority') priority++;
+      else if (kind === 'newsletters') newsletters++;
+      else notifications++;
     }
 
     // Fluxo dos últimos 7 dias
@@ -206,13 +214,9 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
     } catch {
       /* agenda indisponível */
     }
-    const health = healthScore({
-      unreadInbox,
-      inboxTotal: inboxAll.length,
-      overdue: cur.overdueIds.length,
-      taskRate,
-      offlineQueue: offlineQueueCount,
-    });
+    // Saúde da Caixa (anexo, item 5): conversas sem resposta > 48h ainda na Caixa, hoje
+    const overdueThreads = threads.filter((t) => t.actionable && threadStatus(t, now) === 'overdue').length;
+    const health = healthScore({ overdueThreads, unreadInbox, overdueTasks: overdueTasks(tasks, now) });
 
     return {
       cur,
@@ -234,7 +238,7 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
       upcomingEvents,
       health,
     };
-  }, [emails, tasks, accounts, accountFilter, rangeDays, offlineQueueCount, defaultAcc]);
+  }, [emails, tasks, accounts, accountFilter, rangeDays, defaultAcc, businessHours]);
 
   const { cur, prev } = m;
   const triageTotal = Math.max(1, m.priority + m.newsletters + m.notifications);
@@ -262,13 +266,102 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
           <div>
             <h1 className="text-base font-bold text-slate-900">Dashboard de Produtividade & Estatísticas</h1>
             <p className="text-xs text-slate-500">
-              Volume, agilidade (SLA), qualidade (FCR), fila e tópicos dos seus e-mails — calculado no seu computador.
+              {tab === 'comercial'
+                ? 'Visão Comercial & Vendas: funil de cotações, speed-to-lead e propostas — calculado no seu computador.'
+                : 'Volume, agilidade (SLA), qualidade (FCR), fila e tópicos dos seus e-mails — calculado no seu computador.'}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          {filterAccount && (
+          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+            {(
+              [
+                { val: 'geral', label: 'Geral' },
+                { val: 'comercial', label: 'Comercial' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.val}
+                type="button"
+                onClick={() => changeTab(opt.val)}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+                  tab === opt.val ? 'bg-brand-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setBhOpen((v) => !v)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-600 hover:text-slate-900"
+              title="Horário comercial usado no SLA e no speed-to-lead"
+            >
+              <Clock className="w-3.5 h-3.5" />
+              {bhLabel(businessHours)}
+            </button>
+            {bhOpen && (
+              <>
+                <div className="fixed inset-0 z-[60]" onClick={() => setBhOpen(false)} />
+                <div className="absolute right-0 top-full mt-1.5 z-[61] w-64 p-3 rounded-xl bg-white border border-slate-200 shadow-xl space-y-2.5">
+                  <p className="text-[11px] font-bold text-slate-700">Horário comercial (SLA e speed-to-lead)</p>
+                  <div className="flex flex-wrap gap-1">
+                    {WEEKDAYS.map((d, i) => {
+                      const on = businessHours.days.includes(i);
+                      return (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() =>
+                            updateBh({
+                              ...businessHours,
+                              days: on ? businessHours.days.filter((x) => x !== i) : [...businessHours.days, i].sort(),
+                            })
+                          }
+                          className={`px-1.5 py-0.5 rounded-md border text-[11px] font-semibold ${
+                            on ? 'bg-brand-50 border-brand-300 text-brand-700' : 'bg-white border-slate-200 text-slate-400'
+                          }`}
+                        >
+                          {d}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-600">
+                    Das
+                    <select
+                      value={businessHours.start}
+                      onChange={(e) => updateBh({ ...businessHours, start: Number(e.target.value) })}
+                      className="border border-slate-200 rounded-md px-1 py-0.5 text-[11px]"
+                    >
+                      {HOURS.slice(0, 24).map((h) => (
+                        <option key={h} value={h}>
+                          {String(h).padStart(2, '0')}h
+                        </option>
+                      ))}
+                    </select>
+                    às
+                    <select
+                      value={businessHours.end}
+                      onChange={(e) => updateBh({ ...businessHours, end: Number(e.target.value) })}
+                      className="border border-slate-200 rounded-md px-1 py-0.5 text-[11px]"
+                    >
+                      {HOURS.slice(1).map((h) => (
+                        <option key={h} value={h}>
+                          {String(h).padStart(2, '0')}h
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <p className="text-[10px] text-slate-400">E-mails de madrugada ou do fim de semana só contam a partir da abertura.</p>
+                </div>
+              </>
+            )}
+          </div>
+          {tab === 'geral' && filterAccount && (
             <span className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-lg bg-brand-50 border border-brand-200 text-[11px] font-semibold text-brand-700">
               Conta: {filterAccount.displayName || filterAccount.email}
               <button
@@ -305,6 +398,19 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
         </div>
       </div>
 
+      {tab === 'comercial' ? (
+        <div className="p-6 max-w-none w-full">
+          <CommercialDashboard
+            emails={emails}
+            accounts={accounts}
+            defaultAccountId={defaultAcc}
+            rangeDays={rangeDays}
+            businessHours={businessHours}
+            wonIds={wonIds}
+            onDrillDown={(label, ids) => ids.length > 0 && onDrillDown?.(label, ids)}
+          />
+        </div>
+      ) : (
       <div className="p-6 space-y-5 max-w-none w-full">
         {/* 1. KPIs */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
@@ -383,7 +489,10 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
               <span className="text-2xl font-bold text-slate-900">{m.upcomingEvents}</span>
               <span className="text-xs font-semibold text-violet-600">compromisso(s)</span>
             </div>
-            <p className="text-[11px] text-slate-400 flex items-center gap-1 flex-wrap">
+            <p
+              className="text-[11px] text-slate-400 flex items-center gap-1 flex-wrap"
+              title={`Saúde da Caixa = 100 − atrasos > 48h (${m.health.penalties.overdue}) − não lidos (${m.health.penalties.unread}) − tarefas vencidas (${m.health.penalties.tasks})`}
+            >
               <ShieldCheck className={`w-3 h-3 ${m.health.score >= 80 ? 'text-emerald-500' : 'text-amber-500'}`} />
               Saúde da Caixa: <strong className="text-slate-700">{m.health.score}/100</strong>
               <span className={m.health.score >= 80 ? 'text-emerald-600' : 'text-amber-600'}>({m.health.reason})</span>
@@ -392,7 +501,10 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
 
           <div className={`${card} p-4 space-y-2`}>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500" title="Tempo médio entre receber o e-mail de uma pessoa e a sua primeira resposta">
+              <span
+                className="text-xs font-semibold text-slate-500"
+                title={`Tempo médio entre o 1º e-mail do cliente na conversa e a 1ª resposta da equipe, contando só o horário comercial (${bhLabel(businessHours)})`}
+              >
                 Tempo Médio de Resposta (SLA)
               </span>
               <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
@@ -408,26 +520,15 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
             <p className="text-[11px] text-slate-400 flex items-center gap-1 flex-wrap">
               <Target className="w-3 h-3" />
               Meta: &lt;
-              <select
+              <TargetSelect
                 value={slaTargetMin}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  setSlaTargetMin(v);
-                  try {
-                    localStorage.setItem(SLA_TARGET_KEY, String(v));
-                  } catch {
-                    /* só não lembra */
-                  }
-                }}
-                className="bg-transparent font-semibold text-slate-700 border-0 p-0 text-[11px] cursor-pointer focus:ring-0"
+                options={SLA_TARGETS}
                 title="Mudar a meta de tempo de resposta"
-              >
-                {SLA_TARGETS.map((t) => (
-                  <option key={t} value={t}>
-                    {fmtHours(t)}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => {
+                  setSlaTargetMin(v);
+                  saveNumber(SLA_TARGET_KEY, v);
+                }}
+              />
               {cur.slaAvgMs !== null && (
                 <span className={slaOk ? 'text-emerald-600' : 'text-rose-600'}>| {slaOk ? 'Dentro da meta' : 'Acima da meta'}</span>
               )}
@@ -437,7 +538,10 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
 
           <div className={`${card} p-4 space-y-2`}>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500" title="Conversas resolvidas com uma única resposta sua, sem o contato escrever de novo">
+              <span
+                className="text-xs font-semibold text-slate-500"
+                title="Conversas com uma única resposta da equipe e sem réplica do cliente em 72h (só entram as respondidas há mais de 72h)"
+              >
                 Resolução no 1º Contato (FCR)
               </span>
               <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center">
@@ -452,9 +556,9 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
               />
             </div>
             <p className="text-[11px] text-slate-400">
-              {cur.repliedThreads > 0
-                ? `${nf(cur.fcrThreads)} de ${nf(cur.repliedThreads)} conversas na primeira resposta`
-                : 'Nenhuma conversa respondida no período'}
+              {cur.fcrEligible > 0
+                ? `${nf(cur.fcrThreads)} de ${nf(cur.fcrEligible)} conversas (respondidas há +72h)`
+                : 'Nenhuma conversa respondida há mais de 72h'}
             </p>
           </div>
         </div>
@@ -813,11 +917,27 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
                     </p>
                   )}
                 </div>
+                <div className="border-t border-slate-200 pt-2">
+                  <button
+                    type="button"
+                    disabled={cur.pingPongIds.length === 0}
+                    onClick={() => drill('Loops ping-pong (> 6 mensagens em 7 dias)', cur.pingPongIds)}
+                    className="text-[11px] font-bold text-slate-700 flex items-center gap-1 disabled:cursor-default hover:text-brand-700 disabled:hover:text-slate-700 text-left"
+                    title="Conversas com mais de 6 mensagens em 7 dias — sinal de que o assunto não está se resolvendo por e-mail"
+                  >
+                    <Repeat className="w-3 h-3" />
+                    Loops ping-pong: {nf(cur.pingPongIds.length)}
+                  </button>
+                  <p className={`text-[10px] mt-0.5 ${cur.pingPongIds.length > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                    {cur.pingPongIds.length > 0 ? 'Vale uma ligação ou reunião' : 'Nenhuma conversa travada'}
+                  </p>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 };
