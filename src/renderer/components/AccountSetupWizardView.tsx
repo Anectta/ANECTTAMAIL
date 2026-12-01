@@ -1323,8 +1323,23 @@ export const AccountSetupWizardView: React.FC<AccountSetupWizardViewProps> = ({
                 )}
               </div>
 
-              {/* Resultado do teste detalhado: entrada e saída */}
-              {accountTest && (
+              {/* Usuário ou senha recusados (na entrada e/ou na saída): uma mensagem só, sem separar por servidor */}
+              {accountTest && [accountTest.incoming, accountTest.outgoing].some((s) => !s.ok && s.code === 'auth') && (
+                <div className="mt-3 rounded-xl border border-slate-200 overflow-hidden p-2.5 text-xs bg-rose-50/60">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <div className="min-w-0 space-y-0.5">
+                      <span className="text-rose-800 block">Usuário ou senha incorretos.</span>
+                      <span className="block text-slate-600">
+                        Confira a senha (letras maiúsculas/minúsculas) e se o usuário é o e-mail completo.
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Resultado do teste detalhado: entrada e saída (outros problemas: porta, servidor, senha de app...) */}
+              {accountTest && ![accountTest.incoming, accountTest.outgoing].some((s) => !s.ok && s.code === 'auth') && (
                 <div className="mt-3 rounded-xl border border-slate-200 overflow-hidden divide-y divide-slate-100">
                   {([
                     ['Recebimento (entrada)', accountTest.incoming],
