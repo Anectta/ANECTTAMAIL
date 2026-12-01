@@ -3,11 +3,29 @@ import { BellRing, CalendarClock, CheckCircle2, MessageCircleQuestion, Newspaper
 import { NotifierMascot } from './NotifierMascot';
 import type { EmailItem } from '@/types/email';
 import type { DailyDigest } from '../utils/astroDaily';
+import {
+  ALL_ACCOUNTS,
+  AstroAccountFilter,
+  AstroAccountTag,
+  astroAccountOf,
+  countByAccount,
+  useAstroAccountFilter,
+  type AstroAccount,
+} from './AstroAccountFilter';
+
+/** Quantos itens cada lista mostra. */
+const VISIBLE_ITEMS = 8;
 
 interface Props {
   digest: DailyDigest;
-  needsReply: number;
-  awaitingAnswer: number;
+  /** E-mails aguardando sua resposta (pendências do Astro). */
+  needsReply: EmailItem[];
+  /** E-mails enviados sem resposta. */
+  awaitingAnswer: EmailItem[];
+  /** Contas de e-mail: com mais de uma, cada item mostra a conta e aparece o filtro por conta. */
+  accounts?: AstroAccount[];
+  /** Conta dos e-mails antigos que não têm conta gravada. */
+  defaultAccountId?: string;
   onClose: () => void;
   onOpenEmail: (email: EmailItem) => void;
   onOpenPending: () => void;
@@ -19,16 +37,61 @@ const greeting = (d = new Date()) => {
 };
 
 /** Resumo do dia do Astro: o que precisa de atenção hoje. */
-export const AstroDailyPanel: React.FC<Props> = ({ digest, needsReply, awaitingAnswer, onClose, onOpenEmail, onOpenPending }) => {
+export const AstroDailyPanel: React.FC<Props> = ({
+  digest,
+  needsReply: allNeedsReply,
+  awaitingAnswer: allAwaitingAnswer,
+  accounts = [],
+  defaultAccountId = '',
+  onClose,
+  onOpenEmail,
+  onOpenPending,
+}) => {
   const today = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
+
+  // Filtro por conta (o mesmo do painel de pendências)
+  const multiAccount = accounts.length > 1;
+  const accountsById = new Map(accounts.map((a) => [a.id, a]));
+  const [accountFilter, setAccountFilter] = useAstroAccountFilter(accounts);
+  const inFilter = (e: EmailItem) =>
+    !multiAccount || accountFilter === ALL_ACCOUNTS || astroAccountOf(e, defaultAccountId) === accountFilter;
+  const needsReply = allNeedsReply.filter(inFilter).length;
+  const awaitingAnswer = allAwaitingAnswer.filter(inFilter).length;
+  const payments = digest.payments.filter((p) => inFilter(p.email));
+  const meetings = digest.meetings.filter((m) => inFilter(m.email));
+  const vipUnread = digest.vipUnread.filter(inFilter);
+  const newsletters =
+    !multiAccount || accountFilter === ALL_ACCOUNTS
+      ? digest.newslettersUnread
+      : (digest.newslettersByAccount[accountFilter] || 0) +
+        (accountFilter === defaultAccountId ? digest.newslettersByAccount[''] || 0 : 0);
+  // Contagem do filtro: só o que pede ação (as newsletters ficam de fora)
+  const accountCounts = countByAccount(
+    [
+      ...allNeedsReply,
+      ...allAwaitingAnswer,
+      ...digest.payments.map((p) => p.email),
+      ...digest.meetings.map((m) => m.email),
+      ...digest.vipUnread,
+    ],
+    defaultAccountId
+  );
+  const showTag = multiAccount && accountFilter === ALL_ACCOUNTS;
+
   const counters = [
     { icon: MessageCircleQuestion, label: 'Aguardam sua resposta', value: needsReply, color: 'text-sky-300' },
     { icon: BellRing, label: 'Enviados sem resposta', value: awaitingAnswer, color: 'text-amber-300' },
-    { icon: Star, label: 'VIPs não lidos', value: digest.vipUnread.length, color: 'text-amber-300' },
-    { icon: Newspaper, label: 'Newsletters não lidas', value: digest.newslettersUnread, color: 'text-slate-300' },
+    { icon: Star, label: 'VIPs não lidos', value: vipUnread.length, color: 'text-amber-300' },
+    { icon: Newspaper, label: 'Newsletters não lidas', value: newsletters, color: 'text-slate-300' },
   ];
-  const nothing =
-    needsReply + awaitingAnswer + digest.vipUnread.length + digest.payments.length + digest.meetings.length === 0;
+  const nothing = needsReply + awaitingAnswer + vipUnread.length + payments.length + meetings.length === 0;
+
+  const moreNote = (count: number) =>
+    count > VISIBLE_ITEMS ? (
+      <p className="text-[11px] text-slate-500 text-center">
+        Mostrando {VISIBLE_ITEMS} de {count}.
+      </p>
+    ) : null;
 
   const row = (e: EmailItem, left: React.ReactNode, right?: React.ReactNode, tone = 'border-slate-800') => (
     <li key={e.id}>
@@ -37,7 +100,10 @@ export const AstroDailyPanel: React.FC<Props> = ({ digest, needsReply, awaitingA
         onClick={() => onOpenEmail(e)}
         className={`w-full text-left p-2.5 rounded-xl bg-slate-900/70 hover:bg-slate-800 border ${tone} flex items-center gap-2`}
       >
-        <span className="min-w-0 flex-1">{left}</span>
+        <span className="min-w-0 flex-1">
+          {left}
+          {showTag && <AstroAccountTag account={accountsById.get(astroAccountOf(e, defaultAccountId))} className="mt-0.5" />}
+        </span>
         {right}
       </button>
     </li>
@@ -65,6 +131,10 @@ export const AstroDailyPanel: React.FC<Props> = ({ digest, needsReply, awaitingA
         </header>
 
         <div className="flex-1 overflow-y-auto custom-scroll p-4 space-y-4">
+          {multiAccount && accountCounts.size > 0 && (
+            <AstroAccountFilter accounts={accounts} counts={accountCounts} value={accountFilter} onChange={setAccountFilter} />
+          )}
+
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {counters.map((c) => (
               <div key={c.label} className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800">
@@ -83,13 +153,13 @@ export const AstroDailyPanel: React.FC<Props> = ({ digest, needsReply, awaitingA
             </div>
           )}
 
-          {digest.payments.length > 0 && (
+          {payments.length > 0 && (
             <section className="space-y-1.5">
               <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-                <Receipt className="w-3.5 h-3.5" /> Pagamentos e prazos ({digest.payments.length})
+                <Receipt className="w-3.5 h-3.5" /> Pagamentos e prazos ({payments.length})
               </h3>
               <ul className="space-y-1.5">
-                {digest.payments.map((p) =>
+                {payments.slice(0, VISIBLE_ITEMS).map((p) =>
                   row(
                     p.email,
                     <>
@@ -108,16 +178,17 @@ export const AstroDailyPanel: React.FC<Props> = ({ digest, needsReply, awaitingA
                   )
                 )}
               </ul>
+              {moreNote(payments.length)}
             </section>
           )}
 
-          {digest.meetings.length > 0 && (
+          {meetings.length > 0 && (
             <section className="space-y-1.5">
               <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-indigo-300">
-                <CalendarClock className="w-3.5 h-3.5" /> Reuniões hoje e amanhã ({digest.meetings.length})
+                <CalendarClock className="w-3.5 h-3.5" /> Reuniões hoje e amanhã ({meetings.length})
               </h3>
               <ul className="space-y-1.5">
-                {digest.meetings.map((m) =>
+                {meetings.slice(0, VISIBLE_ITEMS).map((m) =>
                   row(
                     m.email,
                     <>
@@ -129,16 +200,17 @@ export const AstroDailyPanel: React.FC<Props> = ({ digest, needsReply, awaitingA
                   )
                 )}
               </ul>
+              {moreNote(meetings.length)}
             </section>
           )}
 
-          {digest.vipUnread.length > 0 && (
+          {vipUnread.length > 0 && (
             <section className="space-y-1.5">
               <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
-                <Star className="w-3.5 h-3.5" /> VIPs não lidos ({digest.vipUnread.length})
+                <Star className="w-3.5 h-3.5" /> VIPs não lidos ({vipUnread.length})
               </h3>
               <ul className="space-y-1.5">
-                {digest.vipUnread.map((e) =>
+                {vipUnread.slice(0, VISIBLE_ITEMS).map((e) =>
                   row(
                     e,
                     <>
@@ -148,6 +220,7 @@ export const AstroDailyPanel: React.FC<Props> = ({ digest, needsReply, awaitingA
                   )
                 )}
               </ul>
+              {moreNote(vipUnread.length)}
             </section>
           )}
         </div>

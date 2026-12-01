@@ -114,7 +114,7 @@ export function useAstroAgenda(
     () =>
       dailyEnabled
         ? computeDailyDigest(withText, { vips })
-        : { payments: [], meetings: [], vipUnread: [], newslettersUnread: 0 },
+        : { payments: [], meetings: [], vipUnread: [], newslettersUnread: 0, newslettersByAccount: {} },
     [dailyEnabled, withText, vips]
   );
 

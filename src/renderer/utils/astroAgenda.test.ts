@@ -82,3 +82,31 @@ describe('auxiliares', () => {
     expect(followUpText('Maria Silva')).toContain('Olá, Maria,');
   });
 });
+
+describe('avisos de sistema não são pendências', () => {
+  it('pedido de compra da Ariba ("Você pode responder a esta mensagem")', () => {
+    const e = mail({
+      sender: 'Amil Assistencia Medica',
+      senderEmail: 'ordersender-prod@ansmtp.ariba.com',
+      subject: 'Amil Assistencia Medica enviou um novo pedido de compra 4505019561',
+      body: 'Você pode responder a esta mensagem. O SAP Business Network ou outros serviços em nuvem da Ariba enviarão sua resposta a Amil.',
+      dateStr: daysAgo(0),
+    });
+    expect(agenda([e]).needsReply).toHaveLength(0);
+  });
+
+  it('a frase "você pode responder a esta mensagem" sozinha não é pedido', () => {
+    const e = mail({ senderEmail: 'compras@cliente.com.br', body: 'Segue o pedido 123 em anexo. Você pode responder a esta mensagem.', dateStr: daysAgo(1) });
+    expect(agenda([e]).needsReply).toHaveLength(0);
+  });
+
+  it('"por favor, não responda" marca o e-mail como automático', () => {
+    const e = mail({ senderEmail: 'financeiro@cliente.com.br', body: 'Confirme seus dados no portal. Por favor, não responda a este e-mail.', dateStr: daysAgo(1) });
+    expect(agenda([e]).needsReply).toHaveLength(0);
+  });
+
+  it('pedido de verdade continua aparecendo', () => {
+    const e = mail({ senderEmail: 'ana@cliente.com.br', body: 'Você pode responder até amanhã se aprova o orçamento?', dateStr: daysAgo(1) });
+    expect(agenda([e]).needsReply).toHaveLength(1);
+  });
+});

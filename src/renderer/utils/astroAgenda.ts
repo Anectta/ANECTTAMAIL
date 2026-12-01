@@ -10,7 +10,7 @@
  * quando ele não existe, pelo mesmo assunto trocado com a mesma pessoa depois da mensagem.
  */
 import type { EmailItem } from '../types/email';
-import { buildInsights, firstNameOf } from './assistantInsights';
+import { AUTOMATED_SENDER_RE, buildInsights, firstNameOf } from './assistantInsights';
 import { getEmailTimestampMs } from './dateSortUtils';
 
 const DAY = 86_400_000;
@@ -20,7 +20,8 @@ export const NEEDS_REPLY_WINDOW_DAYS = 14;
 export const FOLLOW_UP_AFTER_DAYS = 3;
 /** ... e no máximo N dias (depois disso, o assunto provavelmente já morreu). */
 export const FOLLOW_UP_WINDOW_DAYS = 30;
-const MAX_ITEMS = 50;
+/** Teto de segurança das listas (o painel mostra só os 50 mais recentes da conta escolhida). */
+const MAX_ITEMS = 500;
 
 export interface AgendaItem {
   email: EmailItem;
@@ -68,9 +69,6 @@ export interface AgendaCandidate {
   ts: number;
   list: 'needsReply' | 'awaitingAnswer';
 }
-
-/** Remetentes automáticos (não esperam resposta). */
-const AUTOMATED_SENDER_RE = /(no-?reply|nao-?responda|naoresponda|do-?not-?reply|mailer-daemon|postmaster|notifica[cç])/i;
 
 /**
  * Fase 1 (rápida, só com o resumo dos e-mails): mensagens que PODEM entrar nas pendências —

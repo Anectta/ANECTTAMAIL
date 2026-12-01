@@ -13,7 +13,24 @@ import { classifyEmailTriage } from './triageAndTemplates';
 
 const DAY = 86_400_000;
 const WINDOW_DAYS = 21;
-const MAX_ITEMS = 8;
+/** Teto de segurança das listas (o painel mostra só os primeiros da conta escolhida). */
+const MAX_ITEMS = 200;
+
+/**
+ * Pagamento JÁ feito ("PAGAMENTO IDENTIFICADO", "recebemos seu pagamento", "comprovante de
+ * pagamento", "boleto pago"...): não é um prazo a pagar. Comparado sem acentos, em minúsculas.
+ */
+const PAID_RE =
+  /(pagamento (foi )?(identificad|confirmad|recebid|efetuad|realizad|aprovad|compensad|registrad|baixad)|recebemos (o )?(seu |sua )?pagamento|comprovante de pagamento|(boleto|fatura|titulo|parcela|cobranca) (foi )?(pag[ao]|quitad|liquidad|compensad|baixad)|obrigad[oa] pelo pagamento|payment (received|confirmed|successful)|thank you for your payment)/;
+
+const plainText = (s: string) =>
+  (s || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase();
+
+/** O e-mail confirma um pagamento já feito (pelo assunto ou pelo começo do texto). */
+export const isPaymentConfirmation = (e: EmailItem) => PAID_RE.test(plainText(`${e.subject || ''} ${e.snippet || ''}`));
 
 /** E-mail que provavelmente fala de pagamento ou reunião (o texto completo é lido só desses). */
 export const DAILY_HINT_RE =
@@ -34,6 +51,8 @@ export interface DailyDigest {
   meetings: DailyItem[];
   vipUnread: EmailItem[];
   newslettersUnread: number;
+  /** Newsletters não lidas por conta (chave: accountId; '' = e-mail sem conta gravada). */
+  newslettersByAccount: Record<string, number>;
 }
 
 const ymd = (d: Date) =>
@@ -58,13 +77,18 @@ export function computeDailyDigest(emails: EmailItem[], opts: { now?: Date; vips
   const meetings: DailyItem[] = [];
   const vipUnread: EmailItem[] = [];
   let newslettersUnread = 0;
+  const newslettersByAccount: Record<string, number> = {};
 
   for (const e of emails) {
     if (e.folder !== 'inbox') continue;
     if (!e.isRead) {
       const from = (e.senderEmail || '').trim().toLowerCase();
       if (opts.vips?.has(from)) vipUnread.push(e);
-      else if (classifyEmailTriage(e) === 'newsletters') newslettersUnread += 1;
+      else if (classifyEmailTriage(e) === 'newsletters') {
+        newslettersUnread += 1;
+        const acc = e.accountId || '';
+        newslettersByAccount[acc] = (newslettersByAccount[acc] || 0) + 1;
+      }
     }
     if (!isDailyCandidate(e, now)) continue;
     const ins = buildInsights(
@@ -80,6 +104,7 @@ export function computeDailyDigest(emails: EmailItem[], opts: { now?: Date; vips
       nowDate
     );
     if (ins.kind === 'payment') {
+      if (isPaymentConfirmation(e)) continue;
       const d = ins.dates.find((x) => x.isDeadline) || ins.dates[0];
       if (!d) continue;
       if (d.date >= back3 && d.date <= in7) {
@@ -97,6 +122,7 @@ export function computeDailyDigest(emails: EmailItem[], opts: { now?: Date; vips
     meetings: meetings.sort(byDate).slice(0, MAX_ITEMS),
     vipUnread: vipUnread.slice(0, MAX_ITEMS),
     newslettersUnread,
+    newslettersByAccount,
   };
 }
 

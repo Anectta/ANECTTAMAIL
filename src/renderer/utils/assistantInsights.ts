@@ -224,7 +224,23 @@ const REQUEST_RES = [
   /\b(please (confirm|reply|respond|let me know|advise|send)|let me know|could you|can you)\b/,
 ];
 
-const AUTOMATED_SENDER_RE = /(no-?reply|nao-?responda|naoresponda|do-?not-?reply|mailer-daemon|postmaster|notifica[cç])/i;
+/**
+ * Remetentes de sistema (não esperam resposta de uma pessoa): no-reply, avisos, alertas e
+ * sistemas de pedidos (ex.: "ordersender-prod@ansmtp.ariba.com").
+ */
+export const AUTOMATED_SENDER_RE =
+  /(no-?reply|nao-?responda|naoresponda|do-?not-?reply|mailer-daemon|postmaster|notifica[cç]|alerts?\b|alertas?\b|mailer\b|bounces?\b|ordersender|automat|robot|\bsystem\b)/i;
+
+/** Texto que avisa que a mensagem é automática (comparado sem acentos, em minúsculas). */
+const AUTOMATED_TEXT_RE =
+  /(esta e uma mensagem automatica|este e um e-?mail automatico|(mensagem|e-?mail) (foi )?(enviad[oa]|gerad[oa]) automaticamente|(por )?favor,? nao responda|nao responda (a )?(est[ae]|ess[ae]) (mensagem|e-?mail)|please do not reply|do not reply to this|this is an automated|automatically generated)/;
+
+/**
+ * Frases que só explicam COMO responder ("Você pode responder a esta mensagem.",
+ * "Responda a este e-mail para comentar") — não são um pedido de resposta.
+ */
+const REPLY_INSTRUCTION_RE =
+  /((voce|vc) (pode|podera) (responder|responde-l[ao])|para responder,? |responda (diretamente )?(a )?(est[ae]|ess[ae]) (mensagem|e-?mail) para|you (can|may) (reply|respond)|reply (directly )?to this (message|e-?mail) to)/;
 
 const isGreeting = (s: string) =>
   /^(ola|oi|ola,|prezad[oa]s?|caro|cara|car[oa]s|bom dia|boa tarde|boa noite|hi|hello|dear|hey)\b/i.test(stripAccents(s)) &&
@@ -313,7 +329,7 @@ export function buildInsights(src: InsightSource, now: Date = new Date()): Assis
   } else if (newsletter) {
     kind = 'newsletter';
   }
-  const automated = automatedSender || newsletter;
+  const automated = automatedSender || newsletter || AUTOMATED_TEXT_RE.test(plain);
 
   const KIND_LABELS: Record<AssistantKind, string> = {
     meeting: 'Reunião',
@@ -331,7 +347,7 @@ export function buildInsights(src: InsightSource, now: Date = new Date()): Assis
     ? undefined
     : sentences.find((s) => {
         const n = stripAccents(s).toLowerCase();
-        return REQUEST_RES.some((re) => re.test(n));
+        return !REPLY_INSTRUCTION_RE.test(n) && REQUEST_RES.some((re) => re.test(n));
       });
   const questionSentence = automated ? undefined : sentences.find((s) => s.endsWith('?') && s.length < 220);
   const replyRequested = Boolean(requestSentence || questionSentence);

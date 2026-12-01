@@ -19,9 +19,25 @@ import type { EmailItem } from '@/types/email';
 import { ageLabel, type AgendaItem, type AstroAgenda } from '../utils/astroAgenda';
 import type { CleanupSuggestion } from '../utils/astroCleanup';
 import type { VipSuggestion } from '../utils/vipContacts';
+import {
+  ALL_ACCOUNTS,
+  AstroAccountFilter,
+  AstroAccountTag,
+  astroAccountOf,
+  countByAccount,
+  useAstroAccountFilter,
+  type AstroAccount,
+} from './AstroAccountFilter';
+
+/** Quantos cartões cada lista mostra (os mais recentes). */
+const VISIBLE_ITEMS = 50;
 
 interface Props {
   agenda: AstroAgenda;
+  /** Contas de e-mail: com mais de uma, cada cartão mostra a conta e aparece o filtro por conta. */
+  accounts?: AstroAccount[];
+  /** Conta dos e-mails antigos que não têm conta gravada. */
+  defaultAccountId?: string;
   followUpAfterDays: number;
   cleanup: CleanupSuggestion[];
   onClose: () => void;
@@ -70,8 +86,27 @@ export const AstroAgendaPanel: React.FC<Props> = ({
   onMakeVip,
   onDismissVip,
   onOpenDaily,
+  accounts = [],
+  defaultAccountId = '',
 }) => {
-  const total = agenda.needsReply.length + agenda.awaitingAnswer.length + cleanup.length + vipSuggestions.length;
+  const multiAccount = accounts.length > 1;
+  const accountsById = new Map(accounts.map((a) => [a.id, a]));
+  const [accountFilter, setAccountFilter] = useAstroAccountFilter(accounts);
+  const inFilter = (e: EmailItem) =>
+    !multiAccount || accountFilter === ALL_ACCOUNTS || astroAccountOf(e, defaultAccountId) === accountFilter;
+  const needsReply = agenda.needsReply.filter((i) => inFilter(i.email));
+  const awaitingAnswer = agenda.awaitingAnswer.filter((i) => inFilter(i.email));
+  const accountCounts = countByAccount(
+    [...agenda.needsReply, ...agenda.awaitingAnswer].map((i) => i.email),
+    defaultAccountId
+  );
+  const total = needsReply.length + awaitingAnswer.length + cleanup.length + vipSuggestions.length;
+  const moreNote = (count: number) =>
+    count > VISIBLE_ITEMS ? (
+      <p className="text-[11px] text-slate-500 text-center">
+        Mostrando os {VISIBLE_ITEMS} mais recentes de {count}.
+      </p>
+    ) : null;
   const smallBtn =
     'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors';
 
@@ -89,9 +124,14 @@ export const AstroAgendaPanel: React.FC<Props> = ({
               “{item.keyPoint}”
             </p>
           </div>
-          <span className="text-[10px] text-slate-500 shrink-0">
-            {kind === 'needsReply' ? `recebido ${ageLabel(item.ageDays)}` : `enviado ${ageLabel(item.ageDays)}`}
-          </span>
+          <div className="flex flex-col items-end gap-1 shrink-0">
+            <span className="text-[10px] text-slate-500">
+              {kind === 'needsReply' ? `recebido ${ageLabel(item.ageDays)}` : `enviado ${ageLabel(item.ageDays)}`}
+            </span>
+            {multiAccount && accountFilter === ALL_ACCOUNTS && (
+              <AstroAccountTag account={accountsById.get(astroAccountOf(e, defaultAccountId))} />
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-1.5 flex-wrap">
           <button
@@ -169,6 +209,10 @@ export const AstroAgendaPanel: React.FC<Props> = ({
         </header>
 
         <div className="flex-1 overflow-y-auto custom-scroll p-4 space-y-5">
+          {multiAccount && accountCounts.size > 0 && (
+            <AstroAccountFilter accounts={accounts} counts={accountCounts} value={accountFilter} onChange={setAccountFilter} />
+          )}
+
           {total === 0 && (
             <div className="text-center py-8 text-slate-400">
               <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-400 mb-2" />
@@ -177,23 +221,25 @@ export const AstroAgendaPanel: React.FC<Props> = ({
             </div>
           )}
 
-          {agenda.needsReply.length > 0 && (
+          {needsReply.length > 0 && (
             <section className="space-y-2">
               <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-sky-300">
                 <MessageCircleQuestion className="w-3.5 h-3.5" />
-                Aguardando sua resposta ({agenda.needsReply.length})
+                Aguardando sua resposta ({needsReply.length})
               </h3>
-              <ul className="space-y-2">{agenda.needsReply.map((i) => row(i, 'needsReply'))}</ul>
+              <ul className="space-y-2">{needsReply.slice(0, VISIBLE_ITEMS).map((i) => row(i, 'needsReply'))}</ul>
+              {moreNote(needsReply.length)}
             </section>
           )}
 
-          {agenda.awaitingAnswer.length > 0 && (
+          {awaitingAnswer.length > 0 && (
             <section className="space-y-2">
               <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
                 <BellRing className="w-3.5 h-3.5" />
-                Sem resposta há {followUpAfterDays}+ dias ({agenda.awaitingAnswer.length})
+                Sem resposta há {followUpAfterDays}+ dias ({awaitingAnswer.length})
               </h3>
-              <ul className="space-y-2">{agenda.awaitingAnswer.map((i) => row(i, 'awaitingAnswer'))}</ul>
+              <ul className="space-y-2">{awaitingAnswer.slice(0, VISIBLE_ITEMS).map((i) => row(i, 'awaitingAnswer'))}</ul>
+              {moreNote(awaitingAnswer.length)}
             </section>
           )}
 

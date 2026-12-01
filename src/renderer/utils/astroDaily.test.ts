@@ -46,3 +46,25 @@ describe('Resumo do dia', () => {
     expect(d.newslettersUnread).toBe(2);
   });
 });
+
+describe('Resumo do dia: pagamentos já feitos e contas', () => {
+  it('"PAGAMENTO IDENTIFICADO" não aparece como vencido', () => {
+    const emails = [
+      mail({ subject: 'RES: PAGAMENTO IDENTIFICADO - JOSE PEREIRA FILHO', body: 'Pagamento do boleto de R$ 4.180,00 com vencimento em 23/11 identificado.' }),
+      mail({ subject: 'Comprovante de pagamento', body: 'Segue o comprovante da fatura de R$ 120,00 vencida em 24/11.' }),
+      mail({ subject: 'Boleto atrasado', body: 'O boleto de R$ 120,00 venceu em 23/11.', dateStr: daysAgo(5) }),
+    ];
+    const d = computeDailyDigest(emails, { now: NOW });
+    expect(d.payments.map((p) => p.email.subject)).toEqual(['Boleto atrasado']);
+  });
+
+  it('newsletters não lidas por conta', () => {
+    const news = { isRead: false, listUnsubscribe: '<https://loja.com/sair>', senderEmail: 'news@loja.com' };
+    const d = computeDailyDigest(
+      [mail({ ...news, accountId: 'a' }), mail({ ...news, accountId: 'a' }), mail({ ...news, accountId: 'b' }), mail({ ...news })],
+      { now: NOW }
+    );
+    expect(d.newslettersUnread).toBe(4);
+    expect(d.newslettersByAccount).toEqual({ a: 2, b: 1, '': 1 });
+  });
+});

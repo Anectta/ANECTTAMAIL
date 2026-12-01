@@ -24,6 +24,7 @@ import { normalizeOutgoingAnimation } from './services/stationeryCompiler';
 import { APP_LOCK_EVENT, loadAppLock, type AppLockConfig } from './utils/appLock';
 import { LockScreen } from './components/LockScreen';
 import { AstroDailyPanel } from './components/AstroDailyPanel';
+import type { AstroAccount } from './components/AstroAccountFilter';
 import { dailyShownToday, markDailyShown } from './utils/astroDaily';
 import {
   expiredForPurge,
@@ -3893,6 +3894,17 @@ export const App: React.FC = () => {
       ),
     [settings.accounts, settings.account?.email]
   );
+  // Contas para os painéis do Astro (nome e cor de cada conta, para o filtro e a marcação nos itens)
+  const astroAccounts = useMemo<AstroAccount[]>(
+    () =>
+      (settings.accounts || []).map((a) => ({
+        id: a.id,
+        label: (a.accountName || '').trim() || a.email,
+        color: a.color,
+      })),
+    [settings.accounts]
+  );
+  const astroDefaultAccountId = settings.account?.id || settings.accounts?.[0]?.id || '';
   // Astro Respostas Inteligentes: atualiza o aprendizado uma vez por dia (só contas com a opção ligada)
   useAstroAutoLearning(astroMyAddresses);
   const astroFollowUpDays = settings.appearance?.astroFollowUpDays ?? 3;
@@ -5807,8 +5819,10 @@ export const App: React.FC = () => {
       {isAstroDailyOpen && !isLocked && (
         <AstroDailyPanel
           digest={astroDaily}
-          needsReply={astroAgenda.needsReply.length}
-          awaitingAnswer={astroAgenda.awaitingAnswer.length}
+          needsReply={astroAgenda.needsReply.map((i) => i.email)}
+          awaitingAnswer={astroAgenda.awaitingAnswer.map((i) => i.email)}
+          accounts={astroAccounts}
+          defaultAccountId={astroDefaultAccountId}
           onClose={() => setIsAstroDailyOpen(false)}
           onOpenEmail={(e) => {
             setIsAstroDailyOpen(false);
@@ -5825,6 +5839,8 @@ export const App: React.FC = () => {
       {isAstroPanelOpen && (
         <AstroAgendaPanel
           agenda={astroAgenda}
+          accounts={astroAccounts}
+          defaultAccountId={astroDefaultAccountId}
           followUpAfterDays={astroFollowUpDays}
           cleanup={astroCleanup}
           vipSuggestions={vipSuggestions}
