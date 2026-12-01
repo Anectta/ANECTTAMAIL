@@ -1921,7 +1921,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
               </span>
             </div>
             {astroVisible && astroCollapsed && (
-              <div className="max-w-[440px] w-full flex justify-end min-w-0">
+              <div className="w-[min(380px,100%)] flex justify-end min-w-0">
                 <AssistantChip
                   email={email}
                   replyStatus={astroReplyStatus(astroDecision)}

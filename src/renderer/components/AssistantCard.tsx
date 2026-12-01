@@ -101,40 +101,49 @@ export const AssistantChip: React.FC<{
     [email.id, email.body, email.bodyHtml, email.snippet, email.attachments, email.calendarInvite]
   );
   return (
-    <div className="assistant-card flex items-center gap-1.5 min-w-0 max-w-full rounded-full border border-sky-500/30 bg-sky-500/10 pl-1 pr-1 py-0.5">
-      <span className="shrink-0 -my-0.5">
-        <NotifierMascot size={24} />
-      </span>
-      <button
-        type="button"
-        onClick={onExpand}
-        title={`Astro: ${insights.nextStep} (clique para ver o resumo)`}
-        className="min-w-0 flex items-center gap-1 text-[11px] text-slate-200 hover:text-white cursor-pointer"
-      >
-        <strong className="text-sky-200 shrink-0">Astro</strong>
-        <ArrowRight className="w-3 h-3 shrink-0 text-sky-400" />
-        <span className="truncate">{insights.nextStep}</span>
+    <div className="assistant-card relative flex items-center gap-3 min-w-0 max-w-full rounded-xl border border-sky-500/30 bg-gradient-to-br from-sky-500/10 via-slate-900/40 to-indigo-500/10 shadow-[0_0_24px_rgba(56,189,248,0.08)] pl-2 pr-2 py-1.5">
+      <button type="button" onClick={onExpand} className="shrink-0 -my-1 cursor-pointer" title="Mostrar o resumo do Astro" aria-label="Mostrar o resumo do Astro">
+        <NotifierMascot size={52} />
       </button>
-      {replyStatus && <ReplyBadge status={replyStatus} />}
-      {replyStatus?.tone === 'emerald' && onUseReplyDraft && (
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2 min-w-0">
+          <button type="button" onClick={onExpand} className="text-sm font-extrabold text-sky-200 tracking-tight shrink-0 cursor-pointer hover:text-sky-100">
+            Astro
+          </button>
+          {replyStatus && <ReplyBadge status={replyStatus} />}
+        </div>
+        <span className="block text-[10px] font-medium text-slate-400 leading-tight truncate">Assistente Virtual · Resumo rápido</span>
         <button
           type="button"
-          onClick={onUseReplyDraft}
-          className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-600 hover:bg-brand-500 text-white text-[10px] font-semibold"
+          onClick={onExpand}
+          title={`${insights.nextStep} (clique para ver o resumo)`}
+          className="w-full min-w-0 flex items-center gap-1 text-[11px] text-slate-300 hover:text-white cursor-pointer text-left"
         >
-          <MailCheck className="w-3 h-3" /> Usar rascunho
+          <ArrowRight className="w-3 h-3 shrink-0 text-sky-400" />
+          <span className="truncate">{insights.nextStep}</span>
         </button>
-      )}
-      <button
-        type="button"
-        onClick={onExpand}
-        title="Mostrar o resumo do Astro"
-        aria-label="Mostrar o resumo do Astro"
-        aria-expanded={false}
-        className="shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-slate-400 hover:text-sky-300 hover:bg-slate-800/70 cursor-pointer"
-      >
-        <ChevronDown className="w-3.5 h-3.5" />
-      </button>
+      </div>
+      <div className="flex flex-col items-end gap-1 shrink-0 self-start">
+        <button
+          type="button"
+          onClick={onExpand}
+          title="Mostrar o resumo do Astro"
+          aria-label="Mostrar o resumo do Astro"
+          aria-expanded={false}
+          className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-sky-300 hover:bg-slate-800/70 transition-colors cursor-pointer"
+        >
+          <ChevronDown className="w-4 h-4" />
+        </button>
+        {replyStatus?.tone === 'emerald' && onUseReplyDraft && (
+          <button
+            type="button"
+            onClick={onUseReplyDraft}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-brand-600 hover:bg-brand-500 text-white text-[10px] font-semibold whitespace-nowrap"
+          >
+            <MailCheck className="w-3 h-3" /> Usar rascunho
+          </button>
+        )}
+      </div>
     </div>
   );
 };
