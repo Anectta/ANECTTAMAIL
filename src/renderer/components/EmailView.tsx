@@ -52,7 +52,7 @@ import {
 } from 'lucide-react';
 import { CustomFolder, EmailItem, MailFolder } from '@/types/email';
 import { SenderAvatar } from './SenderAvatar';
-import { AssistantCard } from './AssistantCard';
+import { AssistantCard, AssistantChip, readAssistantCollapsed, saveAssistantCollapsed } from './AssistantCard';
 import { AstroReplySuggestion, astroReplyStatus, useAstroDecision } from './AstroReplySuggestion';
 import type { AstroDecisionView } from '../../types/electron';
 import { adaptHtmlForDark, isSimpleEmailHtml } from '../utils/smartDarkEmail';
@@ -772,6 +772,9 @@ export const EmailView: React.FC<EmailViewProps> = ({
     return <File className="w-4 h-4 text-brand-400 shrink-0" />;
   };
 
+  // Astro recolhido (selo no cabeçalho) ou aberto (quadro abaixo do cabeçalho)
+  const [astroCollapsed, setAstroCollapsed] = useState(readAssistantCollapsed);
+  const astroVisible = Boolean(email && showAssistant && !['drafts', 'sent', 'outbox'].includes(String(email.folder)));
   // Astro Respostas Inteligentes: decisão do e-mail aberto (mostrada dentro do quadro do Astro)
   const astroDecision = useAstroDecision({
     email,
@@ -1780,8 +1783,8 @@ export const EmailView: React.FC<EmailViewProps> = ({
       <div className="flex-1 overflow-y-auto px-8 py-6 space-y-5 custom-scroll">
         {/* Email Header */}
         <div className="space-y-4 pb-4 border-b border-slate-800/80">
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-1.5 min-w-0 max-w-2xl">
+          <div className="flex items-start justify-between gap-x-4 gap-y-2 flex-wrap">
+            <div className="space-y-1.5 min-w-[220px] flex-1 max-w-2xl">
               <h1 className="text-xl font-bold text-slate-100 tracking-tight leading-snug">
                 {email.subject}
               </h1>
@@ -1813,6 +1816,8 @@ export const EmailView: React.FC<EmailViewProps> = ({
                 );
               })()}
             </div>
+            {/* Direita: prioridade e hora; abaixo, o Astro recolhido (sempre neste canto) */}
+            <div className="ml-auto flex flex-col items-end gap-1.5 min-w-0 max-w-full">
             <div className="flex items-center space-x-2">
               <span className="px-1.5 py-px rounded-sm text-[7px] leading-tight font-semibold uppercase tracking-wider bg-brand-500/15 text-brand-400 border border-brand-500/30">
                 {/* Selo de prioridade (compacto) */}
@@ -1914,6 +1919,21 @@ export const EmailView: React.FC<EmailViewProps> = ({
               <span className="text-xs text-slate-500 font-mono">
                 {formatReceivedLabel(email)}
               </span>
+            </div>
+            {astroVisible && astroCollapsed && (
+              <div className="max-w-[440px] w-full flex justify-end min-w-0">
+                <AssistantChip
+                  email={email}
+                  replyStatus={astroReplyStatus(astroDecision)}
+                  onUseReplyDraft={astroDecision && onUseAstroDraft ? () => onUseAstroDraft(email, astroDecision) : undefined}
+                  onExpand={() => {
+                    soundService.play('pop');
+                    saveAssistantCollapsed(false);
+                    setAstroCollapsed(false);
+                  }}
+                />
+              </div>
+            )}
             </div>
           </div>
 
@@ -2438,8 +2458,11 @@ export const EmailView: React.FC<EmailViewProps> = ({
         )}
 
         {/* Astro num quadro só: resumo rápido + situação da resposta (Respostas Inteligentes) */}
-        {showAssistant && !['drafts', 'sent', 'outbox'].includes(String(email.folder)) ? (
+        {astroVisible ? (
+          !astroCollapsed && (
           <AssistantCard
+            collapsed={false}
+            onCollapsedChange={setAstroCollapsed}
             email={email}
             wide
             onQuickReply={onAssistantQuickReply}
@@ -2461,6 +2484,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
               ) : null
             }
           />
+          )
         ) : (
           // Resumo do Astro desligado: a sugestão de resposta aparece sozinha
           <AstroReplySuggestion

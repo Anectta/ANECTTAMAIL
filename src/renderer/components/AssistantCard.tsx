@@ -21,11 +21,19 @@ import { soundService } from '@/services/soundService';
 
 const COLLAPSED_KEY = 'anectta_assistant_collapsed';
 
-const readCollapsed = () => {
+/** Astro recolhido (vale para o selo do cabeçalho e para o quadro). */
+export const readAssistantCollapsed = () => {
   try {
     return localStorage.getItem(COLLAPSED_KEY) === '1';
   } catch {
     return false;
+  }
+};
+export const saveAssistantCollapsed = (v: boolean) => {
+  try {
+    localStorage.setItem(COLLAPSED_KEY, v ? '1' : '0');
+  } catch {
+    /* preferência só desta máquina */
   }
 };
 
@@ -45,6 +53,9 @@ interface AssistantCardProps {
   onUseReplyDraft?: () => void;
   /** Seção "Resposta" (aberto), abaixo das ações rápidas. */
   replySection?: React.ReactNode;
+  /** Recolhido controlado de fora (o selo do cabeçalho e o quadro usam o mesmo estado). */
+  collapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
 }
 
 const REPLY_TONE = {
@@ -53,6 +64,80 @@ const REPLY_TONE = {
   slate: 'bg-slate-800/80 text-slate-300 border-slate-700/80',
 } as const;
 const REPLY_ICON = { amber: '✋', emerald: '✍️', slate: '•' } as const;
+
+/** Selo da situação da resposta (✋ Precisa da sua resposta / ✍️ Rascunho pronto). */
+const ReplyBadge: React.FC<{ status: { label: string; tone: 'amber' | 'emerald' | 'slate' } }> = ({ status }) => (
+  <span
+    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap shrink-0 ${REPLY_TONE[status.tone]}`}
+  >
+    <span aria-hidden="true">{REPLY_ICON[status.tone]}</span>
+    {status.label}
+  </span>
+);
+
+/**
+ * Astro recolhido no cabeçalho do e-mail (abaixo do selo de prioridade): mascote, próximo passo
+ * e situação da resposta numa linha. O texto encolhe com reticências; nunca passa da largura.
+ */
+export const AssistantChip: React.FC<{
+  email: EmailItem;
+  replyStatus?: { label: string; tone: 'amber' | 'emerald' | 'slate' } | null;
+  onUseReplyDraft?: () => void;
+  onExpand: () => void;
+}> = ({ email, replyStatus, onUseReplyDraft, onExpand }) => {
+  const insights = useMemo(
+    () =>
+      buildInsights({
+        subject: email.subject,
+        body: email.body,
+        bodyHtml: email.bodyHtml,
+        snippet: email.snippet,
+        senderEmail: email.senderEmail,
+        dateStr: email.receivedDateStr || email.dateStr,
+        attachments: email.attachments,
+        calendarInvite: email.calendarInvite,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [email.id, email.body, email.bodyHtml, email.snippet, email.attachments, email.calendarInvite]
+  );
+  return (
+    <div className="assistant-card flex items-center gap-1.5 min-w-0 max-w-full rounded-full border border-sky-500/30 bg-sky-500/10 pl-1 pr-1 py-0.5">
+      <span className="shrink-0 -my-0.5">
+        <NotifierMascot size={24} />
+      </span>
+      <button
+        type="button"
+        onClick={onExpand}
+        title={`Astro: ${insights.nextStep} (clique para ver o resumo)`}
+        className="min-w-0 flex items-center gap-1 text-[11px] text-slate-200 hover:text-white cursor-pointer"
+      >
+        <strong className="text-sky-200 shrink-0">Astro</strong>
+        <ArrowRight className="w-3 h-3 shrink-0 text-sky-400" />
+        <span className="truncate">{insights.nextStep}</span>
+      </button>
+      {replyStatus && <ReplyBadge status={replyStatus} />}
+      {replyStatus?.tone === 'emerald' && onUseReplyDraft && (
+        <button
+          type="button"
+          onClick={onUseReplyDraft}
+          className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-600 hover:bg-brand-500 text-white text-[10px] font-semibold"
+        >
+          <MailCheck className="w-3 h-3" /> Usar rascunho
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={onExpand}
+        title="Mostrar o resumo do Astro"
+        aria-label="Mostrar o resumo do Astro"
+        aria-expanded={false}
+        className="shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-slate-400 hover:text-sky-300 hover:bg-slate-800/70 cursor-pointer"
+      >
+        <ChevronDown className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+};
 
 /**
  * Amoroso — Assistente Anectta. Resumo rápido feito no próprio computador (sem IA externa):
@@ -69,8 +154,11 @@ export const AssistantCard: React.FC<AssistantCardProps> = ({
   replyStatus,
   onUseReplyDraft,
   replySection,
+  collapsed: controlledCollapsed,
+  onCollapsedChange,
 }) => {
-  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const [innerCollapsed, setInnerCollapsed] = useState(readAssistantCollapsed);
+  const collapsed = controlledCollapsed ?? innerCollapsed;
   const [copied, setCopied] = useState(false);
 
   const insights = useMemo(
@@ -91,15 +179,10 @@ export const AssistantCard: React.FC<AssistantCardProps> = ({
 
   const toggle = () => {
     soundService.play('pop');
-    setCollapsed((v) => {
-      const next = !v;
-      try {
-        localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0');
-      } catch {
-        /* preferência só desta máquina */
-      }
-      return next;
-    });
+    const next = !collapsed;
+    saveAssistantCollapsed(next);
+    if (onCollapsedChange) onCollapsedChange(next);
+    else setInnerCollapsed(next);
   };
 
   const eventDate = insights.dates.find((d) => !d.isDeadline) || insights.dates[0];
@@ -117,14 +200,7 @@ export const AssistantCard: React.FC<AssistantCardProps> = ({
     }
   };
 
-  const replyBadge = replyStatus ? (
-    <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap ${REPLY_TONE[replyStatus.tone]}`}
-    >
-      <span aria-hidden="true">{REPLY_ICON[replyStatus.tone]}</span>
-      {replyStatus.label}
-    </span>
-  ) : null;
+  const replyBadge = replyStatus ? <ReplyBadge status={replyStatus} /> : null;
 
   const chip =
     'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ' +
