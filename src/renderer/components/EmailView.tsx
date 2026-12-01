@@ -1782,7 +1782,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
       {/* Main Email Content Area with Clean Scroll */}
       <div className="flex-1 overflow-y-auto px-8 py-6 space-y-5 custom-scroll">
         {/* Email Header */}
-        <div className="space-y-4 pb-4 border-b border-slate-800/80">
+        <div className={`relative space-y-4 pb-4 border-b border-slate-800/80 pr-24 ${astroVisible && astroCollapsed ? 'min-h-[96px]' : ''}`}>
           <div className="flex items-start justify-between gap-x-4 gap-y-2 flex-wrap">
             <div className="space-y-1.5 min-w-[220px] flex-1 max-w-2xl">
               <h1 className="text-xl font-bold text-slate-100 tracking-tight leading-snug">
@@ -1817,7 +1817,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
               })()}
             </div>
             {/* Direita: prioridade e hora; abaixo, o Astro recolhido (sempre neste canto) */}
-            <div className="ml-auto flex flex-col items-center gap-1 min-w-0 max-w-full">
+            <div className="absolute top-0 right-0 w-24 flex flex-col items-center gap-1">
             <div className="flex items-center space-x-2">
               <span className="px-1.5 py-px rounded-sm text-[7px] leading-tight font-semibold uppercase tracking-wider bg-brand-500/15 text-brand-400 border border-brand-500/30">
                 {/* Selo de prioridade (compacto) */}

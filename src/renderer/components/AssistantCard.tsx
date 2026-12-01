@@ -110,17 +110,17 @@ export const AssistantChip: React.FC<{
       title={`${hint} — clique para ver o resumo e os avisos do Astro`}
       aria-label={`Astro: ${hint}. Mostrar o resumo`}
       aria-expanded={false}
-      className="group flex flex-col items-center px-2 pt-1 pb-1.5 rounded-xl hover:bg-sky-500/10 transition-colors cursor-pointer"
+      className="group flex flex-col items-center px-1.5 pt-0.5 pb-1 rounded-lg hover:bg-sky-500/10 transition-colors cursor-pointer"
     >
       <span className="relative">
-        <NotifierMascot size={56} />
+        <NotifierMascot size={39} />
         {dot && (
-          <span className={`absolute top-1 right-1 w-2.5 h-2.5 rounded-full ring-2 ring-slate-950 ${dot}`} aria-hidden="true" />
+          <span className={`absolute top-0.5 right-0.5 w-2 h-2 rounded-full ring-2 ring-slate-950 ${dot}`} aria-hidden="true" />
         )}
       </span>
-      <span className="text-sm font-extrabold text-sky-200 tracking-tight leading-tight group-hover:text-sky-100">Astro</span>
-      <span className="text-[10px] font-medium text-slate-400 leading-tight whitespace-nowrap">Assistente Virtual</span>
-      <ChevronDown className="w-4 h-4 mt-0.5 text-sky-400 group-hover:text-sky-200 group-hover:translate-y-0.5 transition-transform" aria-hidden="true" />
+      <span className="text-[10px] font-extrabold text-sky-200 tracking-tight leading-tight group-hover:text-sky-100">Astro</span>
+      <span className="text-[7px] font-medium text-slate-400 leading-tight whitespace-nowrap">Assistente Virtual</span>
+      <ChevronDown className="w-3 h-3 text-sky-400 group-hover:text-sky-200 group-hover:translate-y-0.5 transition-transform" aria-hidden="true" />
     </button>
   );
 };
