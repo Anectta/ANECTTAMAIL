@@ -353,6 +353,14 @@ export interface SendingSettings {
   undoSendSeconds: number;
   /** Animação cinematográfica exibida ao despachar uma mensagem. */
   outgoingAnimation?: OutgoingAnimationType;
+  /** Envio em massa: avisar antes de enviar para muitos destinatários (padrão: ligado). */
+  massWarnEnabled?: boolean;
+  /** A partir de quantos destinatários o aviso aparece (padrão 50). */
+  massWarnThreshold?: number;
+  /** Envio em lotes: destinatários por lote (padrão 50). */
+  massBatchSize?: number;
+  /** Envio em lotes: intervalo entre os lotes, em segundos (padrão 60). */
+  massBatchIntervalSeconds?: number;
 }
 
 export interface DraftSettings {
@@ -455,6 +463,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sending: {
     undoSendSeconds: 8,
     outgoingAnimation: 'airplane',
+    massWarnEnabled: true,
+    massWarnThreshold: 50,
+    massBatchSize: 50,
+    massBatchIntervalSeconds: 60,
   },
   spellcheck: {
     enabled: true,

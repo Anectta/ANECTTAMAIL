@@ -51,6 +51,7 @@ import { EmailSending } from './animated-icons';
 import { NotifierMascot } from './NotifierMascot';
 import { CorporateContact } from './ContactsView';
 import { RecipientInput, type GroupInsertInfo } from './RecipientInput';
+import { countRecipients, moveVisibleIntoBcc, type MassSendConfig } from '../utils/massSend';
 import {
   addAddressesToField,
   groupMemberEmails,
@@ -155,6 +156,8 @@ interface ComposeModalProps {
     requestReadReceipt?: boolean;
     inReplyTo?: string;
     references?: string[];
+    /** Envio em massa: dividir os destinatários em lotes (escolhido no aviso antes de enviar). */
+    massBatch?: { batchSize: number; intervalSeconds: number };
   }) => Promise<void>;
   defaultRecipient?: string;
   defaultCc?: string;
@@ -170,6 +173,8 @@ interface ComposeModalProps {
   contacts?: CorporateContact[];
   /** Grupos de Contatos: aparecem nas sugestões de Para/Cc/CCO e viram os endereços do grupo. */
   contactGroups?: ContactGroup[];
+  /** Envio em massa: aviso a partir de N destinatários e tamanho/intervalo dos lotes. */
+  massSend?: MassSendConfig;
   /** Salvamento automático do rascunho (local). */
   draftAutoSaveEnabled?: boolean;
   draftAutoSaveMinutes?: number;
@@ -324,6 +329,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
   signatures = [],
   contacts = [],
   contactGroups = [],
+  massSend,
   draftAutoSaveEnabled = true,
   draftAutoSaveMinutes = 3,
   outgoingAnimation = 'airplane',
@@ -955,7 +961,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
     setIsEmojiPickerOpen(false);
   };
 
-  const executeSend = async (scheduledAt?: number) => {
+  const executeSend = async (scheduledAt?: number, opts?: { batch?: boolean }) => {
     // Dispara animação de saída escolhida antes do fechamento
     setIsDispatching(true);
     setIsSending(true);
@@ -1162,6 +1168,10 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
         requestReadReceipt: trackingEnabled,
         inReplyTo: defaultInReplyTo,
         references: defaultReferences,
+        massBatch:
+          opts?.batch && massSend
+            ? { batchSize: massSend.batchSize, intervalSeconds: massSend.intervalSeconds }
+            : undefined,
       });
       sentRef.current = true;
       clearStoredDraft();
@@ -1251,6 +1261,20 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
     contactGroups.length > 0 || contacts.length > 0 ? 'Digite um nome, e-mail ou grupo (separe com vírgula)' : fallback;
   const recipientInputClass = 'w-full bg-transparent text-xs text-slate-100 placeholder-slate-600 focus:outline-none font-mono';
 
+  // ---- Envio em massa: aviso antes de enviar para muitos destinatários (opção de lotes)
+  const [massPrompt, setMassPrompt] = useState<{ scheduledAt?: number } | null>(null);
+  const liveRecipientCounts = () =>
+    countRecipients(resolveGroupRecipients({ to: recipient, cc, bcc }, contactGroups, contacts));
+  /** Envia, ou mostra o aviso de envio em massa quando passa do limite configurado. */
+  const proceedToSend = async (scheduledAt?: number) => {
+    if (massSend?.warnEnabled && liveRecipientCounts().total > massSend.warnThreshold) {
+      setMassPrompt({ scheduledAt });
+      formRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    await executeSend(scheduledAt);
+  };
+
   const hasAnyRecipient = Boolean(recipient.trim() || cc.trim() || bcc.trim());
 
   const handleScheduleSend = async (timestampMs: number) => {
@@ -1265,7 +1289,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
       return;
     }
     setIsSchedulePickerOpen(false);
-    await executeSend(timestampMs);
+    await proceedToSend(timestampMs);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -1314,7 +1338,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
       }
     }
 
-    await executeSend();
+    await proceedToSend();
   };
 
   return (
@@ -1496,7 +1520,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
                   type="button"
                   onClick={() => {
                     setShowMissingAttachmentAlert(false);
-                    executeSend();
+                    void proceedToSend();
                   }}
                   className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs transition-colors"
                 >
@@ -1505,6 +1529,101 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
               </div>
             </div>
           )}
+
+          {/* Envio em massa: muitos destinatários (enviar em lotes, passar para CCO ou enviar tudo) */}
+          {massPrompt && massSend && (() => {
+            const counts = liveRecipientCounts();
+            const batches = Math.ceil(counts.total / massSend.batchSize);
+            const every =
+              massSend.intervalSeconds >= 120
+                ? `${Math.round(massSend.intervalSeconds / 60)} minutos`
+                : `${massSend.intervalSeconds} segundos`;
+            const totalMinutes = Math.max(1, Math.round(((batches - 1) * massSend.intervalSeconds) / 60));
+            const visible = counts.to + counts.cc;
+            return (
+              <div
+                className="p-3.5 rounded-xl bg-sky-500/10 border border-sky-500/40 text-sky-100 text-xs flex flex-col space-y-2 animate-in fade-in"
+                role="alertdialog"
+                aria-label="Envio para muitos destinatários"
+              >
+                <div className="flex items-center space-x-2">
+                  <UsersRound className="w-4 h-4 text-sky-300 shrink-0" />
+                  <span className="font-semibold text-sky-200">
+                    Esta mensagem vai para {counts.total} destinatários
+                    <span className="font-normal text-sky-100/80">
+                      {` (Para: ${counts.to} · Cc: ${counts.cc} · CCO: ${counts.bcc})`}
+                    </span>
+                  </span>
+                </div>
+                <p className="text-[11px] text-sky-100/90">
+                  Os provedores limitam quantos destinatários uma mensagem pode ter e quantos e-mails a conta envia por dia.
+                  Acima do limite, o envio é recusado ou a conta fica bloqueada por um tempo.
+                </p>
+                {visible > 1 && (
+                  <p className="text-[11px] text-amber-200/90 flex items-start gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />
+                    <span>Quem está em Para e Cc vê os endereços dos outros. Em envio em massa, prefira CCO.</span>
+                  </p>
+                )}
+                {batches > 1 && (
+                  <p className="text-[11px] text-sky-100/90">
+                    Em lotes: {batches} mensagens separadas de até {massSend.batchSize} destinatários, uma a cada {every}
+                    {` (cerca de ${totalMinutes} min no total)`}. Cada pessoa recebe uma vez só; os lotes ficam na Caixa de Saída.
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {batches > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const at = massPrompt.scheduledAt;
+                        setMassPrompt(null);
+                        void executeSend(at, { batch: true });
+                      }}
+                      className="px-3 py-1 bg-sky-600 hover:bg-sky-500 rounded-lg text-white font-semibold text-xs transition-colors flex items-center space-x-1"
+                    >
+                      <Send className="w-3 h-3" />
+                      <span>Enviar em {batches} lotes</span>
+                    </button>
+                  )}
+                  {visible > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const moved = moveVisibleIntoBcc({ to: recipient, cc, bcc });
+                        setRecipient(moved.to);
+                        setCc(moved.cc);
+                        setBcc(moved.bcc);
+                        setShowBcc(true);
+                      }}
+                      className="px-3 py-1 bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 rounded-lg text-sky-100 font-medium text-xs transition-colors"
+                      title="Move os endereços de Para e Cc para CCO: ninguém vê os endereços dos outros"
+                    >
+                      Passar Para e Cc para CCO
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const at = massPrompt.scheduledAt;
+                      setMassPrompt(null);
+                      void executeSend(at);
+                    }}
+                    className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs transition-colors"
+                  >
+                    Enviar tudo de uma vez
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMassPrompt(null)}
+                    className="px-3 py-1 text-slate-400 hover:text-slate-200 rounded-lg text-xs transition-colors"
+                  >
+                    Voltar e revisar
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* From Account Selector */}
           {accounts.length > 0 && (

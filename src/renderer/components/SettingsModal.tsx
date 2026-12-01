@@ -37,9 +37,11 @@ import {
   DownloadCloud,
   Globe,
   Pencil,
+  UsersRound,
 } from 'lucide-react';
 import { EmailItem } from '@/types/email';
-import { AccountSettings, AppSettings, EmailSignature } from '@/types/settings';
+import { AccountSettings, AppSettings, EmailSignature, SendingSettings } from '@/types/settings';
+import { MASS_SEND_LIMITS, massSendConfig } from '../utils/massSend';
 import { OUTGOING_ANIMATIONS, normalizeOutgoingAnimation } from '../services/stationeryCompiler';
 import { QuickRepliesService, QuickSnippetItem } from '../services/quickRepliesService';
 import { EmailProviderNotice } from './EmailProviderNotice';
@@ -1692,6 +1694,81 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <span>segundos (0 = enviar imediatamente) · Enviar/Receber: F9</span>
                   </div>
 
+                  {/* Envio em massa: aviso e lotes */}
+                  {(() => {
+                    const mass = massSendConfig(formData.sending);
+                    const setMass = (patch: Partial<SendingSettings>) =>
+                      setFormData({
+                        ...formData,
+                        sending: { undoSendSeconds: formData.sending?.undoSendSeconds ?? 8, ...formData.sending, ...patch },
+                      });
+                    const numberInput = 'w-16 bg-slate-900 border border-slate-800 rounded px-2 py-1 text-center text-slate-200 font-mono';
+                    // Mostra o que foi digitado; ao sair do campo, ajusta para dentro dos limites
+                    const raw = (v: number | undefined, fallback: number) => (v === undefined || Number.isNaN(v) ? fallback : v);
+                    const normalize = () =>
+                      setMass({
+                        massWarnThreshold: mass.warnThreshold,
+                        massBatchSize: mass.batchSize,
+                        massBatchIntervalSeconds: mass.intervalSeconds,
+                      });
+                    return (
+                      <div className="space-y-2 pt-1">
+                        <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-slate-300">
+                          <UsersRound className="w-3.5 h-3.5 text-sky-400" />
+                          <span>Envio em massa</span>
+                        </div>
+                        <label className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={mass.warnEnabled}
+                            onChange={(e) => setMass({ massWarnEnabled: e.target.checked })}
+                            className="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 bg-slate-900 border-slate-700"
+                          />
+                          <span>Avisar antes de enviar para mais de</span>
+                          <input
+                            type="number"
+                            min={MASS_SEND_LIMITS.warnThreshold.min}
+                            max={MASS_SEND_LIMITS.warnThreshold.max}
+                            value={raw(formData.sending?.massWarnThreshold, mass.warnThreshold)}
+                            onBlur={normalize}
+                            disabled={!mass.warnEnabled}
+                            onChange={(e) => setMass({ massWarnThreshold: Number(e.target.value) })}
+                            className={`${numberInput} disabled:opacity-50`}
+                          />
+                          <span>destinatários</span>
+                        </label>
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
+                          <span>Ao enviar em lotes:</span>
+                          <input
+                            type="number"
+                            min={MASS_SEND_LIMITS.batchSize.min}
+                            max={MASS_SEND_LIMITS.batchSize.max}
+                            value={raw(formData.sending?.massBatchSize, mass.batchSize)}
+                            onBlur={normalize}
+                            onChange={(e) => setMass({ massBatchSize: Number(e.target.value) })}
+                            className={numberInput}
+                          />
+                          <span>destinatários por lote, um lote a cada</span>
+                          <input
+                            type="number"
+                            min={MASS_SEND_LIMITS.intervalSeconds.min}
+                            max={MASS_SEND_LIMITS.intervalSeconds.max}
+                            value={raw(formData.sending?.massBatchIntervalSeconds, mass.intervalSeconds)}
+                            onBlur={normalize}
+                            onChange={(e) => setMass({ massBatchIntervalSeconds: Number(e.target.value) })}
+                            className={numberInput}
+                          />
+                          <span>segundos</span>
+                        </div>
+                        <p className="text-[10px] text-slate-500 leading-snug">
+                          Os provedores limitam quantos destinatários uma mensagem pode ter e quantos e-mails a conta envia por dia.
+                          O aviso aparece antes do envio e deixa escolher enviar em lotes: cada lote é uma mensagem separada, que
+                          fica na Caixa de Saída até sair (excluir o lote cancela). Use CCO para ninguém ver os endereços dos outros.
+                        </p>
+                      </div>
+                    );
+                  })()}
+
                   {/* Animação de Despacho */}
                   <div className="space-y-2 pt-1">
                     <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-slate-300">
@@ -1710,6 +1787,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               setFormData({
                                 ...formData,
                                 sending: {
+                                  ...formData.sending,
                                   undoSendSeconds: formData.sending?.undoSendSeconds ?? 8,
                                   outgoingAnimation: opt.id,
                                 },

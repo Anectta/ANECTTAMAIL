@@ -17,8 +17,10 @@ import {
   migrateTagGroups,
   removeContactFromGroups,
   saveContactGroups,
+  splitRecipientTokens,
   type ContactGroup,
 } from './utils/contactGroups';
+import { batchLabel, massSendConfig, planBatches, takeDueScheduled, type BatchMeta } from './utils/massSend';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useImapServerSync } from '@/hooks/useImapServerSync';
 import { useMailBackfill } from '@/hooks/useMailBackfill';
@@ -1373,15 +1375,22 @@ export const App: React.FC = () => {
     inReplyTo?: string;
     references?: string[];
     icalEvent?: { method: string; content: string; filename?: string };
+    /** Envio em massa: dividir os destinatários em lotes (escolhido no aviso antes de enviar). */
+    massBatch?: { batchSize: number; intervalSeconds: number };
   };
   type ScheduledEmailItem = {
     id: string;
     scheduledAt: number;
     payload: OutgoingEmailPayload;
+    /** Lote de um envio em massa (os lotes saem um por vez, com intervalo). */
+    batch?: BatchMeta;
   };
   const [pendingUndoSend, setPendingUndoSend] = useState<{
     payload: OutgoingEmailPayload;
     secondsLeft: number;
+    /** 1º lote de um envio em lotes: "Desfazer" cancela todos os lotes e devolve a mensagem inteira. */
+    batchGroupId?: string;
+    fullPayload?: OutgoingEmailPayload;
   } | null>(null);
   const undoTimerRef = useRef<number | null>(null);
 
@@ -3494,6 +3503,21 @@ export const App: React.FC = () => {
         }
       }
 
+      // Envio agendado (ou lote de envio em massa) na Caixa de Saída: excluir cancela o envio
+      const scheduledIds = new Set(scheduledEmailsRef.current.map((s) => s.id));
+      const cancelIds = ids.filter((id) => scheduledIds.has(id));
+      if (cancelIds.length > 0) {
+        const cancelSet = new Set(cancelIds);
+        scheduledEmailsRef.current = scheduledEmailsRef.current.filter((s) => !cancelSet.has(s.id));
+        setScheduledEmails((prev) => prev.filter((s) => !cancelSet.has(s.id)));
+        setEmails((prev) => prev.filter((e) => !cancelSet.has(e.id)));
+        ids = ids.filter((id) => !cancelSet.has(id));
+        showToast(
+          cancelIds.length === 1 ? '🕒 Envio agendado cancelado.' : `🕒 ${cancelIds.length} envios agendados cancelados.`
+        );
+        if (ids.length === 0) return true;
+      }
+
       showToast(
         `🗑️ Excluindo ${ids.length} ${ids.length === 1 ? 'e-mail selecionado' : 'e-mails selecionados'}...`
       );
@@ -4983,16 +5007,10 @@ export const App: React.FC = () => {
             await dispatchEmailNowRef.current(payloadToSend).catch(() => {});
           }
 
-          // 2. Dispara e-mails agendados que já venceram
-          const now = Date.now();
-          const due = scheduledEmailsRef.current.filter((item) => now >= item.scheduledAt);
-          if (due.length > 0) {
-            const dueIds = new Set(due.map((d) => d.id));
-            setScheduledEmails((prev) => prev.filter((item) => !dueIds.has(item.id)));
-            setEmails((prev) => prev.filter((e) => !dueIds.has(e.id)));
-            for (const item of due) {
-              await dispatchEmailNowRef.current(item.payload).catch(() => {});
-            }
+          // 2. Dispara e-mails agendados que já venceram (de um envio em lotes, só um lote por vez)
+          const { due } = takeDueScheduledRef.current();
+          for (const item of due) {
+            await dispatchEmailNowRef.current(item.payload).catch(() => {});
           }
 
           // 3. Executa envio/recebimento completo das contas
@@ -5039,16 +5057,69 @@ export const App: React.FC = () => {
     };
   }, [pendingUndoSend]);
 
-  // Processador da fila de e-mails agendados (Send Later)
+  /** Item da Caixa de Saída de um envio agendado (comum ou lote de envio em massa). */
+  const outboxItemFor = (id: string, payload: OutgoingEmailPayload, when: number, batch?: BatchMeta): EmailItem => {
+    const sendingAccount =
+      (payload.fromAccountId && settings.accounts?.find((a) => a.id === payload.fromAccountId)) || currentAccount;
+    const whenStr = new Date(when).toLocaleString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const label = batch ? batchLabel(batch, when) : `Agendado ${whenStr}`;
+    return {
+      id,
+      accountId: sendingAccount.id,
+      sender: sendingAccount.displayName || sendingAccount.email,
+      senderEmail: sendingAccount.email,
+      avatar: sendingAccount.avatar || '',
+      recipient: payload.recipient,
+      cc: payload.cc || undefined,
+      bcc: payload.bcc || undefined,
+      subject: `[${label}] ${payload.subject}`,
+      snippet: payload.body.slice(0, 90),
+      body: payload.body,
+      bodyHtml: payload.html,
+      timestamp: whenStr,
+      period: 'today',
+      folder: 'outbox',
+      priority: payload.priority,
+      isRead: true,
+      hasAttachment: Boolean(payload.attachments && payload.attachments.length > 0),
+      tags: [label],
+    };
+  };
+
+  /**
+   * Tira da fila os agendados que podem sair agora. De um envio em lotes sai um lote por vez;
+   * os seguintes são reagendados para manter o intervalo (e o horário na Caixa de Saída acompanha).
+   */
+  const takeDueScheduledNow = () => {
+    const { due, remaining, rescheduled } = takeDueScheduled(scheduledEmailsRef.current, Date.now());
+    if (due.length === 0 && rescheduled.length === 0) return { due };
+    scheduledEmailsRef.current = remaining;
+    setScheduledEmails(remaining);
+    const dueIds = new Set(due.map((d) => d.id));
+    const moved = new Map(rescheduled.map((r) => [r.id, r]));
+    setEmails((prev) =>
+      prev
+        .filter((e) => !dueIds.has(e.id))
+        .map((e) => {
+          const r = moved.get(e.id);
+          return r ? outboxItemFor(r.id, r.payload, r.scheduledAt, r.batch) : e;
+        })
+    );
+    return { due };
+  };
+  const takeDueScheduledRef = useRef(takeDueScheduledNow);
+  takeDueScheduledRef.current = takeDueScheduledNow;
+
+  // Processador da fila de e-mails agendados (Send Later e lotes de envio em massa)
   useEffect(() => {
     if (scheduledEmails.length === 0) return;
     const interval = window.setInterval(() => {
-      const now = Date.now();
-      const due = scheduledEmails.filter((item) => now >= item.scheduledAt);
-      if (due.length === 0) return;
-      const dueIds = new Set(due.map((d) => d.id));
-      setScheduledEmails((prev) => prev.filter((item) => !dueIds.has(item.id)));
-      setEmails((prev) => prev.filter((e) => !dueIds.has(e.id)));
+      const { due } = takeDueScheduledRef.current();
       for (const item of due) {
         dispatchEmailNowRef.current(item.payload).catch(() => {});
       }
@@ -5056,10 +5127,22 @@ export const App: React.FC = () => {
     return () => window.clearInterval(interval);
   }, [scheduledEmails]);
 
+  /** Cancela todos os lotes ainda não enviados de um envio em massa. */
+  const cancelBatchGroup = (groupId: string) => {
+    const ids = new Set(scheduledEmailsRef.current.filter((s) => s.batch?.groupId === groupId).map((s) => s.id));
+    if (ids.size === 0) return 0;
+    scheduledEmailsRef.current = scheduledEmailsRef.current.filter((s) => !ids.has(s.id));
+    setScheduledEmails((prev) => prev.filter((s) => !ids.has(s.id)));
+    setEmails((prev) => prev.filter((e) => !ids.has(e.id)));
+    return ids.size;
+  };
+
   const handleUndoSend = () => {
     if (!pendingUndoSend) return;
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-    const { payload } = pendingUndoSend;
+    // Envio em lotes: cancela também os lotes seguintes e devolve a mensagem com todos os destinatários
+    if (pendingUndoSend.batchGroupId) cancelBatchGroup(pendingUndoSend.batchGroupId);
+    const payload = pendingUndoSend.fullPayload || pendingUndoSend.payload;
     setPendingUndoSend(null);
     setComposeDefaults({
       recipient: payload.recipient,
@@ -5084,67 +5167,87 @@ export const App: React.FC = () => {
     dispatchEmailNowRef.current(payload).catch(() => {});
   };
 
-  const handleSendEmail = async (emailData: OutgoingEmailPayload) => {
+  const handleSendEmail = async (incoming: OutgoingEmailPayload) => {
     // Astro: aprende com a diferença entre o rascunho sugerido e o que você enviou
-    recordAstroFeedback(emailData);
+    recordAstroFeedback(incoming);
+    const { massBatch, ...emailData } = incoming;
+    const undoSecondsRaw = Math.min(30, Math.max(0, Number(settings.sending?.undoSendSeconds ?? 8)));
+    const undoSeconds = Number.isFinite(undoSecondsRaw) ? undoSecondsRaw : 8;
+    const isScheduled = Boolean(emailData.scheduledAt && emailData.scheduledAt > Date.now());
 
-    // 1. Se for envio agendado (Send Later)
-    if (emailData.scheduledAt && emailData.scheduledAt > Date.now()) {
-      const schedId = `sched-${Date.now()}`;
-      const sendingAccount =
-        (emailData.fromAccountId && settings.accounts?.find((a) => a.id === emailData.fromAccountId)) ||
-        currentAccount;
-      const whenStr = new Date(emailData.scheduledAt).toLocaleString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-      setScheduledEmails((prev) => [
-        ...prev,
-        { id: schedId, scheduledAt: emailData.scheduledAt!, payload: emailData },
-      ]);
-      const outboxMail: EmailItem = {
-        id: schedId,
-        accountId: sendingAccount.id,
-        sender: sendingAccount.displayName || sendingAccount.email,
-        senderEmail: sendingAccount.email,
-        avatar: sendingAccount.avatar || '',
-        recipient: emailData.recipient,
-        cc: emailData.cc || undefined,
-        bcc: emailData.bcc || undefined,
-        subject: `[Agendado ${whenStr}] ${emailData.subject}`,
-        snippet: emailData.body.slice(0, 90),
-        body: emailData.body,
-        bodyHtml: emailData.html,
-        timestamp: whenStr,
-        period: 'today',
-        folder: 'outbox',
-        priority: emailData.priority,
-        isRead: true,
-        hasAttachment: Boolean(emailData.attachments && emailData.attachments.length > 0),
-        tags: [`Agendado ${whenStr}`],
-      };
-      setEmails((prev) => [outboxMail, ...prev]);
-      soundService.play('pop');
-      showToast(`🕒 E-mail agendado para ${whenStr} (Caixa de Saída)`);
-      return;
-    }
-
-    // 2. Se já houver outro Undo Send pendente, despacha o anterior imediatamente
-    if (pendingUndoSend) {
+    /** Se já houver outro "Desfazer envio" pendente, despacha o anterior imediatamente. */
+    const flushPendingUndo = () => {
+      if (!pendingUndoSend) return;
       if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
       const prevPayload = pendingUndoSend.payload;
       setPendingUndoSend(null);
       dispatchEmailNowRef.current(prevPayload).catch(() => {});
+    };
+
+    // 0. Envio em massa em lotes: cada lote é uma mensagem separada, um a cada X segundos
+    if (massBatch) {
+      const plan = planBatches(
+        { to: emailData.recipient, cc: emailData.cc || '', bcc: emailData.bcc || '' },
+        massBatch.batchSize
+      );
+      if (plan.length > 1) {
+        const groupId = `mass-${Date.now()}`;
+        const intervalMs = massBatch.intervalSeconds * 1000;
+        const total = plan.length;
+        const startAt = isScheduled ? emailData.scheduledAt! : Date.now() + undoSeconds * 1000;
+        const payloads: OutgoingEmailPayload[] = plan.map((p) => ({
+          ...emailData,
+          recipient: p.to,
+          cc: p.cc || undefined,
+          bcc: p.bcc || undefined,
+          scheduledAt: undefined,
+        }));
+        // O 1º lote sai pelo envio normal (com "Desfazer"), a não ser que a mensagem seja agendada
+        const firstScheduled = isScheduled ? 0 : 1;
+        const items: ScheduledEmailItem[] = payloads.slice(firstScheduled).map((payload, k) => {
+          const index = firstScheduled + k + 1;
+          const at = startAt + (index - 1) * intervalMs;
+          return { id: `sched-${groupId}-${index}`, scheduledAt: at, payload, batch: { groupId, index, total, intervalMs } };
+        });
+        scheduledEmailsRef.current = [...scheduledEmailsRef.current, ...items];
+        setScheduledEmails((prev) => [...prev, ...items]);
+        setEmails((prev) => [...items.map((s) => outboxItemFor(s.id, s.payload, s.scheduledAt, s.batch)), ...prev]);
+        soundService.play('pop');
+        if (!isScheduled) {
+          flushPendingUndo();
+          setPendingUndoSend({ payload: payloads[0], secondsLeft: undoSeconds, batchGroupId: groupId, fullPayload: emailData });
+        }
+        const every = massBatch.intervalSeconds >= 120 ? `${Math.round(massBatch.intervalSeconds / 60)} min` : `${massBatch.intervalSeconds} s`;
+        showToast(
+          `📦 Envio em ${total} lotes de até ${massBatch.batchSize} destinatários, um a cada ${every}${
+            isScheduled ? ', a partir do horário agendado' : ''
+          }. Acompanhe na Caixa de Saída.`
+        );
+        return;
+      }
+      // Coube em um lote só: segue como envio normal
     }
+
+    // 1. Se for envio agendado (Send Later)
+    if (isScheduled) {
+      const schedId = `sched-${Date.now()}`;
+      const item: ScheduledEmailItem = { id: schedId, scheduledAt: emailData.scheduledAt!, payload: emailData };
+      setScheduledEmails((prev) => [...prev, item]);
+      const outboxMail = outboxItemFor(schedId, emailData, emailData.scheduledAt!);
+      setEmails((prev) => [outboxMail, ...prev]);
+      soundService.play('pop');
+      showToast(`🕒 E-mail agendado para ${outboxMail.timestamp} (Caixa de Saída)`);
+      return;
+    }
+
+    // 2. Se já houver outro Undo Send pendente, despacha o anterior imediatamente
+    flushPendingUndo();
 
     // 3. Inicia contagem de Undo Send (configurável em Configurações; 0 envia na hora)
     soundService.play('pop');
-    const undoSeconds = Math.min(30, Math.max(0, Number(settings.sending?.undoSendSeconds ?? 8)));
     setPendingUndoSend({
       payload: emailData,
-      secondsLeft: Number.isFinite(undoSeconds) ? undoSeconds : 8,
+      secondsLeft: undoSeconds,
     });
   };
 
@@ -5994,6 +6097,7 @@ export const App: React.FC = () => {
             signatures={settings.signatures || []}
             contacts={contacts}
             contactGroups={contactGroups}
+            massSend={massSendConfig(settings.sending)}
             draftAutoSaveEnabled={settings.drafts?.autoSaveEnabled ?? true}
             draftAutoSaveMinutes={settings.drafts?.autoSaveMinutes ?? 3}
             spellCheckEnabled={(settings.spellcheck?.enabled ?? true) && (settings.spellcheck?.checkEmailCompose ?? true)}
@@ -6006,14 +6110,24 @@ export const App: React.FC = () => {
       {/* Undo Send Floating Toast (8s) */}
       {pendingUndoSend && (
         <div className="fixed bottom-5 right-5 z-[70] bg-slate-900 border border-slate-700 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center space-x-3 animate-in fade-in">
-          <div className="text-xs">
-            <div className="font-bold">
-              Enviando para{' '}
-              <span className="text-sky-400">
-                {pendingUndoSend.payload.recipient || pendingUndoSend.payload.cc || pendingUndoSend.payload.bcc}
-              </span>
-              ...
-            </div>
+          <div className="text-xs min-w-0 max-w-[420px]">
+            {(() => {
+              // Lista curta: os 3 primeiros endereços e quantos mais (envios em massa não cobrem a tela)
+              const p = pendingUndoSend.payload;
+              const all = [p.recipient, p.cc, p.bcc].flatMap((f) => splitRecipientTokens(f || ''));
+              const shown = all.slice(0, 3).join(', ');
+              const more = all.length - 3;
+              const batchTotal = pendingUndoSend.batchGroupId
+                ? scheduledEmails.filter((s) => s.batch?.groupId === pendingUndoSend.batchGroupId).length + 1
+                : 0;
+              return (
+                <div className="font-bold truncate" title={all.join(', ')}>
+                  {batchTotal > 1 ? `Enviando o lote 1 de ${batchTotal} (${all.length} destinatários): ` : 'Enviando para '}
+                  <span className="text-sky-400">{shown}</span>
+                  {more > 0 ? ` e mais ${more}` : ''}...
+                </div>
+              );
+            })()}
             <div className="text-[11px] text-slate-400">
               Disparo automático em <strong className="text-amber-400">{pendingUndoSend.secondsLeft}s</strong>
             </div>
