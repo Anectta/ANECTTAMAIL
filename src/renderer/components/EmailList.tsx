@@ -13,6 +13,7 @@ import {
   Paperclip,
   Zap,
   X,
+  BarChart3,
   CheckSquare,
   Square,
   Users,
@@ -127,6 +128,8 @@ interface EmailListProps {
   /** Contatos VIP (e-mails em minúsculas): selo ⭐ e grupo no topo dos Prioritários. */
   vipEmails?: Set<string>;
   onOpenAstro?: () => void;
+  /** Filtro aberto pelo Dashboard ("clique para agir"): a lista mostra exatamente estes e-mails. */
+  focusFilter?: { label: string; onClear: () => void };
 }
 
 const AUTOMATED_SENDER_REGEX =
@@ -186,6 +189,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
       astroSummary,
       onOpenAstro,
       vipEmails,
+      focusFilter,
     },
     ref
   ) => {
@@ -393,6 +397,8 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
 
     // Filter pipeline: Prioriza SQLite FTS5 se disponível, com fallback local (memoizado)
     const filteredEmails = useMemo(() => {
+      // Filtro do Dashboard: a lista já vem só com os e-mails escolhidos (sem abas nem filtros)
+      if (focusFilter) return emails;
       const ftsSet = ftsMatchedIds !== null ? new Set(ftsMatchedIds) : null;
       const q = searchQuery.trim().toLowerCase();
 
@@ -499,6 +505,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
       advDateTo,
       advHasAttachment,
       advUnreadOnly,
+      focusFilter,
     ]);
 
     // Agrupamento: por período (critérios de data) ou pelo critério escolhido - memoizado
@@ -1402,6 +1409,27 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                 Excluindo {deletingBulkCount}{' '}
                 {deletingBulkCount === 1 ? 'e-mail selecionado' : 'e-mails selecionados'}...
               </span>
+            </div>
+          )}
+
+          {/* Filtro aberto pelo Dashboard */}
+          {!isDeletingBulk && focusFilter && (
+            <div className="px-2 py-1.5 bg-brand-500/10 border border-brand-500/30 rounded-md flex items-center justify-between gap-2 text-[11px] text-brand-300">
+              <span className="flex items-center gap-1.5 min-w-0">
+                <BarChart3 className="w-3 h-3 text-brand-400 shrink-0" />
+                <span className="truncate" title={focusFilter.label}>
+                  Dashboard: <strong>{focusFilter.label}</strong> ({filteredEmails.length})
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={focusFilter.onClear}
+                className="text-slate-400 hover:text-white shrink-0 p-0.5 rounded hover:bg-slate-800 transition-colors"
+                title="Limpar o filtro do Dashboard"
+                aria-label="Limpar o filtro do Dashboard"
+              >
+                <X className="w-3 h-3" />
+              </button>
             </div>
           )}
 

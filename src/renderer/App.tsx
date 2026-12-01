@@ -3139,8 +3139,30 @@ export const App: React.FC = () => {
   const isUnifiedView = settings.activeAccountId === '__unified__';
 
 
+  // Dashboard → "clique para agir": a lista mostra só estes e-mails enquanto a pasta, a conta e a
+  // busca forem as mesmas de quando o filtro foi aberto (trocar qualquer uma delas desfaz o filtro).
+  const [dashboardFocus, setDashboardFocus] = useState<{
+    label: string;
+    ids: string[];
+    folder: MailFolder;
+    accountId: string;
+  } | null>(null);
+  const activeDashboardFocus =
+    dashboardFocus &&
+    dashboardFocus.folder === currentFolder &&
+    dashboardFocus.accountId === settings.activeAccountId &&
+    !searchQuery.trim()
+      ? dashboardFocus
+      : null;
+
   // Emails na pasta selecionada ou na busca estritamente restrita à conta marcada (ou unificada)
   const currentFolderEmails = useMemo(() => {
+    if (activeDashboardFocus) {
+      const idSet = new Set(activeDashboardFocus.ids);
+      return emails
+        .filter((e) => idSet.has(e.id))
+        .sort((a, b) => getEmailTimestampMs(b) - getEmailTimestampMs(a));
+    }
     const accountEmails = isUnifiedView
       ? emails
       : emails.filter((item) => isEmailForAccount(item, currentAccount));
@@ -3150,7 +3172,7 @@ export const App: React.FC = () => {
 
     // Ordenação estrita: mais recentes primeiro (hora do dia decrescente)
     return [...target].sort((a, b) => getEmailTimestampMs(b) - getEmailTimestampMs(a));
-  }, [emails, currentFolder, currentAccount, isEmailForAccount, searchQuery, isUnifiedView, isEmailInCurrentView]);
+  }, [emails, currentFolder, currentAccount, isEmailForAccount, searchQuery, isUnifiedView, isEmailInCurrentView, activeDashboardFocus]);
 
   useEffect(() => {
     try {
@@ -5922,6 +5944,11 @@ export const App: React.FC = () => {
                   }}
                   vipEmails={vips}
                   onOpenAstro={() => setIsAstroPanelOpen(true)}
+                  focusFilter={
+                    activeDashboardFocus
+                      ? { label: activeDashboardFocus.label, onClear: () => setDashboardFocus(null) }
+                      : undefined
+                  }
                 />
               )}
 
@@ -6129,10 +6156,19 @@ export const App: React.FC = () => {
               tasks={tasks}
               accounts={settings.accounts || []}
               offlineQueueCount={offlineOutboxQueue.length}
+              defaultAccountId={astroDefaultAccountId}
               onFilterBySender={(senderEmail) => {
                 setActiveModule('mail');
                 setCurrentFolder('inbox');
                 setSearchQuery(senderEmail);
+              }}
+              onDrillDown={(label, ids) => {
+                setActiveModule('mail');
+                setCurrentFolder('inbox');
+                setSearchQuery('');
+                setSelectedEmailIds([]);
+                setSelectedEmailId(null);
+                setDashboardFocus({ label, ids, folder: 'inbox', accountId: settings.activeAccountId });
               }}
               onOpenModule={(mod) => setActiveModule(mod)}
             />
