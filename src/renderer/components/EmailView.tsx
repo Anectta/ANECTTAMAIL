@@ -519,9 +519,17 @@ export const EmailView: React.FC<EmailViewProps> = ({
   const actionBarRef = useRef<HTMLDivElement>(null);
   const [actionBarMode, setActionBarMode] = useState<'full' | 'compact' | 'wrap'>('full');
   const actionBarWidthsRef = useRef<{ full: number; compact: number }>({ full: 0, compact: 0 });
+  // Trava contra vai e volta: se o formato trocar muitas vezes seguidas (ex.: a barra de rolagem
+  // aparece num formato e some no outro), fica no formato mais estreito neste e-mail
+  const actionBarFlipsRef = useRef<{ count: number; since: number; locked: null | 'compact' | 'wrap' }>({
+    count: 0,
+    since: 0,
+    locked: null,
+  });
   // Outro e-mail (os botões mudam): mede de novo a partir do tamanho normal
   useLayoutEffect(() => {
     actionBarWidthsRef.current = { full: 0, compact: 0 };
+    actionBarFlipsRef.current = { count: 0, since: 0, locked: null };
     setActionBarMode('full');
   }, [email?.id]);
   useLayoutEffect(() => {
@@ -540,12 +548,28 @@ export const EmailView: React.FC<EmailViewProps> = ({
         const gap = parseFloat(cs.columnGap) || 0;
         widths[mode] = groups.reduce((sum, g) => sum + g.scrollWidth, 0) + gap * Math.max(0, groups.length - 1);
       }
-      const next =
-        widths.full > 0 && widths.full <= available
-          ? 'full'
-          : widths.compact === 0 || widths.compact <= available
-          ? 'compact'
-          : 'wrap';
+      // Folga para voltar a um formato mais largo (evita alternar por poucos pixels)
+      const SLACK = 12;
+      const fitsFull = widths.full > 0 && widths.full <= available - (mode === 'full' ? 0 : SLACK);
+      const fitsCompact = widths.compact === 0 || widths.compact <= available - (mode === 'wrap' ? SLACK : 0);
+      let next: 'full' | 'compact' | 'wrap' = fitsFull ? 'full' : fitsCompact ? 'compact' : 'wrap';
+      const rank = { full: 0, compact: 1, wrap: 2 } as const;
+      const guard = actionBarFlipsRef.current;
+      if (guard.locked && rank[next] < rank[guard.locked]) next = guard.locked;
+      if (next !== mode) {
+        const now = performance.now();
+        if (now - guard.since > 1500) {
+          guard.since = now;
+          guard.count = 0;
+        }
+        guard.count += 1;
+        if (guard.count > 4) {
+          const narrower = rank[next] >= rank[mode] ? next : mode;
+          guard.locked = narrower === 'full' ? 'compact' : narrower;
+          next = guard.locked;
+          if (next === mode) return;
+        }
+      }
       setActionBarMode((prev) => (prev === next ? prev : next));
     };
     measure(false);
