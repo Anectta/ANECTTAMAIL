@@ -1637,14 +1637,28 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                           : Boolean(email.hasAttachment);
                         // Itens Enviados, Rascunhos e Caixa de Saída: mostra PARA QUEM foi (não você)
                         const outgoing = !isThread && isOutgoingFolder(email.folder);
-                        const toList = outgoing ? parseRecipients(email.recipient) : [];
+                        // Para vazio (ex.: envio em massa só em CCO): mostra Cc ou CCO
+                        const shownField = !outgoing
+                          ? null
+                          : [
+                              { label: 'Para', list: parseRecipients(email.recipient) },
+                              { label: 'Cc', list: parseRecipients(email.cc) },
+                              { label: 'CCO', list: parseRecipients(email.bcc) },
+                            ].find((f) => f.list.length > 0) || null;
+                        const toList = shownField ? shownField.list : [];
                         const firstTo = toList[0];
+                        const recipientNames =
+                          toList.length > 3
+                            ? `${toList.slice(0, 2).map((r) => r.name).join(', ')} e mais ${toList.length - 2}`
+                            : toList.map((r) => r.name).join(', ');
                         const senderDisplay = isThread
                           ? thread!.participants.length <= 2
                             ? thread!.participants.join(', ')
                             : `${thread!.participants[0]}, ${thread!.participants[thread!.participants.length - 1]}`
                           : outgoing
-                          ? `Para: ${toList.map((r) => r.name).join(', ') || '(sem destinatário)'}`
+                          ? shownField
+                            ? `${shownField.label}: ${recipientNames}`
+                            : 'Para: (sem destinatário)'
                           : email.sender;
                         const avatarName = firstTo ? firstTo.name : email.sender;
                         const avatarEmail = firstTo ? firstTo.email || firstTo.name : email.senderEmail || email.sender;

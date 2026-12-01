@@ -42,6 +42,7 @@ import {
 import { EmailItem } from '@/types/email';
 import { AccountSettings, AppSettings, EmailSignature, SendingSettings } from '@/types/settings';
 import { MASS_SEND_LIMITS, massSendConfig } from '../utils/massSend';
+import { accountLimits, type SendUsageInfo } from '../utils/sendLimits';
 import { OUTGOING_ANIMATIONS, normalizeOutgoingAnimation } from '../services/stationeryCompiler';
 import { QuickRepliesService, QuickSnippetItem } from '../services/quickRepliesService';
 import { EmailProviderNotice } from './EmailProviderNotice';
@@ -65,6 +66,8 @@ import { BrandWordmark } from './BrandLogo';
 
 interface SettingsModalProps {
   isOpen: boolean;
+  /** Uso de envio de cada conta (últimas 24 h e última hora), para o limite de envio. */
+  getSendUsage?: (accountId?: string) => SendUsageInfo | null;
   onClose: () => void;
   settings: AppSettings;
   onSaveSettings: (newSettings: AppSettings) => void;
@@ -101,6 +104,7 @@ interface SettingsModalProps {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
+  getSendUsage,
   onClose,
   settings,
   onSaveSettings,
@@ -1765,6 +1769,91 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           O aviso aparece antes do envio e deixa escolher enviar em lotes: cada lote é uma mensagem separada, que
                           fica na Caixa de Saída até sair (excluir o lote cancela). Use CCO para ninguém ver os endereços dos outros.
                         </p>
+
+                        {/* Limite de envio de cada conta (por dia e por hora) */}
+                        <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer pt-1">
+                          <input
+                            type="checkbox"
+                            checked={formData.sending?.limitsEnabled ?? true}
+                            onChange={(e) => setMass({ limitsEnabled: e.target.checked })}
+                            className="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 bg-slate-900 border-slate-700"
+                          />
+                          <span>Respeitar o limite de envio de cada conta (os lotes que passarem do limite esperam a vez)</span>
+                        </label>
+                        {(formData.sending?.limitsEnabled ?? true) && (
+                          <div className="space-y-1.5">
+                            {(formData.accounts && formData.accounts.length > 0 ? formData.accounts : [formData.account])
+                              .filter((acc) => acc?.email)
+                              .map((acc) => {
+                                const lim = accountLimits(acc, formData.sending);
+                                const usage = getSendUsage?.(acc.id);
+                                const override = formData.sending?.accountLimits?.[acc.id] || {};
+                                const setLimit = (key: 'perDay' | 'perHour', raw: string) => {
+                                  const next = { ...override };
+                                  if (raw.trim() === '') delete next[key];
+                                  else next[key] = Math.max(0, Math.round(Number(raw) || 0));
+                                  const all = { ...(formData.sending?.accountLimits || {}) };
+                                  if (Object.keys(next).length === 0) delete all[acc.id];
+                                  else all[acc.id] = next;
+                                  setMass({ accountLimits: all });
+                                };
+                                return (
+                                  <div key={acc.id} className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2 space-y-1">
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-300">
+                                      <span className="font-semibold text-slate-200 truncate max-w-[220px]" title={acc.email}>
+                                        {(acc.accountName || '').trim() || acc.email}
+                                      </span>
+                                      <span className="text-slate-500">· {lim.providerLabel}</span>
+                                      {usage && (
+                                        <span className="text-slate-400">
+                                          · últimas 24 h: {usage.lastDay} destinatário{usage.lastDay === 1 ? '' : 's'}
+                                          {lim.perHour ? ` · última hora: ${usage.lastHour}` : ''}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
+                                      <span>Por dia:</span>
+                                      <input
+                                        type="number"
+                                        min={1}
+                                        value={override.perDay ?? ''}
+                                        placeholder={String(accountLimits(acc).perDay)}
+                                        onChange={(e) => setLimit('perDay', e.target.value)}
+                                        className={`${numberInput} w-20`}
+                                        aria-label={`Limite por dia de ${acc.email}`}
+                                      />
+                                      <span>Por hora:</span>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        value={override.perHour ?? ''}
+                                        placeholder={accountLimits(acc).perHour ? String(accountLimits(acc).perHour) : 'sem'}
+                                        onChange={(e) => setLimit('perHour', e.target.value)}
+                                        className={`${numberInput} w-20`}
+                                        aria-label={`Limite por hora de ${acc.email}`}
+                                      />
+                                      <span className="text-slate-500">destinatários</span>
+                                      {lim.custom && (
+                                        <button
+                                          type="button"
+                                          onClick={() => { setLimit('perDay', ''); setLimit('perHour', ''); }}
+                                          className="text-[10px] font-semibold text-brand-300 hover:underline"
+                                        >
+                                          Usar a sugestão
+                                        </button>
+                                      )}
+                                    </div>
+                                    <p className="text-[10px] text-slate-500 leading-snug">
+                                      {lim.note}{' '}
+                                      {usage?.includesServer
+                                        ? 'Conta IMAP: a contagem inclui o que saiu pelo webmail, celular ou outro computador (pasta Enviados do servidor).'
+                                        : 'Conta POP3: a contagem só inclui o que foi enviado por este app, neste computador.'}
+                                    </p>
+                                  </div>
+                                );
+                              })}
+                          </div>
+                        )}
                       </div>
                     );
                   })()}

@@ -52,6 +52,7 @@ import { NotifierMascot } from './NotifierMascot';
 import { CorporateContact } from './ContactsView';
 import { RecipientInput, type GroupInsertInfo } from './RecipientInput';
 import { countRecipients, moveVisibleIntoBcc, type MassSendConfig } from '../utils/massSend';
+import { limitWindows, planBatchTimes, type SendUsageInfo } from '../utils/sendLimits';
 import {
   addAddressesToField,
   groupMemberEmails,
@@ -175,6 +176,8 @@ interface ComposeModalProps {
   contactGroups?: ContactGroup[];
   /** Envio em massa: aviso a partir de N destinatários e tamanho/intervalo dos lotes. */
   massSend?: MassSendConfig;
+  /** Uso e limite de envio da conta (últimas 24 h / última hora). */
+  getSendUsage?: (accountId?: string) => SendUsageInfo | null;
   /** Salvamento automático do rascunho (local). */
   draftAutoSaveEnabled?: boolean;
   draftAutoSaveMinutes?: number;
@@ -330,6 +333,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
   contacts = [],
   contactGroups = [],
   massSend,
+  getSendUsage,
   draftAutoSaveEnabled = true,
   draftAutoSaveMinutes = 3,
   outgoingAnimation = 'airplane',
@@ -1170,7 +1174,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
         references: defaultReferences,
         massBatch:
           opts?.batch && massSend
-            ? { batchSize: massSend.batchSize, intervalSeconds: massSend.intervalSeconds }
+            ? { batchSize: massSendPlan().batchSize, intervalSeconds: massSend.intervalSeconds }
             : undefined,
       });
       sentRef.current = true;
@@ -1265,9 +1269,33 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
   const [massPrompt, setMassPrompt] = useState<{ scheduledAt?: number } | null>(null);
   const liveRecipientCounts = () =>
     countRecipients(resolveGroupRecipients({ to: recipient, cc, bcc }, contactGroups, contacts));
-  /** Envia, ou mostra o aviso de envio em massa quando passa do limite configurado. */
+  /** Contagem, uso da conta, tamanho dos lotes e horários previstos (respeitando o limite da conta). */
+  const massSendPlan = () => {
+    const counts = liveRecipientCounts();
+    const usage = getSendUsage?.(fromAccountId) ?? null;
+    const limitsOn = Boolean(usage?.limitsEnabled);
+    const perMessage = usage?.perMessage;
+    const batchSize = Math.max(1, Math.min(massSend?.batchSize ?? 50, perMessage ?? Number.MAX_SAFE_INTEGER));
+    const batches = Math.max(1, Math.ceil(counts.total / batchSize));
+    const exceedsDay = Boolean(usage && limitsOn && usage.lastDay + counts.total > usage.perDay);
+    const exceedsHour = Boolean(usage && limitsOn && usage.perHour !== undefined && usage.lastHour + counts.total > usage.perHour);
+    const exceedsMessage = perMessage !== undefined && counts.total > perMessage;
+    const sizes = Array.from({ length: batches }, (_, i) => Math.min(batchSize, counts.total - i * batchSize));
+    const times = planBatchTimes(
+      sizes,
+      Date.now(),
+      (massSend?.intervalSeconds ?? 60) * 1000,
+      usage?.entries ?? [],
+      usage && limitsOn ? limitWindows(usage) : []
+    );
+    return { counts, usage, limitsOn, batchSize, batches, exceedsDay, exceedsHour, exceedsMessage, firstAt: times[0], lastAt: times[times.length - 1] };
+  };
+
+  /** Envia, ou mostra o aviso de envio em massa (muitos destinatários ou acima do limite da conta). */
   const proceedToSend = async (scheduledAt?: number) => {
-    if (massSend?.warnEnabled && liveRecipientCounts().total > massSend.warnThreshold) {
+    const plan = massSendPlan();
+    const overThreshold = Boolean(massSend?.warnEnabled) && plan.counts.total > (massSend?.warnThreshold ?? Number.MAX_SAFE_INTEGER);
+    if (overThreshold || plan.exceedsDay || plan.exceedsHour || plan.exceedsMessage) {
       setMassPrompt({ scheduledAt });
       formRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -1530,15 +1558,31 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
             </div>
           )}
 
-          {/* Envio em massa: muitos destinatários (enviar em lotes, passar para CCO ou enviar tudo) */}
+          {/* Envio em massa: muitos destinatários ou acima do limite da conta (lotes, CCO ou tudo de uma vez) */}
           {massPrompt && massSend && (() => {
-            const counts = liveRecipientCounts();
-            const batches = Math.ceil(counts.total / massSend.batchSize);
+            const p = massSendPlan();
+            const { counts, usage } = p;
             const every =
               massSend.intervalSeconds >= 120
                 ? `${Math.round(massSend.intervalSeconds / 60)} minutos`
                 : `${massSend.intervalSeconds} segundos`;
-            const totalMinutes = Math.max(1, Math.round(((batches - 1) * massSend.intervalSeconds) / 60));
+            // "às 15:15" (hoje) ou "em 03/12, às 09:00"; curto: "15:15" ou "03/12 09:00"
+            const parts = (t: number) => {
+              const d = new Date(t);
+              const time = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+              const day = d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+              return { time, day };
+            };
+            const when = (t: number) => {
+              const { time, day } = parts(t);
+              return day ? `em ${day}, às ${time}` : `às ${time}`;
+            };
+            const whenShort = (t: number) => {
+              const { time, day } = parts(t);
+              return day ? `${day} ${time}` : time;
+            };
+            const delayed = p.firstAt > Date.now() + 1000;
+            const offerBatches = p.batches > 1 || delayed;
             const visible = counts.to + counts.cc;
             return (
               <div
@@ -1549,30 +1593,66 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
                 <div className="flex items-center space-x-2">
                   <UsersRound className="w-4 h-4 text-sky-300 shrink-0" />
                   <span className="font-semibold text-sky-200">
-                    Esta mensagem vai para {counts.total} destinatários
+                    Esta mensagem vai para {counts.total} {counts.total === 1 ? 'destinatário' : 'destinatários'}
                     <span className="font-normal text-sky-100/80">
                       {` (Para: ${counts.to} · Cc: ${counts.cc} · CCO: ${counts.bcc})`}
                     </span>
                   </span>
                 </div>
-                <p className="text-[11px] text-sky-100/90">
-                  Os provedores limitam quantos destinatários uma mensagem pode ter e quantos e-mails a conta envia por dia.
-                  Acima do limite, o envio é recusado ou a conta fica bloqueada por um tempo.
-                </p>
+                {usage ? (
+                  <div className="space-y-0.5">
+                    <p className="text-[11px] text-sky-100/90">
+                      Conta {usage.accountLabel} ({usage.providerLabel}): nas últimas 24 h, {usage.lastDay} de {usage.perDay} destinatários
+                      {usage.perHour !== undefined ? `; na última hora, ${usage.lastHour} de ${usage.perHour}` : ''}. Esta mensagem: +{counts.total}.
+                    </p>
+                    <p className="text-[10.5px] text-sky-100/65">
+                      {usage.includesServer
+                        ? 'A contagem inclui o que saiu pelo webmail, celular ou outro computador (pasta Enviados do servidor).'
+                        : 'Conta POP3: a contagem só inclui o que foi enviado por este app, neste computador.'}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-sky-100/90">
+                    Os provedores limitam quantos destinatários uma mensagem pode ter e quantos e-mails a conta envia por dia.
+                    Acima do limite, o envio é recusado ou a conta fica bloqueada por um tempo.
+                  </p>
+                )}
+                {(p.exceedsDay || p.exceedsHour) && (
+                  <p className="text-[11px] text-amber-200/90 flex items-start gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />
+                    <span>
+                      Enviando tudo agora, a conta passaria do limite {p.exceedsHour ? 'por hora' : 'do dia'} e pode ser bloqueada pelo
+                      provedor. Em lotes, o que não couber espera a vez na Caixa de Saída.
+                    </span>
+                  </p>
+                )}
+                {p.exceedsMessage && usage && (
+                  <p className="text-[11px] text-amber-200/90 flex items-start gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />
+                    <span>
+                      {usage.providerLabel} aceita até {usage.perMessage} destinatários por mensagem: enviando tudo de uma vez, o
+                      servidor deve recusar. Envie em lotes.
+                    </span>
+                  </p>
+                )}
                 {visible > 1 && (
                   <p className="text-[11px] text-amber-200/90 flex items-start gap-1.5">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />
                     <span>Quem está em Para e Cc vê os endereços dos outros. Em envio em massa, prefira CCO.</span>
                   </p>
                 )}
-                {batches > 1 && (
+                {offerBatches && (
                   <p className="text-[11px] text-sky-100/90">
-                    Em lotes: {batches} mensagens separadas de até {massSend.batchSize} destinatários, uma a cada {every}
-                    {` (cerca de ${totalMinutes} min no total)`}. Cada pessoa recebe uma vez só; os lotes ficam na Caixa de Saída.
+                    {p.batches > 1
+                      ? `Em lotes: ${p.batches} mensagens separadas de até ${p.batchSize} destinatários, uma a cada ${every}${
+                          p.limitsOn ? ', respeitando o limite da conta' : ''
+                        }. ${delayed ? `O primeiro lote sai ${when(p.firstAt)}, e o último ` : 'O último lote sai '}${when(p.lastAt)}.`
+                      : `A mensagem espera na Caixa de Saída e sai ${when(p.firstAt)}, quando couber no limite da conta.`}
+                    {p.batches > 1 ? ' Cada pessoa recebe uma vez só; os lotes ficam na Caixa de Saída.' : ''}
                   </p>
                 )}
                 <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {batches > 1 && (
+                  {offerBatches && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1583,7 +1663,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
                       className="px-3 py-1 bg-sky-600 hover:bg-sky-500 rounded-lg text-white font-semibold text-xs transition-colors flex items-center space-x-1"
                     >
                       <Send className="w-3 h-3" />
-                      <span>Enviar em {batches} lotes</span>
+                      <span>{p.batches > 1 ? `Enviar em ${p.batches} lotes` : `Enviar quando couber (${whenShort(p.firstAt)})`}</span>
                     </button>
                   )}
                   {visible > 0 && (

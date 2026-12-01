@@ -21,6 +21,18 @@ import {
   type ContactGroup,
 } from './utils/contactGroups';
 import { batchLabel, massSendConfig, planBatches, takeDueScheduled, type BatchMeta } from './utils/massSend';
+import {
+  earliestFit,
+  limitWindows,
+  loadSendLog,
+  planBatchTimes,
+  pruneSendLog,
+  recipientsInMessage,
+  saveSendLog,
+  sendUsageFor,
+  type SendLogEntry,
+  type SendUsageInfo,
+} from './utils/sendLimits';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useImapServerSync } from '@/hooks/useImapServerSync';
 import { useMailBackfill } from '@/hooks/useMailBackfill';
@@ -1393,6 +1405,13 @@ export const App: React.FC = () => {
     fullPayload?: OutgoingEmailPayload;
   } | null>(null);
   const undoTimerRef = useRef<number | null>(null);
+
+  // Envios feitos pelo app (conta, hora e destinatários): base do limite por dia/hora de cada conta
+  const sendLogRef = useRef<SendLogEntry[]>(loadSendLog());
+  const recordSend = (entry: SendLogEntry) => {
+    sendLogRef.current = pruneSendLog([...sendLogRef.current, entry]);
+    saveSendLog(sendLogRef.current);
+  };
 
   const [scheduledEmails, setScheduledEmails] = useState<ScheduledEmailItem[]>(() => {
     try {
@@ -4310,6 +4329,8 @@ export const App: React.FC = () => {
     }
 
     const smtpAccessToken = await ensureFreshAccessToken(sendingAccount);
+    // Id da cópia em Enviados (também vai para o registro de envios, para não contar duas vezes)
+    const localSentId = `${sendingAccount.id}-msg-${Date.now()}`;
 
     let sentMessageIdHeader: string | undefined = undefined;
     let sentCopyLocation: { folderKey: string; uid: number } | undefined = undefined;
@@ -4374,6 +4395,13 @@ export const App: React.FC = () => {
           throw new Error(result.error || 'Falha ao despachar e-mail via SMTP');
         }
         sentMessageIdHeader = result.messageId;
+        recordSend({
+          accountId: sendingAccount.id,
+          at: Date.now(),
+          count: recipientsInMessage(emailData),
+          messageId: result.messageId,
+          localId: localSentId,
+        });
         soundService.play('send');
         showToast('✓ E-mail enviado com sucesso pelo servidor corporativo!');
       } catch (err: any) {
@@ -4413,7 +4441,7 @@ export const App: React.FC = () => {
       : undefined;
 
     const newMail: EmailItem = {
-      id: `${sendingAccount.id}-msg-${Date.now()}`,
+      id: localSentId,
       accountId: sendingAccount.id,
       messageIdHeader: sentMessageIdHeader,
       // Cópia gravada em Enviados no servidor: vincula para a sincronização não duplicar
@@ -5095,8 +5123,52 @@ export const App: React.FC = () => {
    * Tira da fila os agendados que podem sair agora. De um envio em lotes sai um lote por vez;
    * os seguintes são reagendados para manter o intervalo (e o horário na Caixa de Saída acompanha).
    */
+  /** Uso e limites de envio da conta (últimas 24 h / última hora; IMAP inclui a pasta Enviados do servidor). */
+  const getSendUsage = (accountId?: string): SendUsageInfo | null => {
+    const account = (accountId && settings.accounts?.find((a) => a.id === accountId)) || currentAccount;
+    if (!account?.email) return null;
+    return sendUsageFor(account, settings.sending, sendLogRef.current, emailsRef.current);
+  };
+  const getSendUsageRef = useRef(getSendUsage);
+  getSendUsageRef.current = getSendUsage;
+
   const takeDueScheduledNow = () => {
-    const { due, remaining, rescheduled } = takeDueScheduled(scheduledEmailsRef.current, Date.now());
+    const now = Date.now();
+    const taken = takeDueScheduled(scheduledEmailsRef.current, now);
+    let remaining = taken.remaining;
+    const rescheduled = [...taken.rescheduled];
+    // Lotes: só saem se couberem no limite da conta agora (outros envios podem ter acontecido nesse meio-tempo)
+    const due: ScheduledEmailItem[] = [];
+    const sendingNow = new Map<string, Array<{ at: number; count: number }>>();
+    for (const item of taken.due) {
+      const accId = item.payload.fromAccountId || currentAccount.id;
+      const usage = item.batch ? getSendUsageRef.current(accId) : null;
+      const count = recipientsInMessage(item.payload);
+      if (!item.batch || !usage || !usage.limitsEnabled) {
+        due.push(item);
+        continue;
+      }
+      const extra = sendingNow.get(accId) || [];
+      const at = earliestFit([...usage.entries, ...extra], count, now, limitWindows(usage));
+      if (at <= now) {
+        due.push(item);
+        sendingNow.set(accId, [...extra, { at: now, count }]);
+        continue;
+      }
+      // Não cabe agora: este lote e os seguintes do mesmo envio esperam a vez
+      const groupId = item.batch.groupId;
+      const group = [item, ...remaining.filter((r) => r.batch?.groupId === groupId && r.batch.index > item.batch!.index)].sort(
+        (a, b) => a.batch!.index - b.batch!.index
+      );
+      const shifted = group.map((g, k) => ({
+        ...g,
+        scheduledAt: Math.max(g.scheduledAt, at + k * g.batch!.intervalMs),
+        batch: { ...g.batch!, waitingLimit: true },
+      }));
+      const shiftedIds = new Set(shifted.map((g) => g.id));
+      remaining = [...remaining.filter((r) => !shiftedIds.has(r.id)), ...shifted];
+      rescheduled.push(...shifted);
+    }
     if (due.length === 0 && rescheduled.length === 0) return { due };
     scheduledEmailsRef.current = remaining;
     setScheduledEmails(remaining);
@@ -5114,6 +5186,23 @@ export const App: React.FC = () => {
   };
   const takeDueScheduledRef = useRef(takeDueScheduledNow);
   takeDueScheduledRef.current = takeDueScheduledNow;
+
+  // Todo envio agendado (ou lote) aparece na Caixa de Saída, mesmo se o item visível se perdeu
+  // (ex.: o app fechou antes de gravar): assim dá para ver e cancelar
+  useEffect(() => {
+    if (scheduledEmails.length === 0) return;
+    const ids = new Set(emails.map((e) => e.id));
+    const missing = scheduledEmails.filter((s) => !ids.has(s.id));
+    if (missing.length === 0) return;
+    setEmails((prev) => {
+      const have = new Set(prev.map((e) => e.id));
+      const add = missing
+        .filter((m) => !have.has(m.id))
+        .map((m) => outboxItemFor(m.id, m.payload, m.scheduledAt, m.batch));
+      return add.length > 0 ? [...add, ...prev] : prev;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scheduledEmails, emails]);
 
   // Processador da fila de e-mails agendados (Send Later e lotes de envio em massa)
   useEffect(() => {
@@ -5186,15 +5275,27 @@ export const App: React.FC = () => {
 
     // 0. Envio em massa em lotes: cada lote é uma mensagem separada, um a cada X segundos
     if (massBatch) {
+      const usage = getSendUsage(emailData.fromAccountId || currentAccount.id);
+      // Lote nunca maior que o máximo de destinatários por mensagem do provedor
+      const batchSize = Math.max(1, Math.min(massBatch.batchSize, usage?.perMessage ?? Number.MAX_SAFE_INTEGER));
       const plan = planBatches(
         { to: emailData.recipient, cc: emailData.cc || '', bcc: emailData.bcc || '' },
-        massBatch.batchSize
+        batchSize
       );
-      if (plan.length > 1) {
+      const intervalMs = massBatch.intervalSeconds * 1000;
+      const startAt = isScheduled ? emailData.scheduledAt! : Date.now() + undoSeconds * 1000;
+      // Horário de cada lote: um a cada intervalo, mas nenhum antes de caber no limite da conta
+      const times = planBatchTimes(
+        plan.map((p) => recipientsInMessage({ recipient: p.to, cc: p.cc, bcc: p.bcc })),
+        startAt,
+        intervalMs,
+        usage?.entries ?? [],
+        usage && usage.limitsEnabled ? limitWindows(usage) : []
+      );
+      const firstDelayed = times.length > 0 && times[0] > startAt;
+      if (plan.length > 1 || firstDelayed) {
         const groupId = `mass-${Date.now()}`;
-        const intervalMs = massBatch.intervalSeconds * 1000;
         const total = plan.length;
-        const startAt = isScheduled ? emailData.scheduledAt! : Date.now() + undoSeconds * 1000;
         const payloads: OutgoingEmailPayload[] = plan.map((p) => ({
           ...emailData,
           recipient: p.to,
@@ -5203,23 +5304,43 @@ export const App: React.FC = () => {
           scheduledAt: undefined,
         }));
         // O 1º lote sai pelo envio normal (com "Desfazer"), a não ser que a mensagem seja agendada
-        const firstScheduled = isScheduled ? 0 : 1;
+        // ou que ele tenha de esperar o limite da conta
+        const firstScheduled = isScheduled || firstDelayed ? 0 : 1;
         const items: ScheduledEmailItem[] = payloads.slice(firstScheduled).map((payload, k) => {
           const index = firstScheduled + k + 1;
-          const at = startAt + (index - 1) * intervalMs;
-          return { id: `sched-${groupId}-${index}`, scheduledAt: at, payload, batch: { groupId, index, total, intervalMs } };
+          const at = times[index - 1];
+          const waitingLimit = at > startAt + (index - 1) * intervalMs + 1000;
+          return {
+            id: `sched-${groupId}-${index}`,
+            scheduledAt: at,
+            payload,
+            batch: { groupId, index, total, intervalMs, waitingLimit },
+          };
         });
         scheduledEmailsRef.current = [...scheduledEmailsRef.current, ...items];
         setScheduledEmails((prev) => [...prev, ...items]);
         setEmails((prev) => [...items.map((s) => outboxItemFor(s.id, s.payload, s.scheduledAt, s.batch)), ...prev]);
         soundService.play('pop');
-        if (!isScheduled) {
+        if (firstScheduled === 1) {
           flushPendingUndo();
           setPendingUndoSend({ payload: payloads[0], secondsLeft: undoSeconds, batchGroupId: groupId, fullPayload: emailData });
         }
+        const waiting = items.filter((i) => i.batch?.waitingLimit);
+        if (waiting.length > 0) {
+          const first = new Date(waiting[0].scheduledAt).toLocaleString('pt-BR', {
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+          showToast(
+            `📦 ${total > 1 ? `${total} lotes` : 'Envio'}: ${waiting.length} ${waiting.length === 1 ? 'espera' : 'esperam'} o limite de envio da conta (a partir de ${first}). Acompanhe na Caixa de Saída.`
+          );
+          return;
+        }
         const every = massBatch.intervalSeconds >= 120 ? `${Math.round(massBatch.intervalSeconds / 60)} min` : `${massBatch.intervalSeconds} s`;
         showToast(
-          `📦 Envio em ${total} lotes de até ${massBatch.batchSize} destinatários, um a cada ${every}${
+          `📦 Envio em ${total} lotes de até ${batchSize} destinatários, um a cada ${every}${
             isScheduled ? ', a partir do horário agendado' : ''
           }. Acompanhe na Caixa de Saída.`
         );
@@ -6098,6 +6219,7 @@ export const App: React.FC = () => {
             contacts={contacts}
             contactGroups={contactGroups}
             massSend={massSendConfig(settings.sending)}
+            getSendUsage={getSendUsage}
             draftAutoSaveEnabled={settings.drafts?.autoSaveEnabled ?? true}
             draftAutoSaveMinutes={settings.drafts?.autoSaveMinutes ?? 3}
             spellCheckEnabled={(settings.spellcheck?.enabled ?? true) && (settings.spellcheck?.checkEmailCompose ?? true)}
@@ -6154,6 +6276,7 @@ export const App: React.FC = () => {
         <Suspense fallback={null}>
           <SettingsModal
             isOpen={isSettingsOpen}
+            getSendUsage={getSendUsage}
             initialTab={settingsInitialTab}
             onStartBackgroundImport={backgroundImport.start}
             isAccountImporting={backgroundImport.isImporting}

@@ -122,6 +122,8 @@ export interface BatchMeta {
   index: number;
   total: number;
   intervalMs: number;
+  /** Saiu do horário normal para respeitar o limite de envio da conta. */
+  waitingLimit?: boolean;
 }
 
 export interface SchedulableItem {
@@ -180,8 +182,14 @@ export function takeDueScheduled<T extends SchedulableItem>(
   return { due, remaining, rescheduled };
 }
 
-/** Texto do lote na Caixa de Saída: "[Lote 2/5 · 10:42]". */
-export function batchLabel(meta: BatchMeta, when: number): string {
-  const time = new Date(when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  return `Lote ${meta.index}/${meta.total} · ${time}`;
+/** Texto do lote na Caixa de Saída: "[Lote 2/5 · 10:42]" ou "[Lote 3/5 · aguarda o limite da conta · sai 03/12 09:15]". */
+export function batchLabel(meta: BatchMeta, when: number, now = Date.now()): string {
+  const d = new Date(when);
+  const time = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const whenText =
+    d.toDateString() === new Date(now).toDateString()
+      ? time
+      : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${time}`;
+  const lote = meta.total > 1 ? `Lote ${meta.index}/${meta.total} · ` : '';
+  return meta.waitingLimit ? `${lote}aguarda o limite da conta · sai ${whenText}` : `${lote || 'Envio '}${whenText}`;
 }

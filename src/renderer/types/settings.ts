@@ -361,6 +361,10 @@ export interface SendingSettings {
   massBatchSize?: number;
   /** Envio em lotes: intervalo entre os lotes, em segundos (padrão 60). */
   massBatchIntervalSeconds?: number;
+  /** Respeitar o limite de envio de cada conta (por dia e por hora; padrão: ligado). */
+  limitsEnabled?: boolean;
+  /** Limites ajustados por conta (id → destinatários por dia / por hora; perHour 0 = sem limite por hora). */
+  accountLimits?: Record<string, { perDay?: number; perHour?: number }>;
 }
 
 export interface DraftSettings {
@@ -467,6 +471,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     massWarnThreshold: 50,
     massBatchSize: 50,
     massBatchIntervalSeconds: 60,
+    limitsEnabled: true,
   },
   spellcheck: {
     enabled: true,
