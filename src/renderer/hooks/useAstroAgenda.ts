@@ -11,9 +11,12 @@ import {
 import { isBodyStripped } from '../utils/emailBodyStrip';
 import { computeDailyDigest, isDailyCandidate, type DailyDigest } from '../utils/astroDaily';
 import {
+  CLEANUP_SNOOZE_DAYS,
   computeCleanupSuggestions,
   loadKeptSenders,
+  loadSnoozedSenders,
   saveKeptSenders,
+  saveSnoozedSenders,
   type CleanupSuggestion,
 } from '../utils/astroCleanup';
 
@@ -43,6 +46,7 @@ export function useAstroAgenda(
   const { enabled, cleanupEnabled, myAddresses, followUpAfterDays, dailyEnabled = false, vips } = options;
   const [dismissed, setDismissed] = useState<Set<string>>(() => loadDismissed());
   const [keptSenders, setKeptSenders] = useState<Set<string>>(() => loadKeptSenders());
+  const [snoozedSenders, setSnoozedSenders] = useState<Map<string, number>>(() => loadSnoozedSenders());
   const [texts, setTexts] = useState<Map<string, string>>(() => new Map());
   const deferredEmails = useDeferredValue(emails);
   const addressesKey = myAddresses.join('|');
@@ -129,10 +133,21 @@ export function useAstroAgenda(
 
   // Sugestões de limpeza: só com o resumo dos e-mails (não precisa do texto).
   const cleanup = useMemo<CleanupSuggestion[]>(
-    () => (cleanupEnabled ? computeCleanupSuggestions(deferredEmails, { myAddresses, keptSenders }) : []),
+    () =>
+      cleanupEnabled ? computeCleanupSuggestions(deferredEmails, { myAddresses, keptSenders, snoozedSenders }) : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cleanupEnabled, deferredEmails, addressesKey, keptSenders]
+    [cleanupEnabled, deferredEmails, addressesKey, keptSenders, snoozedSenders]
   );
+
+  /** "Lembrar de novo em 30 dias": o remetente sai das sugestões e pode voltar depois. */
+  const snoozeSender = useCallback((senderEmail: string, days = CLEANUP_SNOOZE_DAYS) => {
+    setSnoozedSenders((prev) => {
+      const next = new Map(prev);
+      next.set(senderEmail.toLowerCase(), Date.now() + days * 86_400_000);
+      saveSnoozedSenders(next);
+      return next;
+    });
+  }, []);
 
   /** "Manter": o remetente não volta a ser sugerido para limpeza. */
   const keepSender = useCallback((senderEmail: string) => {
@@ -144,5 +159,5 @@ export function useAstroAgenda(
     });
   }, []);
 
-  return { agenda, dismiss, cleanup, keepSender, daily };
+  return { agenda, dismiss, cleanup, keepSender, snoozeSender, daily };
 }

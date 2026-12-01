@@ -23,6 +23,8 @@ export interface CleanupSuggestion {
   opened: number;
   /** Todos os e-mails desse remetente na Caixa de Entrada (os que seriam arquivados). */
   inboxIds: string[];
+  /** Os não lidos entre eles (os que "Marcar como lidos" afeta). */
+  unreadIds: string[];
   /** E-mail mais recente (usado para cancelar a inscrição). */
   latest: EmailItem;
   /** Há link de descadastro no cabeçalho do e-mail. */
@@ -31,13 +33,22 @@ export interface CleanupSuggestion {
 
 export function computeCleanupSuggestions(
   emails: EmailItem[],
-  opts: { myAddresses: string[]; now?: Date; keptSenders?: Set<string>; minEmails?: number; windowDays?: number }
+  opts: {
+    myAddresses: string[];
+    now?: Date;
+    keptSenders?: Set<string>;
+    /** "Lembrar de novo em 30 dias": remetente → até quando fica fora das sugestões (ms). */
+    snoozedSenders?: Map<string, number>;
+    minEmails?: number;
+    windowDays?: number;
+  }
 ): CleanupSuggestion[] {
   const now = (opts.now || new Date()).getTime();
   const windowMs = (opts.windowDays ?? CLEANUP_WINDOW_DAYS) * DAY;
   const minEmails = opts.minEmails ?? CLEANUP_MIN_EMAILS;
   const mine = new Set(opts.myAddresses.map((a) => a.trim().toLowerCase()).filter(Boolean));
-  const kept = opts.keptSenders || new Set<string>();
+  const kept = new Set(opts.keptSenders || []);
+  for (const [sender, until] of opts.snoozedSenders || []) if (until > now) kept.add(sender);
 
   // Pessoas para quem você já escreveu: são contatos de verdade, nunca entram na limpeza.
   const contacted = new Set<string>();
@@ -45,7 +56,16 @@ export function computeCleanupSuggestions(
     if (e.folder === 'sent') addressesIn(`${e.recipient || ''},${e.cc || ''}`).forEach((a) => contacted.add(a));
   }
 
-  type Group = { name: string; inWindow: number; openedInWindow: number; inboxIds: string[]; latest: EmailItem; latestTs: number; unsub: boolean };
+  type Group = {
+    name: string;
+    inWindow: number;
+    openedInWindow: number;
+    inboxIds: string[];
+    unreadIds: string[];
+    latest: EmailItem;
+    latestTs: number;
+    unsub: boolean;
+  };
   const groups = new Map<string, Group>();
   for (const e of emails) {
     if (e.folder !== 'inbox') continue;
@@ -54,10 +74,11 @@ export function computeCleanupSuggestions(
     const ts = getEmailTimestampMs(e);
     let g = groups.get(from);
     if (!g) {
-      g = { name: e.sender || from, inWindow: 0, openedInWindow: 0, inboxIds: [], latest: e, latestTs: ts, unsub: false };
+      g = { name: e.sender || from, inWindow: 0, openedInWindow: 0, inboxIds: [], unreadIds: [], latest: e, latestTs: ts, unsub: false };
       groups.set(from, g);
     }
     g.inboxIds.push(e.id);
+    if (!e.isRead) g.unreadIds.push(e.id);
     if (ts > g.latestTs) {
       g.latest = e;
       g.latestTs = ts;
@@ -81,6 +102,7 @@ export function computeCleanupSuggestions(
       count: g.inWindow,
       opened: g.openedInWindow,
       inboxIds: g.inboxIds,
+      unreadIds: g.unreadIds,
       latest: g.latest,
       canUnsubscribe: g.unsub,
     });
@@ -103,6 +125,34 @@ export function loadKeptSenders(): Set<string> {
 export function saveKeptSenders(senders: Set<string>): void {
   try {
     localStorage.setItem(KEPT_KEY, JSON.stringify([...senders].slice(-1000)));
+  } catch {
+    // sem armazenamento: só não lembra entre sessões
+  }
+}
+
+// ---- "Lembrar de novo em 30 dias": remetente fica fora das sugestões até a data
+const SNOOZED_KEY = 'anectta_astro_cleanup_snoozed_v1';
+export const CLEANUP_SNOOZE_DAYS = 30;
+
+export function loadSnoozedSenders(now = Date.now()): Map<string, number> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SNOOZED_KEY) || '{}');
+    const out = new Map<string, number>();
+    if (raw && typeof raw === 'object') {
+      for (const [k, v] of Object.entries(raw)) {
+        const until = Number(v);
+        if (Number.isFinite(until) && until > now) out.set(k.toLowerCase(), until);
+      }
+    }
+    return out;
+  } catch {
+    return new Map();
+  }
+}
+
+export function saveSnoozedSenders(snoozed: Map<string, number>): void {
+  try {
+    localStorage.setItem(SNOOZED_KEY, JSON.stringify(Object.fromEntries([...snoozed].slice(-1000))));
   } catch {
     // sem armazenamento: só não lembra entre sessões
   }

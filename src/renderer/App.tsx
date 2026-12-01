@@ -69,7 +69,7 @@ import {
   VIP_EVENT,
 } from './utils/vipContacts';
 import { useAstroAgenda } from './hooks/useAstroAgenda';
-import { AstroAgendaPanel } from './components/AstroAgendaPanel';
+import { AstroAgendaPanel, type CleanupRuleTarget } from './components/AstroAgendaPanel';
 import { removeServerDuplicates } from './utils/emailDedupe';
 import { pickNewArrivals, buildNewMailNotice } from './utils/newMailDetect';
 import { findFoldersDeletedOnServer } from './utils/serverFolderSync';
@@ -4016,6 +4016,7 @@ export const App: React.FC = () => {
     dismiss: dismissAstroItem,
     cleanup: astroCleanup,
     keepSender: keepAstroSender,
+    snoozeSender: snoozeAstroSender,
     daily: astroDaily,
   } = useAstroAgenda(emails, {
     enabled: settings.appearance?.astroAgendaEnabled ?? true,
@@ -4066,23 +4067,39 @@ export const App: React.FC = () => {
     await handleUnsubscribeEmail(full);
   };
 
-  const handleAstroRuleForSender = (s: CleanupSuggestion) => {
-    const n = s.inboxIds.length;
+  /** "os 12 e-mails" / "o e-mail" */
+  const astroEmailsLabel = (n: number) => (n === 1 ? 'o e-mail' : `os ${n} e-mails`);
+
+  const handleAstroRuleForSender = (s: CleanupSuggestion, target: CleanupRuleTarget) => {
+    const folderId: MailFolder = target.kind === 'folder' ? target.folder.id : target.kind;
+    const where =
+      target.kind === 'archive' ? 'Arquivados' : target.kind === 'trash' ? 'Itens Excluídos' : `a pasta "${target.folder.name}"`;
+    const verb = target.kind === 'archive' ? 'arquivar' : target.kind === 'trash' ? 'excluir' : 'mover';
+    // Na pasta de uma conta, só entram os e-mails dessa conta
+    const ids =
+      target.kind === 'folder'
+        ? s.inboxIds.filter((id) => {
+            const e = emailsRef.current.find((m) => m.id === id);
+            return e && (e.accountId || astroDefaultAccountId) === target.folder.accountId;
+          })
+        : s.inboxIds;
     if (
       !window.confirm(
-        `Criar uma regra para mandar os e-mails de ${s.senderEmail} direto para Arquivados?\n\n` +
-          `${n === 1 ? 'O e-mail que já está' : `Os ${n} e-mails que já estão`} na Caixa de Entrada também ${n === 1 ? 'será arquivado' : 'serão arquivados'}. ` +
+        `Criar uma regra para mandar os e-mails de ${s.senderEmail} direto para ${where}?\n\n` +
+          (ids.length > 0
+            ? `${ids.length === 1 ? 'O e-mail que já está' : `Os ${ids.length} e-mails que já estão`} na Caixa de Entrada também ${ids.length === 1 ? 'vai' : 'vão'} para lá. `
+            : '') +
           'Você pode editar ou apagar a regra em "Regras de e-mails".'
       )
     )
       return;
     const rule: MailRule = {
       id: `rule-astro-${Date.now()}`,
-      name: `Astro: arquivar e-mails de ${s.senderName}`,
+      name: `Astro: ${verb} e-mails de ${s.senderName}`,
       enabled: true,
       matchMode: 'all',
       conditions: [{ id: `cond-${Date.now()}`, field: 'sender', operator: 'equals', value: s.senderEmail }],
-      actions: { moveToFolder: 'archive' },
+      actions: { moveToFolder: folderId },
       createdAt: new Date().toISOString(),
     };
     setRules((prev) => {
@@ -4090,8 +4107,97 @@ export const App: React.FC = () => {
       saveMailRules(next);
       return next;
     });
-    handleMoveSelectedToFolder(s.inboxIds, 'archive');
-    showToast(`✓ Regra criada: os próximos e-mails de ${s.senderName} vão direto para Arquivados.`);
+    if (ids.length > 0) handleMoveSelectedToFolder(ids, folderId);
+    showToast(`✓ Regra criada: os próximos e-mails de ${s.senderName} vão direto para ${where}.`);
+  };
+
+  const handleAstroViewSender = (s: CleanupSuggestion) => {
+    setIsAstroPanelOpen(false);
+    setActiveModule('mail');
+    const accId = s.latest.accountId;
+    if (
+      settings.activeAccountId !== '__unified__' &&
+      accId &&
+      accId !== settings.activeAccountId &&
+      settings.accounts.some((a) => a.id === accId)
+    ) {
+      handleSelectAccount(accId);
+    }
+    setCurrentFolder('inbox');
+    setSelectedEmailIds([]);
+    setSearchQuery(s.senderEmail);
+  };
+
+  const handleAstroDeleteSender = (s: CleanupSuggestion) => {
+    const n = s.inboxIds.length;
+    if (!window.confirm(`Excluir ${astroEmailsLabel(n)} de ${s.senderName} (${s.senderEmail})?\n\n${n === 1 ? 'Ele vai' : 'Eles vão'} para Itens Excluídos.`)) return;
+    handleMoveSelectedToFolder(s.inboxIds, 'trash');
+  };
+
+  const handleAstroMarkSenderRead = (s: CleanupSuggestion) => {
+    const n = s.unreadIds.length;
+    if (n === 0) return;
+    const idSet = new Set(s.unreadIds);
+    setEmails((prev) => prev.map((e) => (idSet.has(e.id) && !e.isRead ? { ...e, isRead: true } : e)));
+    soundService.play('click');
+    showToast(`✓ ${n === 1 ? '1 e-mail marcado como lido' : `${n} e-mails marcados como lidos`} (${s.senderName}).`);
+  };
+
+  const handleAstroMoveSender = (s: CleanupSuggestion, folder: CustomFolder) => {
+    const ids = s.inboxIds.filter((id) => {
+      const e = emailsRef.current.find((m) => m.id === id);
+      return e && (e.accountId || astroDefaultAccountId) === folder.accountId;
+    });
+    if (ids.length === 0) {
+      showToast(`Nenhum e-mail de ${s.senderName} nesta conta para mover para "${folder.name}".`);
+      return;
+    }
+    if (!window.confirm(`Mover ${astroEmailsLabel(ids.length)} de ${s.senderName} para a pasta "${folder.name}"?`)) return;
+    handleMoveSelectedToFolder(ids, folder.id);
+  };
+
+  const handleAstroBlockSender = (s: CleanupSuggestion) => {
+    const n = s.inboxIds.length;
+    if (
+      !window.confirm(
+        `Bloquear ${s.senderEmail}?\n\n` +
+          `${n === 1 ? 'O e-mail que está' : `Os ${n} e-mails que estão`} na Caixa de Entrada e os próximos deste remetente vão para o Lixo eletrônico.`
+      )
+    )
+      return;
+    const sender = s.senderEmail.trim().toLowerCase();
+    setSpamSenders((prev) => (prev.includes(sender) ? prev : [...prev, sender]));
+    // Bloqueado deixa de ser confiável (senão voltaria para a Caixa de Entrada)
+    setSettings((prev) => {
+      const list = prev.security.trustedSenders || [];
+      const next = list.filter((entry) => !senderInList(sender, [entry]));
+      if (next.length === list.length) return prev;
+      const updated: AppSettings = { ...prev, security: { ...prev.security, trustedSenders: next } };
+      persistSettings(updated);
+      return updated;
+    });
+    const idSet = new Set(s.inboxIds);
+    setEmails((prev) => prev.map((e) => (idSet.has(e.id) ? { ...e, folder: 'junk' } : e)));
+    soundService.play('click');
+    showToast(`✓ ${s.senderEmail} bloqueado: ${n === 1 ? '1 e-mail movido' : `${n} e-mails movidos`} para o Lixo eletrônico.`);
+  };
+
+  const handleAstroSnoozeSender = (s: CleanupSuggestion) => {
+    snoozeAstroSender(s.senderEmail);
+    showToast(`Tudo bem: o Astro volta a sugerir ${s.senderName} daqui a 30 dias.`);
+  };
+
+  const handleAstroArchiveSenders = (list: CleanupSuggestion[]) => {
+    const ids = list.flatMap((s) => s.inboxIds);
+    if (ids.length === 0) return;
+    const names = list.map((s) => `• ${s.senderName} (${s.inboxIds.length})`).join('\n');
+    if (
+      !window.confirm(
+        `Arquivar ${astroEmailsLabel(ids.length)} de ${list.length === 1 ? '1 remetente' : `${list.length} remetentes`}?\n\n${names}\n\nEles saem da Caixa de Entrada e ficam em Arquivados.`
+      )
+    )
+      return;
+    handleMoveSelectedToFolder(ids, 'archive');
   };
 
   /** Remetentes confiáveis: adiciona a partir do e-mail aberto ("Sempre exibir deste remetente"). */
@@ -6131,10 +6237,18 @@ export const App: React.FC = () => {
           vipList={[...vips]}
           onMakeVip={handleToggleVip}
           onDismissVip={handleDismissVipSuggestion}
+          customFolders={customFolders}
+          onViewSender={handleAstroViewSender}
           onArchiveSender={handleAstroArchiveSender}
+          onDeleteSender={handleAstroDeleteSender}
+          onMarkSenderRead={handleAstroMarkSenderRead}
+          onMoveSender={handleAstroMoveSender}
           onUnsubscribeSender={(s) => void handleAstroUnsubscribeSender(s)}
           onRuleForSender={handleAstroRuleForSender}
+          onBlockSender={handleAstroBlockSender}
+          onSnoozeSender={handleAstroSnoozeSender}
           onKeepSender={(s) => keepAstroSender(s.senderEmail)}
+          onArchiveSenders={handleAstroArchiveSenders}
           onClose={() => setIsAstroPanelOpen(false)}
           onOpen={(e) => {
             setIsAstroPanelOpen(false);

@@ -71,6 +71,20 @@ describe('Sugestão de limpeza', () => {
     expect(suggest([...mantido, ...noArquivo], new Set(['news@site.com']))).toEqual([]);
   });
 
+  it('conta os não lidos de cada remetente', () => {
+    const r = suggest([...many(6, { senderEmail: 'a@x.com' }), mail({ senderEmail: 'a@x.com', isRead: true, dateStr: daysAgo(60) })]);
+    expect(r[0].inboxIds).toHaveLength(7);
+    expect(r[0].unreadIds).toHaveLength(6);
+  });
+
+  it('"Lembrar em 30 dias" esconde o remetente só até a data', () => {
+    const loja = many(6, { senderEmail: 'a@x.com' });
+    const ate = (d: number) => new Map([['a@x.com', NOW.getTime() + d * 86_400_000]]);
+    const opts = { myAddresses: [ME], now: NOW };
+    expect(computeCleanupSuggestions(loja, { ...opts, snoozedSenders: ate(10) })).toEqual([]);
+    expect(computeCleanupSuggestions(loja, { ...opts, snoozedSenders: ate(-1) })).toHaveLength(1);
+  });
+
   it('ordena pelos que mais mandam', () => {
     const r = suggest([...many(5, { senderEmail: 'a@x.com' }), ...many(9, { senderEmail: 'b@x.com' })]);
     expect(r.map((s) => s.senderEmail)).toEqual(['b@x.com', 'a@x.com']);

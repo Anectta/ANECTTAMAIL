@@ -1,21 +1,27 @@
 import React from 'react';
 import {
+  AlarmClock,
   Archive,
+  Ban,
   BellRing,
   CheckCircle2,
   Eye,
   Filter,
+  FolderInput,
+  MailOpen,
   MailX,
   MessageCircleQuestion,
   Reply,
   Send,
   Sparkles,
   Star,
+  Trash2,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import { NotifierMascot } from './NotifierMascot';
 import { soundService } from '@/services/soundService';
-import type { EmailItem } from '@/types/email';
+import type { CustomFolder, EmailItem } from '@/types/email';
 import { ageLabel, type AgendaItem, type AstroAgenda } from '../utils/astroAgenda';
 import type { CleanupSuggestion } from '../utils/astroCleanup';
 import type { VipSuggestion } from '../utils/vipContacts';
@@ -45,10 +51,22 @@ interface Props {
   onReply: (email: EmailItem) => void;
   onFollowUp: (email: EmailItem) => void;
   onDismiss: (id: string) => void;
+  /** Sugestões de limpeza: cada ação recebe o remetente sugerido (as que mexem em e-mails pedem confirmação no App). */
+  onViewSender: (s: CleanupSuggestion) => void;
   onArchiveSender: (s: CleanupSuggestion) => void;
+  onDeleteSender: (s: CleanupSuggestion) => void;
+  onMarkSenderRead: (s: CleanupSuggestion) => void;
+  onMoveSender: (s: CleanupSuggestion, folder: CustomFolder) => void;
   onUnsubscribeSender: (s: CleanupSuggestion) => void;
-  onRuleForSender: (s: CleanupSuggestion) => void;
+  /** Regra para os próximos e-mails: arquivar, excluir ou mover para uma pasta. */
+  onRuleForSender: (s: CleanupSuggestion, target: CleanupRuleTarget) => void;
+  onBlockSender: (s: CleanupSuggestion) => void;
+  onSnoozeSender: (s: CleanupSuggestion) => void;
   onKeepSender: (s: CleanupSuggestion) => void;
+  /** "Arquivar marcados": vários remetentes de uma vez. */
+  onArchiveSenders: (list: CleanupSuggestion[]) => void;
+  /** Pastas criadas pelo usuário (para "Mover" e para a regra). */
+  customFolders?: CustomFolder[];
   vipSuggestions?: VipSuggestion[];
   vipList?: string[];
   /** Marca ou desmarca como VIP. */
@@ -56,6 +74,197 @@ interface Props {
   onDismissVip?: (email: string) => void;
   onOpenDaily?: () => void;
 }
+
+/** Destino da regra criada a partir de uma sugestão de limpeza. */
+export type CleanupRuleTarget = { kind: 'archive' } | { kind: 'trash' } | { kind: 'folder'; folder: CustomFolder };
+
+const CLEAN_TONES = {
+  view: '#38bdf8',
+  archive: '#2ec4b6',
+  trash: '#f05a8d',
+  read: '#5b9cf6',
+  move: '#facc15',
+  unsub: '#a78bfa',
+  rule: '#818cf8',
+  block: '#f97316',
+  snooze: '#94a3b8',
+  keep: '#22c55e',
+} as const;
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.replace('#', String(n)));
+
+/** Cartão de uma sugestão de limpeza: só ícones, com o número de e-mails embaixo dos que mexem em e-mails. */
+const CleanupCard: React.FC<{
+  s: CleanupSuggestion;
+  checked: boolean;
+  showCheckbox: boolean;
+  onToggleChecked: () => void;
+  folders: CustomFolder[];
+  onView: (s: CleanupSuggestion) => void;
+  onArchive: (s: CleanupSuggestion) => void;
+  onDelete: (s: CleanupSuggestion) => void;
+  onMarkRead: (s: CleanupSuggestion) => void;
+  onMove: (s: CleanupSuggestion, folder: CustomFolder) => void;
+  onUnsubscribe: (s: CleanupSuggestion) => void;
+  onRule: (s: CleanupSuggestion, target: CleanupRuleTarget) => void;
+  onBlock: (s: CleanupSuggestion) => void;
+  onSnooze: (s: CleanupSuggestion) => void;
+  onKeep: (s: CleanupSuggestion) => void;
+}> = ({ s, checked, showCheckbox, onToggleChecked, folders, ...on }) => {
+  // Escolha que abre embaixo dos ícones: pasta para mover, ou o que a regra faz
+  const [menu, setMenu] = React.useState<null | 'move' | 'rule' | 'rule-folder'>(null);
+  const total = s.inboxIds.length;
+  const unread = s.unreadIds.length;
+  const name = s.senderName || s.senderEmail;
+  const toggleMenu = (m: 'move' | 'rule') => {
+    soundService.play('click');
+    setMenu((prev) => (prev === m || (m === 'rule' && prev === 'rule-folder') ? null : m));
+  };
+
+  const tile = (p: {
+    tone: keyof typeof CLEAN_TONES;
+    icon: LucideIcon;
+    tip: string;
+    onClick: () => void;
+    count?: number;
+    active?: boolean;
+    disabled?: boolean;
+  }) => (
+    <button
+      type="button"
+      onClick={p.onClick}
+      disabled={p.disabled}
+      className={`astro-clean-tile${p.active ? ' is-active' : ''}`}
+      style={{ ['--c' as string]: CLEAN_TONES[p.tone] } as React.CSSProperties}
+      title={p.tip}
+      aria-label={p.tip}
+    >
+      <p.icon className="w-[19px] h-[19px]" />
+      <span className="astro-clean-count">{p.count ?? ''}</span>
+    </button>
+  );
+
+  const chip = (label: string, onClick: () => void, key?: string) => (
+    <button
+      key={key || label}
+      type="button"
+      onClick={onClick}
+      className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+    >
+      {label}
+    </button>
+  );
+  const folderChips = (pick: (f: CustomFolder) => void) =>
+    folders.length > 0 ? (
+      folders.map((f) => chip(f.name, () => pick(f), f.id))
+    ) : (
+      <span className="text-[11px] text-slate-500">
+        Nenhuma pasta criada nesta conta. Crie uma na barra lateral (botão direito na conta).
+      </span>
+    );
+
+  return (
+    <li className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2">
+      <div className="flex items-start gap-2 min-w-0">
+        {showCheckbox && (
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={onToggleChecked}
+            className="mt-0.5 shrink-0 accent-teal-500 cursor-pointer"
+            title="Incluir em “Arquivar marcados”"
+            aria-label={`Incluir ${name} em Arquivar marcados`}
+          />
+        )}
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-slate-100 truncate">{name}</p>
+          <p className="text-[11px] text-slate-500 truncate">{s.senderEmail}</p>
+          <p className="text-[11px] text-slate-300 mt-0.5">
+            {s.count} e-mails nos últimos 30 dias, {s.opened === 0 ? 'nenhum aberto' : `só ${s.opened} aberto`}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex items-start gap-0.5 flex-wrap">
+        {tile({ tone: 'view', icon: Eye, count: total, tip: `Ver ${plural(total, 'o e-mail', 'os # e-mails')} de ${name}`, onClick: () => on.onView(s) })}
+        {tile({ tone: 'archive', icon: Archive, count: total, tip: `Arquivar ${plural(total, 'o e-mail', 'os # e-mails')} de ${name}`, onClick: () => on.onArchive(s) })}
+        {tile({ tone: 'trash', icon: Trash2, count: total, tip: `Excluir ${plural(total, 'o e-mail', 'os # e-mails')} de ${name} (vão para Itens Excluídos)`, onClick: () => on.onDelete(s) })}
+        {tile({
+          tone: 'read',
+          icon: MailOpen,
+          count: unread,
+          disabled: unread === 0,
+          tip: unread === 0 ? 'Todos já estão lidos' : `Marcar ${plural(unread, 'o não lido', 'os # não lidos')} como ${unread === 1 ? 'lido' : 'lidos'}`,
+          onClick: () => on.onMarkRead(s),
+        })}
+        {tile({ tone: 'move', icon: FolderInput, count: total, active: menu === 'move', tip: `Mover ${plural(total, 'o e-mail', 'os # e-mails')} para uma pasta`, onClick: () => toggleMenu('move') })}
+        {s.canUnsubscribe &&
+          tile({ tone: 'unsub', icon: MailX, tip: `Cancelar a inscrição de ${name}`, onClick: () => on.onUnsubscribe(s) })}
+        {tile({
+          tone: 'rule',
+          icon: Filter,
+          active: menu === 'rule' || menu === 'rule-folder',
+          tip: 'Criar regra para os próximos e-mails (arquivar, excluir ou mover)',
+          onClick: () => toggleMenu('rule'),
+        })}
+        {tile({ tone: 'block', icon: Ban, tip: `Bloquear ${s.senderEmail}: os e-mails vão para o Lixo eletrônico`, onClick: () => on.onBlock(s) })}
+        <span className="flex-1" />
+        <span className="w-px h-7 bg-slate-700/80 mx-1.5 mt-1 self-start" aria-hidden="true" />
+        {tile({
+          tone: 'snooze',
+          icon: AlarmClock,
+          tip: 'Lembrar de novo em 30 dias',
+          onClick: () => {
+            soundService.play('click');
+            on.onSnooze(s);
+          },
+        })}
+        {tile({
+          tone: 'keep',
+          icon: CheckCircle2,
+          tip: 'Manter: não sugerir mais este remetente',
+          onClick: () => {
+            soundService.play('click');
+            on.onKeep(s);
+          },
+        })}
+      </div>
+
+      {menu === 'move' && (
+        <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-800">
+          <span className="text-[11px] text-slate-400 mr-0.5">Mover para:</span>
+          {folderChips((f) => {
+            setMenu(null);
+            on.onMove(s, f);
+          })}
+        </div>
+      )}
+      {menu === 'rule' && (
+        <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-800">
+          <span className="text-[11px] text-slate-400 mr-0.5">Os próximos e-mails:</span>
+          {chip('Arquivar', () => {
+            setMenu(null);
+            on.onRule(s, { kind: 'archive' });
+          })}
+          {chip('Excluir', () => {
+            setMenu(null);
+            on.onRule(s, { kind: 'trash' });
+          })}
+          {chip('Mover para uma pasta…', () => setMenu('rule-folder'))}
+        </div>
+      )}
+      {menu === 'rule-folder' && (
+        <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-800">
+          <span className="text-[11px] text-slate-400 mr-0.5">Os próximos e-mails vão para:</span>
+          {folderChips((f) => {
+            setMenu(null);
+            on.onRule(s, { kind: 'folder', folder: f });
+          })}
+        </div>
+      )}
+    </li>
+  );
+};
 
 const recipientLabel = (raw: string) => {
   const first = (raw || '').split(/[,;]/)[0].trim();
@@ -77,10 +286,18 @@ export const AstroAgendaPanel: React.FC<Props> = ({
   onReply,
   onFollowUp,
   onDismiss,
+  onViewSender,
   onArchiveSender,
+  onDeleteSender,
+  onMarkSenderRead,
+  onMoveSender,
   onUnsubscribeSender,
   onRuleForSender,
+  onBlockSender,
+  onSnoozeSender,
   onKeepSender,
+  onArchiveSenders,
+  customFolders = [],
   vipSuggestions = [],
   vipList = [],
   onMakeVip,
@@ -101,6 +318,9 @@ export const AstroAgendaPanel: React.FC<Props> = ({
     defaultAccountId
   );
   const total = needsReply.length + awaitingAnswer.length + cleanup.length + vipSuggestions.length;
+  // "Arquivar marcados": todos começam marcados (guarda só os que o usuário desmarcou)
+  const [uncheckedCleanup, setUncheckedCleanup] = React.useState<Set<string>>(() => new Set());
+  const checkedCleanup = cleanup.filter((s) => !uncheckedCleanup.has(s.senderEmail));
   const moreNote = (count: number) =>
     count > VISIBLE_ITEMS ? (
       <p className="text-[11px] text-slate-500 text-center">
@@ -301,65 +521,54 @@ export const AstroAgendaPanel: React.FC<Props> = ({
 
           {cleanup.length > 0 && (
             <section className="space-y-2">
-              <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-teal-300">
-                <Sparkles className="w-3.5 h-3.5" />
-                Sugestões de limpeza ({cleanup.length})
-              </h3>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-teal-300">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Sugestões de limpeza ({cleanup.length})
+                </h3>
+                {cleanup.length > 1 && (
+                  <button
+                    type="button"
+                    disabled={checkedCleanup.length === 0}
+                    onClick={() => onArchiveSenders(checkedCleanup)}
+                    className={`${smallBtn} bg-teal-600/90 hover:bg-teal-500 text-white border-teal-500/40 disabled:opacity-40 disabled:cursor-default`}
+                    title="Arquivar os e-mails de todos os remetentes marcados"
+                  >
+                    <Archive className="w-3.5 h-3.5" />
+                    Arquivar marcados ({checkedCleanup.length} {checkedCleanup.length === 1 ? 'remetente' : 'remetentes'})
+                  </button>
+                )}
+              </div>
               <p className="text-[11px] text-slate-500">
                 Remetentes que mandam vários e-mails que você não abre. Nada é feito sem a sua confirmação.
               </p>
               <ul className="space-y-2">
                 {cleanup.map((s) => (
-                  <li key={s.senderEmail} className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-100 truncate">{s.senderName}</p>
-                      <p className="text-[11px] text-slate-500 truncate">{s.senderEmail}</p>
-                      <p className="text-[11px] text-slate-300 mt-0.5">
-                        {s.count} e-mails nos últimos 30 dias, {s.opened === 0 ? 'nenhum aberto' : `só ${s.opened} aberto`}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => onArchiveSender(s)}
-                        className={`${smallBtn} bg-teal-600/90 hover:bg-teal-500 text-white border-teal-500/40`}
-                      >
-                        <Archive className="w-3.5 h-3.5" />
-                        Arquivar todos ({s.inboxIds.length})
-                      </button>
-                      {s.canUnsubscribe && (
-                        <button
-                          type="button"
-                          onClick={() => onUnsubscribeSender(s)}
-                          className={`${smallBtn} bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700`}
-                        >
-                          <MailX className="w-3.5 h-3.5" />
-                          Cancelar inscrição
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onRuleForSender(s)}
-                        className={`${smallBtn} bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700`}
-                        title="Os próximos e-mails deste remetente vão direto para o Arquivo"
-                      >
-                        <Filter className="w-3.5 h-3.5" />
-                        Criar regra
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          soundService.play('click');
-                          onKeepSender(s);
-                        }}
-                        className={`${smallBtn} text-slate-400 hover:text-slate-200 border-transparent`}
-                        title="Não sugerir mais este remetente"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Manter
-                      </button>
-                    </div>
-                  </li>
+                  <CleanupCard
+                    key={s.senderEmail}
+                    s={s}
+                    checked={!uncheckedCleanup.has(s.senderEmail)}
+                    showCheckbox={cleanup.length > 1}
+                    onToggleChecked={() =>
+                      setUncheckedCleanup((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(s.senderEmail)) next.delete(s.senderEmail);
+                        else next.add(s.senderEmail);
+                        return next;
+                      })
+                    }
+                    folders={customFolders.filter((f) => f.accountId === (s.latest.accountId || defaultAccountId))}
+                    onView={onViewSender}
+                    onArchive={onArchiveSender}
+                    onDelete={onDeleteSender}
+                    onMarkRead={onMarkSenderRead}
+                    onMove={onMoveSender}
+                    onUnsubscribe={onUnsubscribeSender}
+                    onRule={onRuleForSender}
+                    onBlock={onBlockSender}
+                    onSnooze={onSnoozeSender}
+                    onKeep={onKeepSender}
+                  />
                 ))}
               </ul>
             </section>
