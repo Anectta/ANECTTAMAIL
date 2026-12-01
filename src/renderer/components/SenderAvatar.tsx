@@ -55,7 +55,7 @@ export const SenderAvatar: React.FC<SenderAvatarProps> = ({
         </div>
       ) : (
         <div
-          className="w-full h-full rounded-xl flex items-center justify-center font-bold text-xs tracking-wider border border-brand-500/30 text-white shadow-sm"
+          className={`w-full h-full ${size < 30 ? 'rounded-lg text-[9px] tracking-normal' : 'rounded-xl text-xs tracking-wider'} flex items-center justify-center font-bold border border-brand-500/30 text-white shadow-sm`}
           style={{
             background: 'var(--accent-gradient, linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%))',
           }}

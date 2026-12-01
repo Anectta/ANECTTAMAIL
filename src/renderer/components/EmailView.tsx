@@ -2231,13 +2231,38 @@ export const EmailView: React.FC<EmailViewProps> = ({
 
           {/* Sender & Recipient Profile */}
           <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center space-x-3.5 min-w-0">
-              <SenderAvatar
-                name={email.sender}
-                email={email.senderEmail || email.sender}
-                avatar={email.avatar}
-                size={46}
-              />
+            <div className="flex items-start space-x-3 min-w-0">
+              {/* Avatar e, abaixo, o VIP (compacto; acompanha o zoom da tela) */}
+              <div className="flex flex-col items-center gap-1 shrink-0 pt-0.5">
+                <SenderAvatar
+                  name={email.sender}
+                  email={email.senderEmail || email.sender}
+                  avatar={email.avatar}
+                  size={28}
+                />
+                {email.senderEmail && onToggleVip && !['sent', 'drafts', 'outbox'].includes(String(email.folder)) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundService.play('click');
+                      onToggleVip(email.senderEmail);
+                    }}
+                    title={
+                      isVipSender
+                        ? `Tirar ${email.senderEmail} dos contatos VIP`
+                        : `Marcar ${email.senderEmail} como VIP: os e-mails vão para o topo dos Prioritários`
+                    }
+                    aria-label={isVipSender ? 'Tirar dos VIPs' : 'Marcar como VIP'}
+                    className={`inline-flex items-center justify-center px-1.5 py-[1px] rounded-md text-[9.5px] leading-tight font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                      isVipSender
+                        ? 'bg-amber-400/20 text-amber-300 border-amber-400/40 hover:bg-amber-400/30'
+                        : 'bg-slate-800/60 text-slate-400 border-slate-700 hover:text-amber-300 hover:border-amber-400/40'
+                    }`}
+                  >
+                    {isVipSender ? '★ VIP' : '☆ VIP'}
+                  </button>
+                )}
+              </div>
               <div className="min-w-0">
                 <div className="flex items-center space-x-2 flex-wrap">
                   <span className="text-sm font-bold text-slate-200">
@@ -2301,27 +2326,6 @@ export const EmailView: React.FC<EmailViewProps> = ({
               </div>
             </div>
 
-            {email.senderEmail && onToggleVip && !['sent', 'drafts', 'outbox'].includes(String(email.folder)) && (
-              <button
-                type="button"
-                onClick={() => {
-                  soundService.play('click');
-                  onToggleVip(email.senderEmail);
-                }}
-                title={
-                  isVipSender
-                    ? `Tirar ${email.senderEmail} dos contatos VIP`
-                    : `Marcar ${email.senderEmail} como VIP: os e-mails vão para o topo dos Prioritários`
-                }
-                className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer shrink-0 ${
-                  isVipSender
-                    ? 'bg-amber-400/20 text-amber-300 border-amber-400/40 hover:bg-amber-400/30'
-                    : 'bg-slate-800/60 text-slate-300 border-slate-700 hover:text-amber-300 hover:border-amber-400/40'
-                }`}
-              >
-                <span>{isVipSender ? '⭐ VIP' : '☆ Marcar VIP'}</span>
-              </button>
-            )}
           </div>
         </div>
 

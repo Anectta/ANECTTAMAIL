@@ -1716,37 +1716,35 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                 : 'bg-slate-900/70 hover:bg-slate-900 border-slate-800/90 hover:border-slate-700'
                             }`}
                           >
-                          {/* Checkbox de seleção múltipla */}
-                          {onToggleSelectId && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onToggleSelectId(email.id);
-                              }}
-                              title={isChecked ? 'Desmarcar e-mail' : 'Selecionar e-mail'}
-                              className={`shrink-0 mt-2 transition-opacity ${
-                                isChecked || selectedIds.length > 0
-                                  ? 'opacity-100'
-                                  : 'opacity-0 group-hover/card:opacity-100'
-                              }`}
-                            >
-                              {isChecked ? (
-                                <CheckSquare className="w-4 h-4 text-brand-400" />
-                              ) : (
-                                <Square className="w-4 h-4 text-slate-500 hover:text-slate-300" />
-                              )}
-                            </button>
-                          )}
-
-                          {/* Sender Avatar */}
-                          <div className="shrink-0 pt-0.5">
+                          {/* Avatar (40% menor) e, abaixo dele, a caixa de seleção múltipla */}
+                          <div className="shrink-0 pt-0.5 flex flex-col items-center gap-1.5">
                             <SenderAvatar
                               name={avatarName}
                               email={avatarEmail}
                               avatar={firstTo ? undefined : email.avatar}
-                              size={36}
+                              size={22}
                             />
+                            {onToggleSelectId && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onToggleSelectId(email.id);
+                                }}
+                                title={isChecked ? 'Desmarcar e-mail' : 'Selecionar e-mail'}
+                                className={`transition-opacity ${
+                                  isChecked || selectedIds.length > 0
+                                    ? 'opacity-100'
+                                    : 'opacity-0 group-hover/card:opacity-100'
+                                }`}
+                              >
+                                {isChecked ? (
+                                  <CheckSquare className="w-4 h-4 text-brand-400" />
+                                ) : (
+                                  <Square className="w-4 h-4 text-slate-500 hover:text-slate-300" />
+                                )}
+                              </button>
+                            )}
                           </div>
 
                           {/* Email Content Info */}
