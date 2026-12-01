@@ -785,8 +785,48 @@ export const EmailView: React.FC<EmailViewProps> = ({
     replyToSuspicious: replyRisk.level === 'warn',
   });
   if (!email) {
+    // Sem e-mail aberto (ex.: logo ao abrir o app): a barra de ações já aparece, com os botões
+    // apagados até o usuário escolher uma mensagem.
+    const idleTile = (tone: ActionTone, label: string, icon: React.ReactNode) => {
+      const tile = actionTile(tone);
+      return (
+        <button
+          type="button"
+          disabled
+          {...tile}
+          className={`${tile.className} action-tile-idle`}
+          title="Escolha um e-mail na lista para usar esta ação"
+          aria-label={label}
+        >
+          {icon}
+          <span className="action-tile-label">{label}</span>
+        </button>
+      );
+    };
     return (
-      <main className="flex-1 bg-slate-950 flex flex-col items-center justify-center text-slate-500 p-8 select-text">
+      <main className="flex-1 bg-slate-950 flex flex-col h-full overflow-hidden select-text">
+        <div
+          ref={actionBarRef}
+          data-mode={actionBarMode}
+          className={`email-action-bar is-labeled${actionBarMode !== 'full' ? ' is-compact' : ''} border-b border-slate-800/80 ${actionBarMode === 'full' ? 'px-5' : 'px-3'} py-2.5 flex items-start gap-3 flex-wrap shrink-0 bg-slate-950/60`}
+        >
+          <div className={`flex ${actionGroupClass}`}>
+            {idleTile('teal', 'Responder', <Reply className={ACTION_ICON} />)}
+            {idleTile('blue', 'Responder a todos', <ReplyAll className={ACTION_ICON} />)}
+            {idleTile('violet', 'Encaminhar', <Forward className={ACTION_ICON} />)}
+          </div>
+          <div className={`ml-auto flex ${actionGroupClass}`}>
+            {idleTile('rose', 'Excluir', <FilledTrash className={ACTION_ICON} />)}
+            {idleTile('blue', 'Imprimir', <FilledPrinter className={ACTION_ICON} />)}
+            {idleTile('orange', 'Spam', <FilledOctagonAlert className={ACTION_ICON} />)}
+            {idleTile('sky', 'Traduzir', <Languages className={ACTION_ICON} />)}
+            {idleTile('indigo', 'Contato', <UserPlus className={ACTION_ICON} />)}
+          </div>
+          <div className="relative flex items-center">
+            {idleTile('slate', 'Mais', <MoreActionsDotsIcon />)}
+          </div>
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center text-slate-500 p-8">
         <svg
           width="136"
           height="114"
@@ -826,6 +866,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
             </button>
           </div>
         )}
+        </div>
       </main>
     );
   }

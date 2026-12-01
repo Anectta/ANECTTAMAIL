@@ -1573,6 +1573,11 @@ html body .action-tile.is-active {
   background-color: color-mix(in srgb, var(--tile-color) 16%, transparent) !important;
   box-shadow: none !important;
 }
+/* Barra sem e-mail aberto: botões apagados até escolher uma mensagem */
+html body .action-tile.action-tile-idle:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 /* Temas claros: botão sem friso (:is com id inexistente só aumenta a prioridade) */
 .clean-white :is(.action-tile, #action-tile-prioridade) {
   background-color: transparent !important;
