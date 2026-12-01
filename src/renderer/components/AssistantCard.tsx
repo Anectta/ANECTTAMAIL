@@ -19,23 +19,24 @@ import { NotifierMascot } from './NotifierMascot';
 import { buildInsights, DateMention } from '../utils/assistantInsights';
 import { soundService } from '@/services/soundService';
 
-const COLLAPSED_KEY = 'anectta_assistant_collapsed';
+/**
+ * Astro recolhido (vale para o selo do cabeçalho e para o quadro).
+ * Toda vez que o app abre, o Astro começa minimizado; se o usuário abrir o
+ * quadro, ele continua aberto entre um e-mail e outro até o app fechar.
+ */
+let assistantCollapsed = true;
 
-/** Astro recolhido (vale para o selo do cabeçalho e para o quadro). */
-export const readAssistantCollapsed = () => {
-  try {
-    return localStorage.getItem(COLLAPSED_KEY) === '1';
-  } catch {
-    return false;
-  }
-};
+export const readAssistantCollapsed = () => assistantCollapsed;
 export const saveAssistantCollapsed = (v: boolean) => {
-  try {
-    localStorage.setItem(COLLAPSED_KEY, v ? '1' : '0');
-  } catch {
-    /* preferência só desta máquina */
-  }
+  assistantCollapsed = v;
 };
+
+// Preferência antiga gravada entre aberturas do app: não é mais usada.
+try {
+  localStorage.removeItem('anectta_assistant_collapsed');
+} catch {
+  /* sem armazenamento local */
+}
 
 interface AssistantCardProps {
   email: EmailItem;
