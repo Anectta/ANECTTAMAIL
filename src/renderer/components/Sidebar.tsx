@@ -265,8 +265,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
     parentFolder?: MailFolder;
   } | null>(null);
 
+  // Ao abrir o app, só a primeira conta da lista começa expandida; as demais
+  // ficam recolhidas até o usuário abri-las.
   const isAccExpanded = (accId: string) => {
-    return expandedAccounts[accId] !== undefined ? expandedAccounts[accId] : true;
+    if (expandedAccounts[accId] !== undefined) return expandedAccounts[accId];
+    return accId === accountList[0]?.id;
   };
 
   const toggleAccountExpanded = (accId: string) => {
