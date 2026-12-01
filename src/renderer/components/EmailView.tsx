@@ -1817,7 +1817,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
               })()}
             </div>
             {/* Direita: prioridade e hora; abaixo, o Astro recolhido (sempre neste canto) */}
-            <div className="ml-auto flex flex-col items-end gap-1.5 min-w-0 max-w-full">
+            <div className="ml-auto flex flex-col items-center gap-1 min-w-0 max-w-full">
             <div className="flex items-center space-x-2">
               <span className="px-1.5 py-px rounded-sm text-[7px] leading-tight font-semibold uppercase tracking-wider bg-brand-500/15 text-brand-400 border border-brand-500/30">
                 {/* Selo de prioridade (compacto) */}
@@ -1921,7 +1921,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
               </span>
             </div>
             {astroVisible && astroCollapsed && (
-              <div className="w-[min(380px,100%)] flex justify-end min-w-0">
+              <div className="flex justify-center min-w-0">
                 <AssistantChip
                   email={email}
                   replyStatus={astroReplyStatus(astroDecision)}
