@@ -53,7 +53,7 @@ import {
 import { CustomFolder, EmailItem, MailFolder } from '@/types/email';
 import { SenderAvatar } from './SenderAvatar';
 import { AssistantCard } from './AssistantCard';
-import { AstroReplySuggestion } from './AstroReplySuggestion';
+import { AstroReplySuggestion, astroReplyStatus, useAstroDecision } from './AstroReplySuggestion';
 import type { AstroDecisionView } from '../../types/electron';
 import { adaptHtmlForDark, isSimpleEmailHtml } from '../utils/smartDarkEmail';
 import {
@@ -772,6 +772,15 @@ export const EmailView: React.FC<EmailViewProps> = ({
     return <File className="w-4 h-4 text-brand-400 shrink-0" />;
   };
 
+  // Astro Respostas Inteligentes: decisão do e-mail aberto (mostrada dentro do quadro do Astro)
+  const astroDecision = useAstroDecision({
+    email,
+    accountEmail: astroAccountEmail,
+    myAddresses: astroMyAddresses,
+    senderBlocked: Boolean(email && blockBlockedSenders && getSenderBlockRule?.(email.senderEmail)),
+    phishingDanger: phishingReport.level === 'danger',
+    replyToSuspicious: replyRisk.level === 'warn',
+  });
   if (!email) {
     return (
       <main className="flex-1 bg-slate-950 flex flex-col items-center justify-center text-slate-500 p-8 select-text">
@@ -1805,8 +1814,8 @@ export const EmailView: React.FC<EmailViewProps> = ({
               })()}
             </div>
             <div className="flex items-center space-x-2">
-              <span className="px-1 py-px rounded-sm text-[5.5px] leading-tight font-semibold uppercase tracking-wider bg-brand-500/15 text-brand-400 border border-brand-500/30">
-                {/* Selo de prioridade: metade do tamanho anterior */}
+              <span className="px-1.5 py-px rounded-sm text-[7px] leading-tight font-semibold uppercase tracking-wider bg-brand-500/15 text-brand-400 border border-brand-500/30">
+                {/* Selo de prioridade (compacto) */}
                 {email.priority === 'high' ? 'Prioridade Alta' : 'Normal'}
               </span>
               {((email.trackingEnabled || email.requestReadReceipt) &&
@@ -2428,8 +2437,8 @@ export const EmailView: React.FC<EmailViewProps> = ({
           </div>
         )}
 
-        {/* Astro (resumo rápido local + ações) */}
-        {showAssistant && !['drafts', 'sent', 'outbox'].includes(String(email.folder)) && (
+        {/* Astro num quadro só: resumo rápido + situação da resposta (Respostas Inteligentes) */}
+        {showAssistant && !['drafts', 'sent', 'outbox'].includes(String(email.folder)) ? (
           <AssistantCard
             email={email}
             wide
@@ -2437,21 +2446,32 @@ export const EmailView: React.FC<EmailViewProps> = ({
             onCreateEvent={onAssistantCreateEvent}
             onCreateReminder={onAssistantCreateReminder}
             onHide={onHideAssistant}
+            replyStatus={astroReplyStatus(astroDecision)}
+            onUseReplyDraft={astroDecision && onUseAstroDraft ? () => onUseAstroDraft(email, astroDecision) : undefined}
+            replySection={
+              astroDecision ? (
+                <AstroReplySuggestion
+                  email={email}
+                  accountEmail={astroAccountEmail}
+                  decision={astroDecision}
+                  onUseDraft={onUseAstroDraft}
+                  onOpenEmailById={onOpenEmailById}
+                  embedded
+                />
+              ) : null
+            }
+          />
+        ) : (
+          // Resumo do Astro desligado: a sugestão de resposta aparece sozinha
+          <AstroReplySuggestion
+            email={email}
+            accountEmail={astroAccountEmail}
+            decision={astroDecision}
+            onUseDraft={onUseAstroDraft}
+            onOpenEmailById={onOpenEmailById}
+            wide
           />
         )}
-
-        {/* Astro Respostas Inteligentes: sugestão com selo de transparência (só onde a opção está ligada) */}
-        <AstroReplySuggestion
-          email={email}
-          accountEmail={astroAccountEmail}
-          myAddresses={astroMyAddresses}
-          senderBlocked={Boolean(senderBlockRule)}
-          phishingDanger={phishingReport.level === 'danger'}
-          replyToSuspicious={replyRisk.level === 'warn'}
-          onUseDraft={onUseAstroDraft}
-          onOpenEmailById={onOpenEmailById}
-          wide
-        />
 
         {/* Cartão Interativo de Convite de Reunião (.ics / RSVP) */}
         {email.calendarInvite && (

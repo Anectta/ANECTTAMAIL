@@ -39,7 +39,20 @@ interface AssistantCardProps {
   wide?: boolean;
   /** Ícones do Escudo Anectta, à direita das ações rápidas. */
   sideActions?: React.ReactNode;
+  /** Astro Respostas Inteligentes: situação da resposta (na linha recolhida e no cabeçalho). */
+  replyStatus?: { label: string; tone: 'amber' | 'emerald' | 'slate' } | null;
+  /** Rascunho pronto: botão "Usar rascunho" na linha recolhida. */
+  onUseReplyDraft?: () => void;
+  /** Seção "Resposta" (aberto), abaixo das ações rápidas. */
+  replySection?: React.ReactNode;
 }
+
+const REPLY_TONE = {
+  amber: 'bg-amber-500/15 text-amber-200 border-amber-500/40',
+  emerald: 'bg-emerald-500/15 text-emerald-200 border-emerald-500/40',
+  slate: 'bg-slate-800/80 text-slate-300 border-slate-700/80',
+} as const;
+const REPLY_ICON = { amber: '✋', emerald: '✍️', slate: '•' } as const;
 
 /**
  * Amoroso — Assistente Anectta. Resumo rápido feito no próprio computador (sem IA externa):
@@ -53,6 +66,9 @@ export const AssistantCard: React.FC<AssistantCardProps> = ({
   onHide,
   wide = false,
   sideActions,
+  replyStatus,
+  onUseReplyDraft,
+  replySection,
 }) => {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [copied, setCopied] = useState(false);
@@ -101,6 +117,15 @@ export const AssistantCard: React.FC<AssistantCardProps> = ({
     }
   };
 
+  const replyBadge = replyStatus ? (
+    <span
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap ${REPLY_TONE[replyStatus.tone]}`}
+    >
+      <span aria-hidden="true">{REPLY_ICON[replyStatus.tone]}</span>
+      {replyStatus.label}
+    </span>
+  ) : null;
+
   const chip =
     'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ' +
     'bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 border-sky-500/35 hover:border-sky-400/60 hover:shadow-[0_0_12px_rgba(56,189,248,0.25)]';
@@ -124,13 +149,26 @@ export const AssistantCard: React.FC<AssistantCardProps> = ({
                 {insights.kindLabel}
               </span>
             )}
+            {!collapsed && replyBadge}
           </div>
           <span className="block text-[10px] font-medium text-slate-400 leading-tight">Assistente Virtual · Resumo rápido</span>
           {collapsed && (
-            <p className="text-[11px] text-slate-300 truncate">
-              <ArrowRight className="w-3 h-3 inline -mt-0.5 mr-1 text-sky-400" />
-              {insights.nextStep}
-            </p>
+            <div className="flex items-center gap-2 min-w-0">
+              <p className="text-[11px] text-slate-300 truncate min-w-0">
+                <ArrowRight className="w-3 h-3 inline -mt-0.5 mr-1 text-sky-400" />
+                {insights.nextStep}
+              </p>
+              {replyBadge}
+              {replyStatus?.tone === 'emerald' && onUseReplyDraft && (
+                <button
+                  type="button"
+                  onClick={onUseReplyDraft}
+                  className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-brand-600 hover:bg-brand-500 text-white text-[10px] font-semibold"
+                >
+                  <MailCheck className="w-3 h-3" /> Usar rascunho
+                </button>
+              )}
+            </div>
           )}
         </div>
         <div className="flex items-center gap-1 shrink-0">
@@ -266,6 +304,9 @@ export const AssistantCard: React.FC<AssistantCardProps> = ({
           </div>
           {sideActions && <div className="ml-auto">{sideActions}</div>}
           </div>
+
+          {/* Astro Respostas Inteligentes: decisão, travas e rascunho */}
+          {replySection}
         </div>
       )}
     </div>

@@ -15,8 +15,9 @@ type SimilarItem = {
   answeredAtMs: number;
 };
 
-interface Props {
-  email: EmailItem;
+interface DecisionParams {
+  /** E-mail aberto (null = nenhum). */
+  email: EmailItem | null | undefined;
   /** Conta à qual o e-mail pertence. */
   accountEmail?: string;
   /** Endereços de todas as contas do usuário. */
@@ -24,41 +25,40 @@ interface Props {
   senderBlocked: boolean;
   phishingDanger: boolean;
   replyToSuspicious: boolean;
+}
+
+interface Props {
+  email: EmailItem;
+  accountEmail?: string;
+  /** Decisão do Astro (useAstroDecision). */
+  decision: AstroDecisionView | null;
   onUseDraft?: (email: EmailItem, decision: AstroDecisionView) => void;
   onOpenEmailById?: (id: string) => void;
   wide?: boolean;
+  /** Dentro do quadro do Astro: seção "Resposta", sem moldura própria. */
+  embedded?: boolean;
 }
 
 /** Travas que não precisam aparecer como aviso (são escolha do usuário ou já ditas no texto). */
 const QUIET_TRIGGERS = new Set(['autonomia', 'historico_insuficiente', 'sem_padrao']);
 
 /**
- * Astro Respostas Inteligentes — sugestão para o e-mail aberto, com o "selo de transparência":
- * confiança, quantos e-mails parecidos foram usados (com links para abrir cada um), travas e
- * dados de outros clientes removidos. Só aparece nas contas em que a opção está ligada.
+ * Decisão do Astro Respostas Inteligentes para o e-mail aberto (só nas contas com a opção ligada).
+ * Fica num gancho para o quadro do Astro mostrar a situação da resposta junto do resumo.
  */
-export const AstroReplySuggestion: React.FC<Props> = ({
+export function useAstroDecision({
   email,
   accountEmail,
   myAddresses,
   senderBlocked,
   phishingDanger,
   replyToSuspicious,
-  onUseDraft,
-  onOpenEmailById,
-  wide = false,
-}) => {
+}: DecisionParams): AstroDecisionView | null {
   const api = window.electronAPI;
   const [decision, setDecision] = useState<AstroDecisionView | null>(null);
-  const [expanded, setExpanded] = useState(true);
-  const [sources, setSources] = useState<SimilarItem[] | null>(null);
-  const [showSources, setShowSources] = useState(false);
-
   useEffect(() => {
     setDecision(null);
-    setSources(null);
-    setShowSources(false);
-    if (!api?.astroEvaluate || !api.astroGetConfig || !accountEmail || email.folder !== 'inbox') return;
+    if (!email || !api?.astroEvaluate || !api.astroGetConfig || !accountEmail || email.folder !== 'inbox') return;
     let cancelled = false;
     (async () => {
       try {
@@ -74,7 +74,49 @@ export const AstroReplySuggestion: React.FC<Props> = ({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [email.id, accountEmail, senderBlocked, phishingDanger, replyToSuspicious]);
+  }, [email?.id, accountEmail, senderBlocked, phishingDanger, replyToSuspicious]);
+  // E-mails automáticos/promocionais: o Astro só classifica, sem ocupar espaço
+  if (decision && decision.categoria === 'automatico' && decision.acao === 'apenas_classificar') return null;
+  return decision;
+}
+
+export type AstroReplyTone = 'amber' | 'emerald' | 'slate';
+
+/** Situação da resposta, para a linha recolhida do quadro do Astro. */
+export function astroReplyStatus(decision: AstroDecisionView | null): { label: string; tone: AstroReplyTone } | null {
+  if (!decision) return null;
+  if (decision.resposta_sugerida) return { label: 'Rascunho pronto', tone: 'emerald' };
+  if (decision.acao === 'escalar_humano') return { label: 'Precisa da sua resposta', tone: 'amber' };
+  return { label: ACTION_LABELS[decision.acao], tone: 'slate' };
+}
+
+/** Justificativa sem a frase das travas (as travas aparecem como selos). */
+const reasonText = (d: AstroDecisionView) => (d.justificativa || '').replace(/\s*Travas:[\s\S]*$/, '').trim();
+
+/**
+ * Astro Respostas Inteligentes — sugestão para o e-mail aberto, com o "selo de transparência":
+ * confiança, quantos e-mails parecidos foram usados (com links para abrir cada um), travas e
+ * dados de outros clientes removidos. Normalmente aparece dentro do quadro do Astro (embedded);
+ * com o resumo do Astro desligado, aparece sozinho.
+ */
+export const AstroReplySuggestion: React.FC<Props> = ({
+  email,
+  accountEmail,
+  decision,
+  onUseDraft,
+  onOpenEmailById,
+  wide = false,
+  embedded = false,
+}) => {
+  const api = window.electronAPI;
+  const [expanded, setExpanded] = useState(true);
+  const [sources, setSources] = useState<SimilarItem[] | null>(null);
+  const [showSources, setShowSources] = useState(false);
+
+  useEffect(() => {
+    setSources(null);
+    setShowSources(false);
+  }, [email.id]);
 
   const loadSources = async () => {
     setShowSources((v) => !v);
@@ -85,17 +127,44 @@ export const AstroReplySuggestion: React.FC<Props> = ({
   };
 
   if (!decision) return null;
-  // E-mails automáticos/promocionais: o Astro só classifica, sem ocupar espaço
-  if (decision.categoria === 'automatico' && decision.acao === 'apenas_classificar') return null;
 
   const width = wide ? 'max-w-none' : 'max-w-3xl';
   const warnings = decision.travas_acionadas.filter((t) => !QUIET_TRIGGERS.has(t));
   const pct = Math.round(decision.score_confianca * 100);
   const used = decision.pares_utilizados_ids.length;
+  const categoryLabel = CATEGORY_LABELS[decision.categoria as keyof typeof CATEGORY_LABELS] || 'Mensagem';
 
-  // Ainda aprendendo / apenas classificar: linha discreta
+  const triggerChips =
+    warnings.length > 0 ? (
+      <div className="flex flex-wrap gap-1">
+        {warnings.map((t) => (
+          <span
+            key={t}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-200 border border-amber-500/30"
+          >
+            <ShieldAlert className="w-3 h-3" />
+            {TRIGGER_LABELS[t as keyof typeof TRIGGER_LABELS] || t}
+          </span>
+        ))}
+      </div>
+    ) : null;
+
+  // Sem rascunho
   if (!decision.resposta_sugerida) {
     const needsYou = decision.acao === 'escalar_humano';
+    // Dentro do quadro do Astro: seção "Resposta" com a decisão, o motivo e as travas em selos
+    if (embedded) {
+      return (
+        <div className="pt-2.5 border-t border-slate-800/80 space-y-1.5">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Resposta</div>
+          <p className={`text-[11px] ${needsYou ? 'text-amber-100' : 'text-slate-300'}`}>
+            <strong>{ACTION_LABELS[decision.acao]}.</strong> {reasonText(decision)}
+          </p>
+          {triggerChips}
+        </div>
+      );
+    }
+    // Sozinho (resumo do Astro desligado): linha discreta
     return (
       <div
         className={`${width} flex items-start gap-2 px-3 py-2 rounded-lg border text-[11px] ${
@@ -104,7 +173,7 @@ export const AstroReplySuggestion: React.FC<Props> = ({
       >
         <Sparkles className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${needsYou ? 'text-amber-400' : 'text-sky-400'}`} />
         <span>
-          <strong>Astro · {CATEGORY_LABELS[decision.categoria as keyof typeof CATEGORY_LABELS] || 'Mensagem'}</strong>
+          <strong>Astro · {categoryLabel}</strong>
           {' · '}
           {ACTION_LABELS[decision.acao]}. {decision.justificativa}
         </span>
@@ -113,20 +182,28 @@ export const AstroReplySuggestion: React.FC<Props> = ({
   }
 
   return (
-    <div className={`${width} rounded-lg border border-sky-500/30 bg-gradient-to-br from-sky-500/10 via-slate-900/40 to-indigo-500/10`}>
+    <div
+      className={
+        embedded
+          ? 'pt-1 border-t border-slate-800/80 -mx-4'
+          : `${width} rounded-lg border border-sky-500/30 bg-gradient-to-br from-sky-500/10 via-slate-900/40 to-indigo-500/10`
+      }
+    >
       {/* Selo de transparência */}
       <button type="button" onClick={() => setExpanded((v) => !v)} className="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left">
         <span className="flex items-center gap-2 min-w-0">
           <Sparkles className="w-4 h-4 text-sky-400 shrink-0" />
           <span className="text-xs text-slate-200 truncate">
-            <strong className="text-sky-200">Astro sugeriu esta resposta</strong> ({pct}% de confiança)
+            <strong className="text-sky-200">{embedded ? 'Resposta sugerida' : 'Astro sugeriu esta resposta'}</strong> ({pct}% de confiança)
             {used > 0 ? ` com base em ${used} ${used === 1 ? 'e-mail parecido' : 'e-mails parecidos'}` : ''}
           </span>
         </span>
         <span className="flex items-center gap-2 shrink-0">
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800/80 text-slate-300 border border-slate-700/80">
-            {CATEGORY_LABELS[decision.categoria as keyof typeof CATEGORY_LABELS] || 'Mensagem'}
-          </span>
+          {!embedded && (
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800/80 text-slate-300 border border-slate-700/80">
+              {categoryLabel}
+            </span>
+          )}
           <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${expanded ? 'rotate-180' : ''}`} />
         </span>
       </button>
@@ -134,9 +211,9 @@ export const AstroReplySuggestion: React.FC<Props> = ({
       {expanded && (
         <div className="px-4 pb-3.5 space-y-2.5">
           {warnings.length > 0 && (
-            <div className="flex items-start gap-1.5 text-[11px] text-amber-200">
-              <ShieldAlert className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-400" />
-              <span>Revise antes de enviar: {warnings.map((t) => TRIGGER_LABELS[t as keyof typeof TRIGGER_LABELS] || t).join('; ')}.</span>
+            <div className="space-y-1">
+              <div className="text-[11px] text-amber-200">Revise antes de enviar:</div>
+              {triggerChips}
             </div>
           )}
           {decision.dados_removidos.length > 0 && (
@@ -203,7 +280,7 @@ export const AstroReplySuggestion: React.FC<Props> = ({
             </div>
           )}
 
-          <div className="text-[10px] text-slate-500">{decision.justificativa}</div>
+          <div className="text-[10px] text-slate-500">{reasonText(decision)}</div>
         </div>
       )}
     </div>
