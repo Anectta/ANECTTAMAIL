@@ -551,6 +551,9 @@ const electronAPI = {
   },
   toggleFullScreen: () => ipcRenderer.invoke('window:toggle-fullscreen'),
   isFullScreen: () => ipcRenderer.invoke('window:is-fullscreen'),
+  /** Grava um erro da tela em renderer-errors.log (pasta de dados do app). */
+  logRendererError: (payload: { where: string; message: string; stack?: string; componentStack?: string }) =>
+    ipcRenderer.invoke('app:log-renderer-error', payload),
   onPrepareClose: (callback: () => void) => {
     const listener = () => callback();
     ipcRenderer.on('app:prepare-close', listener);

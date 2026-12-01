@@ -24,6 +24,7 @@ import { normalizeOutgoingAnimation } from './services/stationeryCompiler';
 import { APP_LOCK_EVENT, loadAppLock, type AppLockConfig } from './utils/appLock';
 import { LockScreen } from './components/LockScreen';
 import { AstroDailyPanel } from './components/AstroDailyPanel';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import type { AstroAccount } from './components/AstroAccountFilter';
 import { dailyShownToday, markDailyShown } from './utils/astroDaily';
 import {
@@ -5579,6 +5580,7 @@ export const App: React.FC = () => {
                   onCloseTab={handleCloseEmailTab}
                   onCloseAllTabs={handleCloseAllEmailTabs}
                 />
+                <ErrorBoundary name="leitura do e-mail" variant="pane" resetKey={readerEmail?.id}>
                 <EmailView
                   email={readerEmail}
                   threadMessages={readerThreadMessages}
@@ -5649,9 +5651,11 @@ export const App: React.FC = () => {
                       : undefined
                   }
                 />
+                </ErrorBoundary>
               </div>
             )}
             {isContactContextOpen && displayedEmail && (
+              <ErrorBoundary name="painel de contato" variant="pane" resetKey={displayedEmail.id}>
               <Suspense fallback={null}>
                 <ContactContextSidebar
                   email={displayedEmail}
@@ -5673,6 +5677,7 @@ export const App: React.FC = () => {
                   }}
                 />
               </Suspense>
+              </ErrorBoundary>
             )}
           </div>
         )}

@@ -316,6 +316,10 @@ export const EmailView: React.FC<EmailViewProps> = ({
   onUseAstroDraft,
   onOpenEmailById,
 }) => {
+  // Só no modo de desenvolvimento (some da versão instalável): simula um erro para testar a proteção
+  if ((import.meta as any).env?.DEV && email && (window as any).__simularErroLeitura === email.id) {
+    throw new Error('Erro simulado na leitura (teste da proteção)');
+  }
   const [revealedImagesEmailIds, setRevealedImagesEmailIds] = useState<Record<string, boolean>>({});
   // Modo escuro inteligente: e-mails em que o usuário pediu "Ver original" (fundo branco)
   const [originalViewIds, setOriginalViewIds] = useState<Record<string, boolean>>({});

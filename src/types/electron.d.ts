@@ -722,6 +722,8 @@ export interface ElectronAPI {
   onZoomChanged?: (callback: (factor: number) => void) => () => void;
   toggleFullScreen?: () => Promise<boolean>;
   isFullScreen?: () => Promise<boolean>;
+  /** Grava um erro da tela em renderer-errors.log (pasta de dados do app). */
+  logRendererError?: (payload: { where: string; message: string; stack?: string; componentStack?: string }) => Promise<boolean>;
   onPrepareClose?: (callback: () => void) => () => void;
   confirmAppClose?: () => void;
 }

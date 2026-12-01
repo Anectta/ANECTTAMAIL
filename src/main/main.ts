@@ -329,9 +329,26 @@ function createWindow(): void {
     console.error('[MAIN] Failed to load URL:', validatedURL, errorCode, errorDescription);
   });
 
-  mainWindow.webContents.on('console-message', (_event, level, message, line, sourceId) => {
-    console.log(`[RENDERER ${level}] ${message} (${sourceId}:${line})`);
+  mainWindow.webContents.on('console-message', (details: any, level?: number, message?: string, line?: number, sourceId?: string) => {
+    const lvl = details?.level ?? level;
+    const msg = details?.message ?? message;
+    const src = details?.sourceId ?? sourceId;
+    const ln = details?.lineNumber ?? line;
+    console.log(`[RENDERER ${lvl}] ${msg} (${src}:${ln})`);
+    // Erros do console da tela também vão para o registro (ex.: aviso do React com o componente)
+    if (lvl === 'error' || lvl === 3) appendRendererErrorLog(`console: ${String(msg).slice(0, 4000)} (${src}:${ln})`);
   });
+
+  // Processo da tela caiu (falta de memória, falha de vídeo...): registra e recarrega, sem tela preta
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    appendRendererErrorLog(`processo da tela encerrado: ${details.reason} (código ${details.exitCode})`);
+    if (details.reason !== 'clean-exit' && mainWindow && !mainWindow.isDestroyed()) {
+      setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload();
+      }, 1000);
+    }
+  });
+  mainWindow.on('unresponsive', () => appendRendererErrorLog('a tela parou de responder'));
 
   // Gracefully show window when ready (after splash minimum duration if splash is active)
   mainWindow.once('ready-to-show', () => {
@@ -1323,6 +1340,44 @@ function isTrustedRendererSender(event: Electron.IpcMainEvent | Electron.IpcMain
   const url = event.senderFrame?.url || '';
   return url.startsWith('file://') || url.startsWith('http://localhost:5173');
 }
+
+// ---- Registro de erros da tela (renderer-errors.log na pasta de dados do app)
+// Sem isso, um erro ao desenhar a tela deixava o app preto e sem pista da causa.
+const RENDERER_ERRORS_MAX_BYTES = 512 * 1024;
+const rendererErrorsLogPath = () => path.join(app.getPath('userData'), 'renderer-errors.log');
+
+function appendRendererErrorLog(text: string): void {
+  try {
+    const file = rendererErrorsLogPath();
+    try {
+      // Arquivo grande: guarda só a metade mais recente
+      if (fs.statSync(file).size > RENDERER_ERRORS_MAX_BYTES) {
+        const buf = fs.readFileSync(file);
+        fs.writeFileSync(file, buf.subarray(buf.length - RENDERER_ERRORS_MAX_BYTES / 2));
+      }
+    } catch {
+      // ainda não existe
+    }
+    fs.appendFileSync(file, `[${new Date().toISOString()}] v${app.getVersion()} ${text}\n`);
+  } catch {
+    // o registro nunca pode derrubar o app
+  }
+}
+
+ipcMain.handle('app:log-renderer-error', (event, payload: any) => {
+  if (!isTrustedRendererSender(event)) return false;
+  const s = (v: unknown, max: number) => String(v ?? '').slice(0, max);
+  appendRendererErrorLog(
+    [
+      `ERRO em ${s(payload?.where, 80)}: ${s(payload?.message, 2000)}`,
+      payload?.stack ? `  pilha: ${s(payload.stack, 6000)}` : '',
+      payload?.componentStack ? `  componentes: ${s(payload.componentStack, 6000)}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n')
+  );
+  return true;
+});
 
 // Chamadas síncronas usadas pelo renderer para proteger/revelar credenciais no localStorage
 ipcMain.on('secure:protect-settings', (event, obj: any) => {
