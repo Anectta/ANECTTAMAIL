@@ -91,41 +91,6 @@ const CLEAN_TONES = {
   keep: '#22c55e',
 } as const;
 
-/** Cores das ações das pendências e das sugestões de VIP (mesmo padrão de ícones da limpeza). */
-const ACTION_TONES = {
-  open: '#38bdf8',
-  reply: '#2ec4b6',
-  followup: '#f59e0b',
-  dismiss: '#22c55e',
-  vip: '#f59e0b',
-  later: '#94a3b8',
-} as const;
-
-/** Ícone de ação do painel do Astro: só o ícone na cor da ação; o nome aparece ao passar o mouse. */
-const AstroTile: React.FC<{
-  color: string;
-  icon: LucideIcon;
-  tip: string;
-  onClick: () => void;
-  /** Número embaixo do ícone (limpeza). Sem número, o ícone fica compacto. */
-  count?: number | null;
-  active?: boolean;
-  disabled?: boolean;
-}> = ({ color, icon: Icon, tip, onClick, count, active, disabled }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    disabled={disabled}
-    className={`astro-clean-tile${active ? ' is-active' : ''}`}
-    style={{ ['--c' as string]: color } as React.CSSProperties}
-    title={tip}
-    aria-label={tip}
-  >
-    <Icon className="w-[19px] h-[19px]" />
-    {count !== undefined && <span className="astro-clean-count">{count ?? ''}</span>}
-  </button>
-);
-
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.replace('#', String(n)));
 
 /** Cartão de uma sugestão de limpeza: só ícones, com o número de e-mails embaixo dos que mexem em e-mails. */
@@ -165,15 +130,18 @@ const CleanupCard: React.FC<{
     active?: boolean;
     disabled?: boolean;
   }) => (
-    <AstroTile
-      color={CLEAN_TONES[p.tone]}
-      icon={p.icon}
-      tip={p.tip}
+    <button
+      type="button"
       onClick={p.onClick}
-      count={p.count ?? null}
-      active={p.active}
       disabled={p.disabled}
-    />
+      className={`astro-clean-tile${p.active ? ' is-active' : ''}`}
+      style={{ ['--c' as string]: CLEAN_TONES[p.tone] } as React.CSSProperties}
+      title={p.tip}
+      aria-label={p.tip}
+    >
+      <p.icon className="w-[19px] h-[19px]" />
+      <span className="astro-clean-count">{p.count ?? ''}</span>
+    </button>
   );
 
   const chip = (label: string, onClick: () => void, key?: string) => (
@@ -385,24 +353,46 @@ export const AstroAgendaPanel: React.FC<Props> = ({
             )}
           </div>
         </div>
-        <div className="flex items-center gap-0.5">
-          <AstroTile color={ACTION_TONES.open} icon={Eye} tip="Abrir o e-mail" onClick={() => onOpen(e)} />
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => onOpen(e)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            Abrir
+          </button>
           {kind === 'needsReply' ? (
-            <AstroTile color={ACTION_TONES.reply} icon={Reply} tip="Responder" onClick={() => onReply(e)} />
+            <button
+              type="button"
+              onClick={() => onReply(e)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-sky-600/90 hover:bg-sky-500 text-white"
+            >
+              <Reply className="w-3.5 h-3.5" />
+              Responder
+            </button>
           ) : (
-            <AstroTile color={ACTION_TONES.followup} icon={Send} tip="Cobrar resposta" onClick={() => onFollowUp(e)} />
+            <button
+              type="button"
+              onClick={() => onFollowUp(e)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-500/90 hover:bg-amber-400 text-slate-950"
+            >
+              <Send className="w-3.5 h-3.5" />
+              Cobrar resposta
+            </button>
           )}
-          <span className="flex-1" />
-          <span className="w-px h-6 bg-slate-700/80 mx-1.5" aria-hidden="true" />
-          <AstroTile
-            color={ACTION_TONES.dismiss}
-            icon={CheckCircle2}
-            tip="Dispensar: tirar da lista (não volta a aparecer)"
+          <button
+            type="button"
             onClick={() => {
               soundService.play('click');
               onDismiss(e.id);
             }}
-          />
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-slate-200"
+            title="Tirar da lista (não volta a aparecer)"
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            Dispensar
+          </button>
         </div>
       </li>
     );
@@ -491,9 +481,21 @@ export const AstroAgendaPanel: React.FC<Props> = ({
                         {v.email} · você enviou {v.sentByMe}, recebeu {v.receivedFromThem} (90 dias)
                       </p>
                     </div>
-                    <AstroTile color={ACTION_TONES.vip} icon={Star} tip={`Tornar ${v.name} VIP`} onClick={() => onMakeVip(v.email)} />
+                    <button
+                      type="button"
+                      onClick={() => onMakeVip(v.email)}
+                      className={`${smallBtn} bg-amber-500/90 hover:bg-amber-400 text-slate-950 border-amber-400/40 shrink-0`}
+                    >
+                      ⭐ Tornar VIP
+                    </button>
                     {onDismissVip && (
-                      <AstroTile color={ACTION_TONES.later} icon={X} tip="Agora não (não sugerir este contato)" onClick={() => onDismissVip(v.email)} />
+                      <button
+                        type="button"
+                        onClick={() => onDismissVip(v.email)}
+                        className={`${smallBtn} text-slate-400 hover:text-slate-200 border-transparent shrink-0`}
+                      >
+                        Agora não
+                      </button>
                     )}
                   </li>
                 ))}
