@@ -165,6 +165,7 @@ interface CompileOptions {
   signature?: string;
   insertedGifs?: string[];
   subject?: string;
+  quotedHtml?: string;
 }
 
 function applyEmailSafeInlineFallbacks(sanitizedHtml: string): string {
@@ -222,7 +223,7 @@ function applyEmailSafeInlineFallbacks(sanitizedHtml: string): string {
  * garantindo compatibilidade total com Outlook, Gmail, Thunderbird e Webmail.
  */
 export function compileToInlineHtml(options: CompileOptions): string {
-  const { text, bodyHtml, signature } = options;
+  const { text, bodyHtml, signature, quotedHtml } = options;
 
   let bodyContentHtml = '';
   if (bodyHtml && bodyHtml.trim()) {
@@ -254,6 +255,11 @@ export function compileToInlineHtml(options: CompileOptions): string {
       </div>`
     : '';
 
+  const quotedSectionHtml =
+    quotedHtml && quotedHtml.trim()
+      ? `<div style="margin-top: 24px; padding-top: 14px; border-top: 1px solid #e2e8f0;">${quotedHtml}</div>`
+      : '';
+
   return `
 <!DOCTYPE html>
 <html>
@@ -262,6 +268,7 @@ export function compileToInlineHtml(options: CompileOptions): string {
   <div style="max-width: 620px;">
     ${bodyContentHtml}
     ${signatureHtml}
+    ${quotedSectionHtml}
   </div>
 </body>
 </html>`.trim();

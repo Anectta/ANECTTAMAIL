@@ -1831,8 +1831,8 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                               </div>
 
                               <div className="flex items-center space-x-1.5 shrink-0">
-                                <span className="text-[11px] font-mono text-slate-400">
-                                  {formatReceivedLabel(email)}
+                                <span className="text-[11px] font-mono text-slate-400 whitespace-nowrap">
+                                  {formatReceivedLabel(email, sortField === 'sent' ? 'sent' : 'received')}
                                 </span>
                                 {hasRealAttachment && (
                                   <span title="Possui anexo" className="inline-flex items-center">

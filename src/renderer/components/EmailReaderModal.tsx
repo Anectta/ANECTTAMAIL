@@ -1,13 +1,18 @@
-import React, { useEffect, useState } from 'react';
-import { X, Maximize2, Minimize2, MailOpen } from 'lucide-react';
+import React, { useEffect } from 'react';
 import { EmailItem } from '@/types/email';
 import { EmailView } from './EmailView';
-import { soundService } from '../services/soundService';
+import { FloatingWindowShell } from './FloatingWindowShell';
+import { FilledMailOpen } from './ActionIcons';
 
 interface EmailReaderModalProps {
   isOpen: boolean;
   email: EmailItem | null;
   onClose: () => void;
+  isMinimized?: boolean;
+  onMinimizedChange?: (minimized: boolean) => void;
+  onFocus?: () => void;
+  zIndex?: number;
+  minimizedOffsetRight?: number;
   onArchive: (id?: string) => void;
   onSnooze: (id?: string) => void;
   onDelete: (id?: string) => void;
@@ -40,6 +45,11 @@ export const EmailReaderModal: React.FC<EmailReaderModalProps> = ({
   isOpen,
   email,
   onClose,
+  isMinimized = false,
+  onMinimizedChange,
+  onFocus,
+  zIndex = 52,
+  minimizedOffsetRight = 16,
   onArchive,
   onSnooze,
   onDelete,
@@ -61,10 +71,8 @@ export const EmailReaderModal: React.FC<EmailReaderModalProps> = ({
   threadMessages,
   onRespondCalendarInvite,
 }) => {
-  const [isMaximized, setIsMaximized] = useState(false);
-
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || isMinimized) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -73,119 +81,86 @@ export const EmailReaderModal: React.FC<EmailReaderModalProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [isOpen, onClose]);
+  }, [isOpen, isMinimized, onClose]);
 
   if (!isOpen || !email) return null;
 
+  const subjectText = email.subject || '(Sem assunto)';
+
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+    <FloatingWindowShell
+      isOpen={isOpen}
+      isMinimized={isMinimized}
+      onMinimizedChange={(min) => onMinimizedChange?.(min)}
+      onClose={onClose}
+      onFocus={onFocus}
+      zIndex={zIndex}
+      minimizedOffsetRight={minimizedOffsetRight}
+      defaultWidth={960}
+      defaultHeight={680}
+      cascadeIndex={0}
+      icon={<FilledMailOpen className="w-4 h-4 shrink-0" />}
+      minimizedTitle={subjectText}
+      title={
+        <div className="flex items-center space-x-2 min-w-0">
+          <span className="floating-win-title text-xs font-semibold truncate">
+            {subjectText}
+          </span>
+          <span className="floating-win-sub text-[11px] shrink-0 hidden sm:inline">
+            — Mensagem
+          </span>
+        </div>
+      }
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className={`bg-slate-950 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col transition-all duration-150 ${
-          isMaximized
-            ? 'w-[98vw] h-[95vh] max-w-none'
-            : 'w-[92vw] h-[90vh]'
-        }`}
-      >
-        {/* Barra Superior da Caixa de Leitura (estilo Outlook Mensagem Aberta) */}
-        <div className="h-10 px-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0">
-          <div className="flex items-center space-x-2 min-w-0 pr-4">
-            <MailOpen className="w-4 h-4 text-brand-400 shrink-0" />
-            <span className="text-xs font-semibold text-slate-200 truncate">
-              {email.subject || '(Sem assunto)'}
-            </span>
-            <span className="text-[11px] text-slate-500 shrink-0 hidden sm:inline">
-              — Mensagem
-            </span>
-          </div>
-
-          <div className="flex items-center space-x-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                soundService.play('click');
-                setIsMaximized((prev) => !prev);
-              }}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-              title={isMaximized ? 'Restaurar tamanho' : 'Maximizar leitura'}
-            >
-              {isMaximized ? (
-                <Minimize2 className="w-3.5 h-3.5" />
-              ) : (
-                <Maximize2 className="w-3.5 h-3.5" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                soundService.play('click');
-                onClose();
-              }}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-              title="Fechar caixa de leitura (ESC)"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Conteúdo Completo do E-mail */}
-        <div className="flex-1 flex overflow-hidden">
-          <EmailView
-            email={email}
-            threadMessages={threadMessages}
-            onRespondCalendarInvite={onRespondCalendarInvite}
-            isModalMode={true}
-            onAddContact={onAddContact}
-            isSenderSaved={isSenderSaved}
-            onSendReadReceipt={onSendReadReceipt}
-            blockExternalImages={blockExternalImages}
-            blockTrackingPixels={blockTrackingPixels}
-            blockBlockedSenders={blockBlockedSenders}
-            phishingProtection={phishingProtection}
-            confirmExternalLinks={confirmExternalLinks}
-            trustedSenders={trustedSenders}
-            onTrustSender={onTrustSender}
-            onChangePrivacySetting={onChangePrivacySetting}
-            getSenderBlockRule={getSenderBlockRule}
-            onArchive={(id) => {
-              onArchive(id);
-              onClose();
-            }}
-            onSnooze={(id) => {
-              onSnooze(id);
-              onClose();
-            }}
-            onDelete={(id) => {
-              onDelete(id);
-              onClose();
-            }}
-            onReply={(em) => {
-              onClose();
-              onReply(em);
-            }}
-            onReplyAll={
-              onReplyAll
-                ? (em) => {
-                    onClose();
-                    onReplyAll(em);
-                  }
-                : undefined
-            }
-            onForward={
-              onForward
-                ? (em) => {
-                    onClose();
-                    onForward(em);
-                  }
-                : undefined
-            }
-          />
-        </div>
+      <div className="flex-1 flex overflow-hidden bg-slate-950">
+        <EmailView
+          email={email}
+          threadMessages={threadMessages}
+          onRespondCalendarInvite={onRespondCalendarInvite}
+          isModalMode={true}
+          onAddContact={onAddContact}
+          isSenderSaved={isSenderSaved}
+          onSendReadReceipt={onSendReadReceipt}
+          blockExternalImages={blockExternalImages}
+          blockTrackingPixels={blockTrackingPixels}
+          blockBlockedSenders={blockBlockedSenders}
+          phishingProtection={phishingProtection}
+          confirmExternalLinks={confirmExternalLinks}
+          trustedSenders={trustedSenders}
+          onTrustSender={onTrustSender}
+          onChangePrivacySetting={onChangePrivacySetting}
+          getSenderBlockRule={getSenderBlockRule}
+          onArchive={(id) => {
+            onArchive(id);
+            onClose();
+          }}
+          onSnooze={(id) => {
+            onSnooze(id);
+            onClose();
+          }}
+          onDelete={(id) => {
+            onDelete(id);
+            onClose();
+          }}
+          onReply={(em) => {
+            onReply(em);
+          }}
+          onReplyAll={
+            onReplyAll
+              ? (em) => {
+                  onReplyAll(em);
+                }
+              : undefined
+          }
+          onForward={
+            onForward
+              ? (em) => {
+                  onForward(em);
+                }
+              : undefined
+          }
+        />
       </div>
-    </div>
+    </FloatingWindowShell>
   );
 };

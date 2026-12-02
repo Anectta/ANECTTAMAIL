@@ -154,6 +154,12 @@ import {
   syncInviteToLocalCalendar,
 } from './utils/icsRsvpUtils';
 import { parseUnsubscribeInfo } from './utils/triageAndTemplates';
+import {
+  ComposeReplyMode,
+  ReplyQuoteContext,
+  buildReplyQuoteContext,
+  computeComposeFieldsForMode,
+} from './utils/replyQuoteUtils';
 
 /**
  * localStorage: IDs de e-mails do servidor apagados DEFINITIVAMENTE no app. A exclusão é local,
@@ -384,6 +390,10 @@ export const App: React.FC = () => {
   const [activeWebApp, setActiveWebApp] = useState<{ id: string; name: string; url: string } | null>(null);
   const [isWhatsAppOpen, setIsWhatsAppOpen] = useState(false);
   const [isReaderModalOpen, setIsReaderModalOpen] = useState(false);
+  const [readerModalEmailId, setReaderModalEmailId] = useState<string | null>(null);
+  const [isReaderMinimized, setIsReaderMinimized] = useState(false);
+  const [isComposeMinimized, setIsComposeMinimized] = useState(false);
+  const [activeFloatingWindow, setActiveFloatingWindow] = useState<'reader' | 'compose'>('compose');
 
   // Larguras redimensionáveis das colunas (Sidebar e Lista de E-mails)
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
@@ -1365,6 +1375,8 @@ export const App: React.FC = () => {
     bodyHtml?: string;
     inReplyTo?: string;
     references?: string[];
+    replyContext?: ReplyQuoteContext;
+    replyMode?: ComposeReplyMode;
   }>({
     recipient: '',
     cc: '',
@@ -3392,6 +3404,21 @@ export const App: React.FC = () => {
     ? (hydratedReader.slice(1) as EmailItem[])
     : undefined;
 
+  // Janela flutuante de leitura: hidratada de forma independente da lista/aba principal
+  const readerModalBaseEmail = useMemo(
+    () => (readerModalEmailId ? emails.find((e) => e.id === readerModalEmailId) || null : null),
+    [readerModalEmailId, emails]
+  );
+  const readerModalRawThread = useMemo(
+    () => (groupByThread && readerModalBaseEmail ? getThreadMessagesForEmail(readerModalBaseEmail, emails) : undefined),
+    [groupByThread, readerModalBaseEmail, emails]
+  );
+  const hydratedModalReader = useHydratedEmails([readerModalBaseEmail, ...(readerModalRawThread || [])]);
+  const modalReaderEmail = (hydratedModalReader[0] ?? null) as EmailItem | null;
+  const modalReaderThreadMessages = readerModalRawThread
+    ? (hydratedModalReader.slice(1) as EmailItem[])
+    : undefined;
+
   const handleOpenEmailInTab = useCallback(
     (emailId: string) => {
       if (!emailId) return;
@@ -3957,7 +3984,7 @@ export const App: React.FC = () => {
       body: d.body,
       bodyHtml: d.bodyHtml || undefined,
       timestamp: now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-      dateStr: now.toLocaleDateString('pt-BR'),
+      dateStr: now.toISOString(),
       period: 'today',
       folder: 'drafts',
       priority: d.priority,
@@ -4070,37 +4097,93 @@ export const App: React.FC = () => {
         subject: baseEmail.subject === '(sem assunto)' ? '' : baseEmail.subject,
         body: fallbackBody,
         bodyHtml: baseEmail.bodyHtml || '',
+        replyContext: undefined,
+        replyMode: undefined,
       });
+      setIsComposeMinimized(false);
+      setActiveFloatingWindow('compose');
       setIsComposeOpen(true);
       return;
     }
-    const replyAddress = resolveReplyAddress(baseEmail);
-    if (!replyAddress) return;
+    const myEmail = (currentAccount?.email || '').trim().toLowerCase();
+    const isSentByMe =
+      baseEmail.folder === 'sent' ||
+      Boolean(myEmail && (baseEmail.senderEmail || '').trim().toLowerCase() === myEmail);
+    if (!isSentByMe) {
+      const replyAddress = resolveReplyAddress(baseEmail);
+      if (!replyAddress) return;
+    }
+    baseEmail = await ensureEmailBody(baseEmail);
     const { inReplyTo, references } = buildReplyThreadingHeaders(baseEmail);
+    const replyContext = buildReplyQuoteContext(baseEmail, { inReplyTo, references });
+    const fields = computeComposeFieldsForMode(replyContext, 'reply', currentAccount?.email);
+    setComposeDraftId(undefined);
     setComposeDefaults({
-      recipient: replyAddress,
-      subject: baseEmail.subject.startsWith('Re:')
-        ? baseEmail.subject
-        : `Re: ${baseEmail.subject}`,
-      inReplyTo,
-      references,
+      recipient: fields.recipient,
+      cc: '',
+      bcc: '',
+      subject: fields.subject,
+      body: '',
+      bodyHtml: '',
+      inReplyTo: fields.inReplyTo,
+      references: fields.references,
+      replyContext,
+      replyMode: 'reply',
     });
+    setIsComposeMinimized(false);
+    setActiveFloatingWindow('compose');
     setIsComposeOpen(true);
   };
 
+  const handleDoubleClickEmail = (emailId: string) => {
+    if (!emailId) return;
+    const target = emailsRef.current.find((e) => e.id === emailId);
+    if (!target) return;
+    setActiveTabEmailId(null);
+    handleSelectEmail(emailId);
+    void handleReply(target);
+  };
+
+  const handleOpenEmailFloating = useCallback(
+    (emailId: string) => {
+      if (!emailId) return;
+      const target = emailsRef.current.find((e) => e.id === emailId);
+      if (target?.folder === 'drafts') {
+        setIsComposeMinimized(false);
+        setActiveFloatingWindow('compose');
+        void handleReply(target);
+        return;
+      }
+      setEmails((prev) =>
+        prev.map((e) => (e.id === emailId && !e.isRead ? { ...e, isRead: true } : e))
+      );
+      setReaderModalEmailId(emailId);
+      setIsReaderModalOpen(true);
+      setIsReaderMinimized(false);
+      setActiveFloatingWindow('reader');
+    },
+    []
+  );
+
   /** Amoroso: resposta pronta (Confirmar recebimento / Agradecer) — o usuário revisa antes de enviar. */
-  const handleAssistantQuickReply = (baseEmail: EmailItem, kind: 'confirm' | 'thanks') => {
+  const handleAssistantQuickReply = async (baseEmail: EmailItem, kind: 'confirm' | 'thanks') => {
     const replyAddress = resolveReplyAddress(baseEmail);
     if (!replyAddress) return;
     soundService.play('click');
-    const { inReplyTo, references } = buildReplyThreadingHeaders(baseEmail);
+    const hydrated = await ensureEmailBody(baseEmail);
+    const { inReplyTo, references } = buildReplyThreadingHeaders(hydrated);
+    setComposeDraftId(undefined);
     setComposeDefaults({
       recipient: replyAddress,
-      subject: baseEmail.subject.startsWith('Re:') ? baseEmail.subject : `Re: ${baseEmail.subject}`,
-      body: quickReplyText(kind, baseEmail.sender),
+      subject: hydrated.subject.startsWith('Re:') ? hydrated.subject : `Re: ${hydrated.subject}`,
+      body: quickReplyText(kind, hydrated.sender),
       inReplyTo,
       references,
+      replyContext: buildReplyQuoteContext(hydrated, { inReplyTo, references }),
+      replyMode: 'reply',
     });
+    setIsComposeMinimized(false);
+    setActiveFloatingWindow('compose');
     setIsComposeOpen(true);
   };
 
@@ -4467,14 +4550,16 @@ export const App: React.FC = () => {
     setIsComposeOpen(true);
   };
 
-  const handleReplyAll = (targetEmail?: EmailItem) => {
-    const baseEmail = targetEmail || selectedEmail;
+  const handleReplyAll = async (targetEmail?: EmailItem) => {
+    let baseEmail = targetEmail || selectedEmail;
     if (!baseEmail) return;
     const myEmail = (currentAccount?.email || '').trim().toLowerCase();
     const isMeSender = (baseEmail.senderEmail || '').trim().toLowerCase() === myEmail;
     // Quem recebe a resposta é o "Responder para" (Reply-To), quando houver
     const senderAddr = isMeSender ? (baseEmail.senderEmail || '').trim() : resolveReplyAddress(baseEmail);
     if (!senderAddr) return;
+
+    baseEmail = await ensureEmailBody(baseEmail);
 
     const toCandidates = isMeSender
       ? (baseEmail.recipient || '').split(/[;,]+/)
@@ -4509,25 +4594,48 @@ export const App: React.FC = () => {
     }
 
     const { inReplyTo, references } = buildReplyThreadingHeaders(baseEmail);
+    setComposeDraftId(undefined);
     setComposeDefaults({
       recipient: primaryTo.length > 0 ? primaryTo.join(', ') : baseEmail.senderEmail,
       cc: ccList.join(', '),
+      bcc: '',
       subject: baseEmail.subject.startsWith('Re:')
         ? baseEmail.subject
         : `Re: ${baseEmail.subject}`,
+      body: '',
+      bodyHtml: '',
       inReplyTo,
       references,
+      replyContext: buildReplyQuoteContext(baseEmail, { inReplyTo, references }),
+      replyMode: 'replyAll',
     });
+    setIsComposeMinimized(false);
+    setActiveFloatingWindow('compose');
     setIsComposeOpen(true);
   };
 
-  const handleForward = (targetEmail?: EmailItem) => {
-    const baseEmail = targetEmail || selectedEmail;
+  const handleForward = async (targetEmail?: EmailItem) => {
+    let baseEmail = targetEmail || selectedEmail;
     if (!baseEmail) return;
+    baseEmail = await ensureEmailBody(baseEmail);
+    const { inReplyTo, references } = buildReplyThreadingHeaders(baseEmail);
+    const replyContext = buildReplyQuoteContext(baseEmail, { inReplyTo, references });
+    const fields = computeComposeFieldsForMode(replyContext, 'forward', currentAccount?.email);
+    setComposeDraftId(undefined);
     setComposeDefaults({
       recipient: '',
-      subject: `Enc: ${baseEmail.subject}`,
+      cc: '',
+      bcc: '',
+      subject: fields.subject,
+      body: '',
+      bodyHtml: '',
+      inReplyTo: undefined,
+      references: undefined,
+      replyContext,
+      replyMode: 'forward',
     });
+    setIsComposeMinimized(false);
+    setActiveFloatingWindow('compose');
     setIsComposeOpen(true);
   };
 
@@ -5723,8 +5831,15 @@ export const App: React.FC = () => {
     }
   }, [currentFolderEmails, selectedEmailId]);
 
+  useEffect(() => {
+    if (isComposeOpen) {
+      setIsComposeMinimized(false);
+      setActiveFloatingWindow('compose');
+    }
+  }, [isComposeOpen]);
+
   useKeyboardShortcuts({
-    disabled: isSettingsOpen || isComposeOpen || isLocked,
+    disabled: isSettingsOpen || (isComposeOpen && !isComposeMinimized) || isLocked,
     onOpenCommandPalette: () => {
       emailListRef.current?.focusSearch();
     },
@@ -5745,7 +5860,7 @@ export const App: React.FC = () => {
     onToggleMinimalLayout: handleToggleMinimalLayout,
     onEscape: () => {
       setIsCommandPaletteOpen(false);
-      setIsComposeOpen(false);
+      if (!isComposeMinimized) setIsComposeOpen(false);
       setIsSettingsOpen(false);
       setSearchQuery('');
     },
@@ -6083,7 +6198,7 @@ export const App: React.FC = () => {
                     }
                   }}
                   onDoubleClickEmail={(id) => {
-                    handleOpenEmailInTab(id);
+                    handleDoubleClickEmail(id);
                   }}
                   onOpenInNewTab={handleOpenEmailInTab}
                   onToggleStar={handleToggleStar}
@@ -6187,7 +6302,9 @@ export const App: React.FC = () => {
                   onReply={handleReply}
                   onReplyAll={handleReplyAll}
                   onForward={handleForward}
-                  onExpandModal={() => setIsReaderModalOpen(true)}
+                  onExpandModal={() => {
+                    if (displayedEmail) handleOpenEmailFloating(displayedEmail.id);
+                  }}
                   onOpenInNewTab={handleOpenEmailInTab}
                   isInTab={Boolean(activeTabEmailId && displayedEmail?.id === activeTabEmailId)}
                   customFolders={customFolders.filter((f) => f.accountId === currentAccount.id)}
@@ -6384,14 +6501,23 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Caixa de Leitura Expandida do E-mail (ao clicar na mensagem) */}
+      {/* Janela Flutuante de Leitura do E-mail (duplo clique na mensagem) */}
       {isReaderModalOpen && (
         <Suspense fallback={null}>
           <EmailReaderModal
             isOpen={isReaderModalOpen}
-            email={readerEmail}
-            threadMessages={readerThreadMessages}
-            onClose={() => setIsReaderModalOpen(false)}
+            email={modalReaderEmail}
+            threadMessages={modalReaderThreadMessages}
+            onClose={() => {
+              setIsReaderModalOpen(false);
+              setIsReaderMinimized(false);
+              setReaderModalEmailId(null);
+            }}
+            isMinimized={isReaderMinimized}
+            onMinimizedChange={setIsReaderMinimized}
+            onFocus={() => setActiveFloatingWindow('reader')}
+            zIndex={activeFloatingWindow === 'reader' ? 55 : 52}
+            minimizedOffsetRight={16}
             onArchive={handleArchive}
             onSnooze={handleSnooze}
             onDelete={handleDelete}
@@ -6399,7 +6525,7 @@ export const App: React.FC = () => {
             onReplyAll={handleReplyAll}
             onForward={handleForward}
             onAddContact={handleAddContact}
-            isSenderSaved={isEmailSavedAsContact(displayedEmail?.senderEmail)}
+            isSenderSaved={isEmailSavedAsContact(modalReaderEmail?.senderEmail)}
             onSendReadReceipt={handleSendReadReceipt}
             onRespondCalendarInvite={handleRespondCalendarInvite}
             blockExternalImages={settings.security.blockExternalImages}
@@ -6542,9 +6668,20 @@ export const App: React.FC = () => {
             isOpen={isComposeOpen}
             onClose={() => {
               setIsComposeOpen(false);
+              setIsComposeMinimized(false);
               setComposeDraftId(undefined);
               setComposeAccountId(undefined);
+              setComposeDefaults((prev) =>
+                prev.replyContext || prev.replyMode
+                  ? { ...prev, replyContext: undefined, replyMode: undefined }
+                  : prev
+              );
             }}
+            isMinimized={isComposeMinimized}
+            onMinimizedChange={setIsComposeMinimized}
+            onFocus={() => setActiveFloatingWindow('compose')}
+            zIndex={activeFloatingWindow === 'compose' ? 55 : 52}
+            minimizedOffsetRight={isReaderModalOpen && isReaderMinimized ? 298 : 16}
             onSend={handleSendEmail}
             draftId={composeDraftId}
             draftAttachments={composeDraftId ? emails.find((e) => e.id === composeDraftId)?.draftAttachments : undefined}
@@ -6558,6 +6695,8 @@ export const App: React.FC = () => {
             defaultBodyHtml={composeDefaults.bodyHtml}
             defaultInReplyTo={composeDefaults.inReplyTo}
             defaultReferences={composeDefaults.references}
+            replyContext={composeDefaults.replyContext}
+            defaultReplyMode={composeDefaults.replyMode}
             accounts={settings.accounts}
             activeAccountId={composeAccountId || currentAccount.id}
             signatures={settings.signatures || []}

@@ -172,4 +172,34 @@
     System::Call 'Shell32::SHChangeNotify(i 0x8000000, i 0, i 0, i 0)'
 
   done_desktop_shortcut:
+
+  !ifndef BUILD_UNINSTALLER
+    ; customInit ativa "SetSilent silent" para ocultar a UI padrão do NSIS (usando installer-ui.ps1).
+    ; Por isso, o RUN_AFTER_FINISH do electron-builder (${ifNot} ${Silent} ${orIf} ${isForceRun})
+    ; só abre o app quando --force-run é passado (atualização automática via updater.ts).
+    ; Quando --force-run não foi passado (instalação manual ou fallback), abrimos o app aqui
+    ; para garantir abertura automática sem duplicar a janela durante auto-updates.
+    ${IfNot} ${isForceRun}
+      HideWindow
+      ${If} $launchLink != ""
+        StrCpy $R1 "$launchLink"
+      ${Else}
+        StrCpy $R1 "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+      ${EndIf}
+      ${If} ${isUpdated}
+        StrCpy $R2 "--updated"
+      ${Else}
+        StrCpy $R2 ""
+      ${EndIf}
+      ${StdUtils.ExecShellAsUser} $0 "$R1" "open" "$R2"
+      ${If} $0 != "ok"
+      ${AndIf} $0 != "fallback"
+        ${If} $R2 != ""
+          Exec '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" $R2'
+        ${Else}
+          Exec '"$INSTDIR\${APP_EXECUTABLE_FILENAME}"'
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+  !endif
 !macroend

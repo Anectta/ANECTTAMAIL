@@ -5,11 +5,9 @@ import {
   Reply,
   ReplyAll,
   Forward,
-  Maximize2,
   Clock,
   CheckCircle,
   Loader2,
-  FileDown,
   Paperclip,
   Download,
   ExternalLink,
@@ -18,11 +16,6 @@ import {
   FileText,
   File,
   AlertCircle,
-  UserPlus,
-  UserCheck,
-  ArrowLeft,
-  BookOpen,
-  Tag,
   CheckCheck,
   Shield,
   ShieldCheck,
@@ -46,10 +39,6 @@ import {
   Languages,
   Copy,
   Award,
-  BellRing,
-  ClipboardPlus,
-  PanelRight,
-  Trophy,
 } from 'lucide-react';
 import { CustomFolder, EmailItem, MailFolder } from '@/types/email';
 import { SenderAvatar } from './SenderAvatar';
@@ -58,11 +47,30 @@ import { AstroReplySuggestion, astroReplyStatus, useAstroDecision } from './Astr
 import type { AstroDecisionView } from '../../types/electron';
 import { adaptHtmlForDark, isSimpleEmailHtml } from '../utils/smartDarkEmail';
 import {
+  FilledArchive,
+  FilledArrowLeft,
+  FilledBellRing,
+  FilledBookOpen,
   FilledCheckCircle,
+  FilledClipboardPlus,
+  FilledClock,
+  FilledExternalLink,
+  FilledFileDown,
+  FilledForward,
+  FilledLanguages,
+  FilledMaximize,
   FilledOctagonAlert,
+  FilledPanelRight,
   FilledPrinter,
-  TaskChecklistIcon,
+  FilledReply,
+  FilledReplyAll,
+  FilledShieldCheck,
+  FilledTag,
   FilledTrash,
+  FilledTrophy,
+  FilledUserCheck,
+  FilledUserPlus,
+  TaskChecklistIcon,
 } from './ActionIcons';
 import { ShieldActions, type ShieldActionItem } from './ShieldActions';
 import iconAtencao from '../assets/escudo/escudo-atencao.svg';
@@ -817,16 +825,16 @@ export const EmailView: React.FC<EmailViewProps> = ({
           className={`email-action-bar is-labeled${actionBarMode !== 'full' ? ' is-compact' : ''} border-b border-slate-800/80 ${actionBarMode === 'full' ? 'px-5' : 'px-3'} py-2.5 flex items-start gap-3 flex-wrap shrink-0 bg-slate-950/60`}
         >
           <div className={`flex ${actionGroupClass}`}>
-            {idleTile('teal', 'Responder', <Reply className={ACTION_ICON} />)}
-            {idleTile('blue', 'Responder a todos', <ReplyAll className={ACTION_ICON} />)}
-            {idleTile('violet', 'Encaminhar', <Forward className={ACTION_ICON} />)}
+            {idleTile('teal', 'Responder', <FilledReply className={ACTION_ICON} />)}
+            {idleTile('blue', 'Responder a todos', <FilledReplyAll className={ACTION_ICON} />)}
+            {idleTile('violet', 'Encaminhar', <FilledForward className={ACTION_ICON} />)}
           </div>
           <div className={`ml-auto flex ${actionGroupClass}`}>
             {idleTile('rose', 'Excluir', <FilledTrash className={ACTION_ICON} />)}
             {idleTile('blue', 'Imprimir', <FilledPrinter className={ACTION_ICON} />)}
             {idleTile('orange', 'Spam', <FilledOctagonAlert className={ACTION_ICON} />)}
-            {idleTile('sky', 'Traduzir', <Languages className={ACTION_ICON} />)}
-            {idleTile('indigo', 'Contato', <UserPlus className={ACTION_ICON} />)}
+            {idleTile('sky', 'Traduzir', <FilledLanguages className={ACTION_ICON} />)}
+            {idleTile('indigo', 'Contato', <FilledUserPlus className={ACTION_ICON} />)}
           </div>
           <div className="relative flex items-center">
             {idleTile('slate', 'Mais', <MoreActionsDotsIcon />)}
@@ -1139,7 +1147,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
               title="Voltar para a lista de e-mails"
               aria-label="Voltar para a lista de e-mails"
             >
-              <ArrowLeft className={ACTION_ICON} />
+              <FilledArrowLeft className={ACTION_ICON} />
               <span className="action-tile-label">Voltar</span>
             </button>
           )}
@@ -1151,7 +1159,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
             title={email.folder === 'drafts' ? 'Continuar editando' : 'Responder'}
             aria-label={email.folder === 'drafts' ? 'Continuar editando' : 'Responder'}
           >
-            <Reply className={ACTION_ICON} />
+            <FilledReply className={ACTION_ICON} />
             <span className="action-tile-label">{email.folder === 'drafts' ? 'Editar' : 'Responder'}</span>
           </button>
 
@@ -1163,7 +1171,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
               title="Responder a Todos"
               aria-label="Responder a Todos"
             >
-              <ReplyAll className={ACTION_ICON} />
+              <FilledReplyAll className={ACTION_ICON} />
               <span className="action-tile-label">Responder a todos</span>
             </button>
           )}
@@ -1176,7 +1184,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
               title="Encaminhar"
               aria-label="Encaminhar"
             >
-              <Forward className={ACTION_ICON} />
+              <FilledForward className={ACTION_ICON} />
               <span className="action-tile-label">Encaminhar</span>
             </button>
           )}
@@ -1257,7 +1265,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
             {isTranslating ? (
               <Loader2 className={`${ACTION_ICON} animate-spin`} />
             ) : (
-              <Languages className={ACTION_ICON} />
+              <FilledLanguages className={ACTION_ICON} />
             )}
             <span className="action-tile-label">Traduzir</span>
           </button>
@@ -1272,7 +1280,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                 title={`${email.senderEmail} já está nos seus Contatos`}
                 aria-label="Contato (já salvo)"
               >
-                <UserCheck className={ACTION_ICON} />
+                <FilledUserCheck className={ACTION_ICON} />
                 <span className="action-tile-label">Contato</span>
               </button>
             ) : (
@@ -1289,7 +1297,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                 title={`Salvar ${email.senderEmail} nos seus Contatos`}
                 aria-label="Contato"
               >
-                <UserPlus className={ACTION_ICON} />
+                <FilledUserPlus className={ACTION_ICON} />
                 <span className="action-tile-label">Contato</span>
               </button>
             )
@@ -1345,7 +1353,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                     title="Arquivar"
                     className="flex items-center space-x-1.5 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap border rounded-lg transition-colors text-slate-300 hover:text-white bg-slate-950/80 hover:bg-slate-800 border-slate-800"
                   >
-                    <Archive className="w-3.5 h-3.5 shrink-0 text-teal-400" />
+                    <FilledArchive className="w-3.5 h-3.5 shrink-0 text-teal-400" />
                     <span>Arquivar</span>
                   </button>
 
@@ -1363,7 +1371,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                     title="Adiar e-mail para voltar à Caixa de Entrada depois"
                     className="flex items-center space-x-1.5 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap border rounded-lg transition-colors text-slate-300 hover:text-white bg-slate-950/80 hover:bg-slate-800 border-slate-800"
                   >
-                    <Clock className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                    <FilledClock className="w-3.5 h-3.5 shrink-0 text-amber-400" />
                     <span>Adiar</span>
                   </button>
 
@@ -1380,7 +1388,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                         email.followUpAt ? 'text-violet-300 bg-violet-500/20 border-violet-500/40' : 'text-slate-300 hover:text-white bg-slate-950/80 hover:bg-slate-800 border-slate-800'
                       }`}
                     >
-                      <BellRing className="w-3.5 h-3.5 shrink-0 text-violet-400" />
+                      <FilledBellRing className="w-3.5 h-3.5 shrink-0 text-violet-400" />
                       <span>Lembrete</span>
                     </button>
                   )}
@@ -1395,7 +1403,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                       title="Transformar este e-mail em tarefa no módulo Tarefas"
                       className="flex items-center space-x-1.5 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap border rounded-lg transition-colors text-slate-300 hover:text-white bg-slate-950/80 hover:bg-slate-800 border-slate-800"
                     >
-                      <ClipboardPlus className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                      <FilledClipboardPlus className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
                       <span>Criar tarefa</span>
                     </button>
                   )}
@@ -1414,7 +1422,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                           : 'text-slate-300 hover:text-white bg-slate-950/80 hover:bg-slate-800 border-slate-800'
                       }`}
                     >
-                      <PanelRight className="w-3.5 h-3.5 shrink-0 text-yellow-400" />
+                      <FilledPanelRight className="w-3.5 h-3.5 shrink-0 text-yellow-400" />
                       <span>CRM e Notas</span>
                     </button>
                   )}
@@ -1437,7 +1445,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                           : 'text-slate-300 hover:text-white bg-slate-950/80 hover:bg-slate-800 border-slate-800'
                       }`}
                     >
-                      <Trophy className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                      <FilledTrophy className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
                       <span>{isWon ? 'Pedido fechado ✓ (desmarcar)' : 'Marcar como pedido fechado'}</span>
                     </button>
                   )}
@@ -1479,7 +1487,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                             : 'text-slate-300 hover:text-white bg-slate-950/80 hover:bg-slate-800 border-slate-800'
                         }`}
                       >
-                        <BookOpen className="w-3.5 h-3.5 shrink-0 text-sky-400" />
+                        <FilledBookOpen className="w-3.5 h-3.5 shrink-0 text-sky-400" />
                         <span>Ler depois</span>
                       </button>
                     )}
@@ -1498,7 +1506,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                             : 'text-slate-300 hover:text-white bg-slate-950/80 hover:bg-slate-800 border-slate-800'
                         }`}
                       >
-                        <Tag className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                        <FilledTag className="w-3.5 h-3.5 shrink-0 text-amber-400" />
                         <span>Importante</span>
                       </button>
                     )}
@@ -1534,7 +1542,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                             : 'text-slate-300 hover:text-white bg-slate-950/80 hover:bg-slate-800 border-slate-800'
                         }`}
                       >
-                        <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                        <FilledShieldCheck className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
                         <span>Privacidade</span>
                       </button>
                     )}
@@ -1551,7 +1559,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                       className="flex items-center space-x-1.5 px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap text-brand-400 hover:text-white bg-brand-500/10 hover:bg-brand-500/20 border border-brand-500/30 rounded-lg transition-all"
                       title="Exportar mensagem no formato aberto padrão RFC 822 (.EML)"
                     >
-                      <FileDown className="w-3.5 h-3.5 shrink-0 text-brand-400" />
+                      <FilledFileDown className="w-3.5 h-3.5 shrink-0 text-brand-400" />
                       <span>{isExportingEml ? 'Exportando...' : 'Exportar .EML'}</span>
                     </button>
 
@@ -1592,7 +1600,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                         className="flex items-center space-x-1.5 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-slate-300 hover:text-white bg-slate-950/80 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors"
                         title="Fixar este e-mail em uma nova aba"
                       >
-                        <ExternalLink className="w-3.5 h-3.5 shrink-0 text-sky-400" />
+                        <FilledExternalLink className="w-3.5 h-3.5 shrink-0 text-sky-400" />
                         <span>Abrir em aba</span>
                       </button>
                     )}
@@ -1606,7 +1614,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                         className="flex items-center space-x-1.5 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-slate-300 hover:text-white bg-slate-950/80 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors"
                         title="Abrir e-mail inteiro em caixa expandida"
                       >
-                        <Maximize2 className="w-3.5 h-3.5 shrink-0 text-indigo-400" />
+                        <FilledMaximize className="w-3.5 h-3.5 shrink-0 text-indigo-400" />
                         <span>Expandir</span>
                       </button>
                     )}

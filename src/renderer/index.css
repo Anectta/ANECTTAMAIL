@@ -1409,7 +1409,9 @@ body.clean-white,
    Seletores com "html header.mockup-header" para prevalecer sobre os overrides
    genéricos de ".clean-white header ..." e ".dark ...".
    ========================================================================== */
-html header.mockup-header {
+html header.mockup-header,
+html .floating-window-header,
+html .floating-window-dock {
   background-color: var(--accent-primary, #1473e6) !important;
   background-image: linear-gradient(
     to right,
@@ -1417,13 +1419,58 @@ html header.mockup-header {
     color-mix(in srgb, var(--accent-primary, #1473e6) 82%, #000)
   ) !important;
   color: var(--accent-contrast, #ffffff) !important;
+}
+html header.mockup-header {
   border-bottom: 0 !important;
+}
+html .floating-window-header,
+html .floating-window-dock {
+  border-color: color-mix(in srgb, var(--accent-contrast, #ffffff) 18%, transparent) !important;
 }
 
 /* Tema padrão: mantém o azul original da marca */
 html:not([data-theme]) header.mockup-header,
-html[data-theme="executive-midnight"] header.mockup-header {
+html[data-theme="executive-midnight"] header.mockup-header,
+html:not([data-theme]) .floating-window-header,
+html[data-theme="executive-midnight"] .floating-window-header,
+html:not([data-theme]) .floating-window-dock,
+html[data-theme="executive-midnight"] .floating-window-dock {
   background-image: linear-gradient(to right, #1473e6, #0d62cc) !important;
+}
+
+html .floating-window-header .floating-win-title,
+html .floating-window-dock .floating-win-title {
+  color: var(--accent-contrast, #ffffff) !important;
+}
+html .floating-window-header .floating-win-sub {
+  color: var(--accent-contrast, #ffffff) !important;
+  opacity: 0.78;
+}
+html .floating-window-header .floating-win-btn,
+html .floating-window-dock .floating-win-btn {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  color: var(--accent-contrast, #ffffff) !important;
+  opacity: 0.9;
+}
+html .floating-window-header .floating-win-btn:hover,
+html .floating-window-dock .floating-win-btn:hover {
+  background-color: color-mix(in srgb, var(--accent-contrast, #ffffff) 16%, transparent) !important;
+  opacity: 1;
+}
+html .floating-window-header .floating-win-close:hover,
+html .floating-window-dock .floating-win-close:hover {
+  background-color: #f43f5e !important;
+  color: #ffffff !important;
+  opacity: 1;
+}
+html .floating-window-header .floating-win-ghost {
+  background-color: color-mix(in srgb, var(--accent-contrast, #ffffff) 15%, transparent) !important;
+  border-color: color-mix(in srgb, var(--accent-contrast, #ffffff) 28%, transparent) !important;
+  color: var(--accent-contrast, #ffffff) !important;
+}
+html .floating-window-header .floating-win-ghost:hover {
+  background-color: color-mix(in srgb, var(--accent-contrast, #ffffff) 25%, transparent) !important;
 }
 
 html header.mockup-header h1 {
@@ -1770,7 +1817,9 @@ html[data-theme="anectta-glass"] section div[class*="bg-slate-850"] {
 }
 
 /* Barra superior: vidro ciano em vez de cor sólida */
-html[data-theme="anectta-glass"] header.mockup-header {
+html[data-theme="anectta-glass"] header.mockup-header,
+html[data-theme="anectta-glass"] .floating-window-header,
+html[data-theme="anectta-glass"] .floating-window-dock {
   background-color: rgba(12, 40, 80, 0.55) !important;
   background-image: linear-gradient(90deg, rgba(14, 165, 233, 0.30), rgba(30, 64, 175, 0.22) 60%, rgba(99, 102, 241, 0.18)) !important;
   border-bottom: 1px solid var(--glass-line-strong) !important;

@@ -1,4 +1,4 @@
-﻿import fs from 'fs';
+import fs from 'fs';
 import path from 'path';
 import { app } from 'electron';
 import { ImapFlow } from 'imapflow';
@@ -2238,7 +2238,16 @@ export class MailService {
           const senderName = parsed.from?.value?.[0]?.name || parsed.from?.value?.[0]?.address || 'Remetente POP3';
           const senderEmail = parsed.from?.value?.[0]?.address || '';
           const subject = parsed.subject || '(Sem Assunto)';
-          const date = parsed.date ? new Date(parsed.date) : new Date();
+          const parsedDate = parsed.date ? new Date(parsed.date) : null;
+          const date = parsedDate && !isNaN(parsedDate.getTime()) ? parsedDate : new Date();
+          const nowPop = new Date();
+          const todayStartPop = new Date(nowPop.getFullYear(), nowPop.getMonth(), nowPop.getDate());
+          const yesterdayStartPop = new Date(todayStartPop.getTime() - 24 * 60 * 60 * 1000);
+          const lastWeekStartPop = new Date(todayStartPop.getTime() - 7 * 24 * 60 * 60 * 1000);
+          let popPeriod: 'today' | 'yesterday' | 'last_week' | 'older' = 'older';
+          if (date >= todayStartPop) popPeriod = 'today';
+          else if (date >= yesterdayStartPop) popPeriod = 'yesterday';
+          else if (date >= lastWeekStartPop) popPeriod = 'last_week';
           const pop3MessageId = deterministicId;
 
           let popAttachments: any[] = [];
@@ -2280,7 +2289,7 @@ export class MailService {
             timestamp: date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             dateStr: date.toISOString(),
             sizeBytes: rawMessage ? (rawMessage as any).length : undefined,
-            period: 'today',
+            period: popPeriod,
             folder: 'inbox',
             priority: 'medium',
             isRead: false,

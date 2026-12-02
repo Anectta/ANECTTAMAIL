@@ -50,6 +50,12 @@ export default {
           'sans-serif',
         ],
       },
+      borderRadius: {
+        lg: '6px',
+        xl: '8px',
+        '2xl': '8px',
+        '3xl': '10px',
+      },
     },
   },
   plugins: [],
