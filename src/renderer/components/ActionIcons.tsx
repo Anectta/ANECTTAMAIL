@@ -401,3 +401,70 @@ export const FilledSend: React.FC<IconProps> = ({ className }) => (
     <path d="M21 3.4 9.9 14.5" stroke={W} strokeWidth="1.9" strokeLinecap="round" />
   </Svg>
 );
+
+export const FilledMessageQuestion: React.FC<IconProps> = ({ className }) => (
+  <Svg className={className}>
+    <path
+      d="M4.6 3.5h14.8A2.6 2.6 0 0 1 22 6.1v9.8a2.6 2.6 0 0 1-2.6 2.6H9.8l-4.5 3.4c-.6.4-1.3 0-1.3-.7v-2.7A2.5 2.5 0 0 1 2 16V6.1a2.6 2.6 0 0 1 2.6-2.6Z"
+      fill="currentColor"
+    />
+    <path
+      d="M9.7 9.1a2.3 2.3 0 0 1 4.5.6c0 1.4-2.2 1.7-2.2 3"
+      stroke={W}
+      strokeWidth="2.1"
+      strokeLinecap="round"
+    />
+    <circle cx="12" cy="15.7" r="1.2" fill={W} />
+  </Svg>
+);
+
+export const FilledStar: React.FC<IconProps> = ({ className }) => (
+  <Svg className={className}>
+    <path
+      d="M12 2.4c.4 0 .8.2 1 .6l2.4 4.9 5.4.8c.9.1 1.2 1.2.6 1.8l-3.9 3.8.9 5.4c.1.9-.8 1.5-1.6 1.1L12 18.2l-4.8 2.6c-.8.4-1.7-.2-1.6-1.1l.9-5.4-3.9-3.8c-.6-.6-.3-1.7.6-1.8l5.4-.8L11 3c.2-.4.6-.6 1-.6Z"
+      fill="currentColor"
+    />
+  </Svg>
+);
+
+export const FilledNewspaper: React.FC<IconProps> = ({ className }) => (
+  <Svg className={className}>
+    <rect x="2.5" y="3.5" width="19" height="17" rx="2.6" fill="currentColor" />
+    <rect x="5.5" y="6.8" width="6.2" height="5.2" rx="1" fill={W} />
+    <path d="M13.8 7.8h4.7M13.8 11h4.7M5.5 14.8h13M5.5 17.6h9.5" stroke={W} strokeWidth="1.8" strokeLinecap="round" />
+  </Svg>
+);
+
+export const FilledReceipt: React.FC<IconProps> = ({ className }) => (
+  <Svg className={className}>
+    <path
+      d="M5 3.6A1.6 1.6 0 0 1 6.6 2h10.8A1.6 1.6 0 0 1 19 3.6v17.6l-2.3-1.5-2.3 1.5-2.4-1.5-2.4 1.5-2.3-1.5L5 21.2V3.6Z"
+      fill="currentColor"
+    />
+    <path d="M8.5 7.4h7M8.5 11.2h7M8.5 15h4.5" stroke={W} strokeWidth="1.9" strokeLinecap="round" />
+  </Svg>
+);
+
+export const FilledCalendarClock: React.FC<IconProps> = ({ className }) => (
+  <Svg className={className}>
+    <rect x="2.5" y="4.5" width="16" height="15.5" rx="2.5" fill="currentColor" />
+    <path d="M7 2.5v3.2M14 2.5v3.2" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+    <path d="M5.5 9.5h10" stroke={W} strokeWidth="1.7" strokeLinecap="round" />
+    <circle cx="17" cy="17" r="5" fill={W} stroke="currentColor" strokeWidth="1.6" />
+    <path d="M17 14.6V17l1.6 1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);
+
+export const FilledSparkles: React.FC<IconProps> = ({ className }) => (
+  <Svg className={className}>
+    <path
+      d="M11.2 2.4c.3-.8 1.3-.8 1.6 0l1.5 4.4 4.4 1.5c.8.3.8 1.3 0 1.6l-4.4 1.5-1.5 4.4c-.3.8-1.3.8-1.6 0l-1.5-4.4-4.4-1.5c-.8-.3-.8-1.3 0-1.6l4.4-1.5 1.5-4.4Z"
+      fill="currentColor"
+    />
+    <path
+      d="M18.6 14.5c.2-.5.8-.5 1 0l.6 1.7 1.7.6c.5.2.5.8 0 1l-1.7.6-.6 1.7c-.2.5-.8.5-1 0l-.6-1.7-1.7-.6c-.5-.2-.5-.8 0-1l1.7-.6.6-1.7Z"
+      fill="currentColor"
+    />
+    <circle cx="5.2" cy="17.8" r="1.7" fill="currentColor" />
+  </Svg>
+);

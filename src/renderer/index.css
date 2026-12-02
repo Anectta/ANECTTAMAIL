@@ -1620,19 +1620,20 @@ html body .action-tile.is-active {
   background-color: color-mix(in srgb, var(--tile-color) 16%, transparent) !important;
   box-shadow: none !important;
 }
-/* Astro — sugestões de limpeza: ícone na cor da ação e o número de e-mails embaixo */
+/* Astro — sugestões de limpeza/pendências: badge vermelho no ícone e nome embaixo */
 html body .astro-clean-tile {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  min-width: 38px;
-  padding: 5px 3px 3px;
-  border-radius: 8px;
+  gap: 4px;
+  min-width: 48px;
+  padding: 7px 6px 4px;
+  border-radius: 6px;
   border: 0;
   background: transparent !important;
   color: var(--c) !important;
   transition: background-color 0.15s;
+  cursor: pointer;
 }
 html body .astro-clean-tile svg {
   color: var(--c) !important;
@@ -1645,12 +1646,58 @@ html body .astro-clean-tile:disabled {
   opacity: 0.35;
   cursor: default;
 }
-.astro-clean-count {
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 12px;
-  min-height: 12px;
+.astro-clean-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+}
+.astro-clean-badge {
+  position: absolute;
+  top: -6px;
+  left: 13px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  background-color: #ef4444 !important;
+  color: #ffffff !important;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
   font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1.5px rgba(15, 23, 42, 0.92);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 1;
+}
+.clean-white .astro-clean-badge {
+  box-shadow: 0 0 0 1.5px #ffffff;
+}
+.astro-clean-label {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 12px;
+  color: #cbd5e1 !important;
+  white-space: nowrap;
+  text-align: center;
+}
+.clean-white .astro-clean-label {
+  color: #475569 !important;
+}
+/* Etiqueta "vencido" no Resumo do dia: texto branco sobre tom do tema com contraste garantido (WCAG AA+) */
+html body .astro-overdue-pill {
+  background-color: color-mix(in srgb, var(--accent-primary, #2563eb) 64%, #000000) !important;
+  border: 1px solid color-mix(in srgb, var(--accent-primary, #2563eb) 78%, #ffffff 22%) !important;
+  color: #ffffff !important;
+}
+html[data-theme="anectta-glass"] body .astro-overdue-pill {
+  background-color: rgba(14, 116, 144, 0.72) !important;
+  border-color: rgba(125, 211, 252, 0.55) !important;
+  color: #ffffff !important;
 }
 /* Barra sem e-mail aberto: botões apagados até escolher uma mensagem */
 html body .action-tile.action-tile-idle:disabled {

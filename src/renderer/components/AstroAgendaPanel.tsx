@@ -1,23 +1,21 @@
 import React from 'react';
-import {
-  BellRing,
-  MessageCircleQuestion,
-  Sparkles,
-  Star,
-  X,
-} from 'lucide-react';
+import { X } from 'lucide-react';
 import {
   FilledAlarmClock,
   FilledArchive,
-  FilledBan,
+  FilledBellRing,
   FilledCheckCircle,
+  FilledClipboardPlus,
   FilledEye,
-  FilledFilter,
   FilledFolderInput,
   FilledMailOpen,
   FilledMailX,
+  FilledMessageQuestion,
+  FilledOctagonAlert,
   FilledReply,
   FilledSend,
+  FilledSparkles,
+  FilledStar,
   FilledTrash,
 } from './ActionIcons';
 import { NotifierMascot } from './NotifierMascot';
@@ -36,14 +34,14 @@ import {
   type AstroAccount,
 } from './AstroAccountFilter';
 
-/** Quantos cartÃµes cada lista mostra (os mais recentes). */
+/** Quantos cartões cada lista mostra (os mais recentes). */
 const VISIBLE_ITEMS = 50;
 
 interface Props {
   agenda: AstroAgenda;
-  /** Contas de e-mail: com mais de uma, cada cartÃ£o mostra a conta e aparece o filtro por conta. */
+  /** Contas de e-mail: com mais de uma, cada cartão mostra a conta e aparece o filtro por conta. */
   accounts?: AstroAccount[];
-  /** Conta dos e-mails antigos que nÃ£o tÃªm conta gravada. */
+  /** Conta dos e-mails antigos que não têm conta gravada. */
   defaultAccountId?: string;
   followUpAfterDays: number;
   cleanup: CleanupSuggestion[];
@@ -52,21 +50,21 @@ interface Props {
   onReply: (email: EmailItem) => void;
   onFollowUp: (email: EmailItem) => void;
   onDismiss: (id: string) => void;
-  /** SugestÃµes de limpeza: cada aÃ§Ã£o recebe o remetente sugerido (as que mexem em e-mails pedem confirmaÃ§Ã£o no App). */
+  /** Sugestões de limpeza: cada ação recebe o remetente sugerido (as que mexem em e-mails pedem confirmação no App). */
   onViewSender: (s: CleanupSuggestion) => void;
   onArchiveSender: (s: CleanupSuggestion) => void;
   onDeleteSender: (s: CleanupSuggestion) => void;
   onMarkSenderRead: (s: CleanupSuggestion) => void;
   onMoveSender: (s: CleanupSuggestion, folder: CustomFolder) => void;
   onUnsubscribeSender: (s: CleanupSuggestion) => void;
-  /** Regra para os prÃ³ximos e-mails: arquivar, excluir ou mover para uma pasta. */
+  /** Regra para os próximos e-mails: arquivar, excluir ou mover para uma pasta. */
   onRuleForSender: (s: CleanupSuggestion, target: CleanupRuleTarget) => void;
   onBlockSender: (s: CleanupSuggestion) => void;
   onSnoozeSender: (s: CleanupSuggestion) => void;
   onKeepSender: (s: CleanupSuggestion) => void;
-  /** "Arquivar marcados": vÃ¡rios remetentes de uma vez. */
+  /** "Arquivar marcados": vários remetentes de uma vez. */
   onArchiveSenders: (list: CleanupSuggestion[]) => void;
-  /** Pastas criadas pelo usuÃ¡rio (para "Mover" e para a regra). */
+  /** Pastas criadas pelo usuário (para "Mover" e para a regra). */
   customFolders?: CustomFolder[];
   vipSuggestions?: VipSuggestion[];
   vipList?: string[];
@@ -74,22 +72,22 @@ interface Props {
   onMakeVip?: (email: string) => void;
   onDismissVip?: (email: string) => void;
   onOpenDaily?: () => void;
-  /** "Aguardando sua resposta": Ã­cones de aÃ§Ã£o iguais aos da limpeza. */
+  /** "Aguardando sua resposta": ícones de ação iguais aos da limpeza. */
   pendingActions?: PendingActionHandlers;
 }
 
-/** Destino da regra criada a partir de uma sugestÃ£o de limpeza. */
+/** Destino da regra criada a partir de uma sugestão de limpeza. */
 export type CleanupRuleTarget = { kind: 'archive' } | { kind: 'trash' } | { kind: 'folder'; folder: CustomFolder };
 
 /**
- * AÃ§Ãµes de um e-mail em "Aguardando sua resposta": os mesmos Ã­cones das SugestÃµes de limpeza.
+ * Ações de um e-mail em "Aguardando sua resposta": os mesmos ícones das Sugestões de limpeza.
  * Arquivar, excluir, marcar como lido, mover e lembrar depois valem para ESTE e-mail;
- * cancelar inscriÃ§Ã£o, criar regra e bloquear valem para o remetente.
+ * cancelar inscrição, criar regra e bloquear valem para o remetente.
  */
 export interface PendingActionHandlers {
-  /** E-mails do remetente que estÃ£o na Caixa de Entrada (o nÃºmero embaixo dos Ã­cones). */
+  /** E-mails do remetente que estão na Caixa de Entrada (o número embaixo dos ícones). */
   senderInbox: (e: EmailItem) => { ids: string[]; unreadIds: string[] };
-  /** 'one' = sÃ³ este e-mail; 'all' = todos os e-mails do remetente na Caixa de Entrada. */
+  /** 'one' = só este e-mail; 'all' = todos os e-mails do remetente na Caixa de Entrada. */
   onArchive: (e: EmailItem, scope: PendingScope) => void;
   onDelete: (e: EmailItem, scope: PendingScope) => void;
   onMarkRead: (e: EmailItem, scope: PendingScope) => void;
@@ -116,29 +114,39 @@ const CLEAN_TONES = {
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.replace('#', String(n)));
 
-/** Ãcone de aÃ§Ã£o no padrÃ£o da limpeza. Com `count` (mesmo null), reserva a linha do nÃºmero embaixo. */
+const formatBadgeCount = (count?: number | null): string | null =>
+  typeof count === 'number' && count > 0 ? (count > 999 ? '999+' : String(count)) : null;
+
+/** Ícone de ação com rótulo abaixo e badge numérico vermelho no canto superior direito. */
 const PendingTile: React.FC<{
   color: string;
   icon: React.ComponentType<{ className?: string }>;
+  label: string;
   tip: string;
   onClick: () => void;
   count?: number | null;
   active?: boolean;
   disabled?: boolean;
-}> = ({ color, icon: Icon, tip, onClick, count, active, disabled }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    disabled={disabled}
-    className={`astro-clean-tile${active ? ' is-active' : ''}`}
-    style={{ ['--c' as string]: color } as React.CSSProperties}
-    title={tip}
-    aria-label={tip}
-  >
-    <Icon className="w-[19px] h-[19px]" />
-    {count !== undefined && <span className="astro-clean-count">{count ?? ''}</span>}
-  </button>
-);
+}> = ({ color, icon: Icon, label, tip, onClick, count, active, disabled }) => {
+  const badgeText = formatBadgeCount(count);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={`astro-clean-tile${active ? ' is-active' : ''}`}
+      style={{ ['--c' as string]: color } as React.CSSProperties}
+      title={tip}
+      aria-label={tip}
+    >
+      <span className="astro-clean-icon-wrap">
+        <Icon className="w-[19px] h-[19px]" />
+        {badgeText && <span className="astro-clean-badge">{badgeText}</span>}
+      </span>
+      <span className="astro-clean-label">{label}</span>
+    </button>
+  );
+};
 
 type PendingMenu =
   | null
@@ -148,9 +156,9 @@ type PendingMenu =
   | { kind: 'rule-folder' };
 
 /**
- * Linha de Ã­cones de um cartÃ£o de "Aguardando sua resposta" (mesmos Ã­cones das SugestÃµes de limpeza).
- * O nÃºmero embaixo Ã© quantos e-mails do remetente estÃ£o na Caixa de Entrada; quando hÃ¡ mais de um,
- * o clique pergunta: "SÃ³ este e-mail" ou "Todos os N".
+ * Linha de ícones de um cartão de "Aguardando sua resposta" (mesmos ícones das Sugestões de limpeza).
+ * O número embaixo é quantos e-mails do remetente estão na Caixa de Entrada; quando há mais de um,
+ * o clique pergunta: "Só este e-mail" ou "Todos os N".
  */
 const PendingActions: React.FC<{
   e: EmailItem;
@@ -181,7 +189,7 @@ const PendingActions: React.FC<{
     else if (action === 'delete') h.onDelete(e, scope);
     else h.onMarkRead(e, scope);
   };
-  /** Mais de um e-mail do remetente na Caixa: pergunta o alcance; senÃ£o age direto neste. */
+  /** Mais de um e-mail do remetente na Caixa: pergunta o alcance; senão age direto neste. */
   const clickScoped = (action: 'archive' | 'delete' | 'read' | 'move') => {
     const many = action === 'read' ? unread > 1 || (unread === 1 && e.isRead) : total > 1;
     if (!many) {
@@ -207,7 +215,7 @@ const PendingActions: React.FC<{
       folders.map((f) => chip(f.name, () => pick(f), f.id))
     ) : (
       <span className="text-[11px] text-slate-500">
-        Nenhuma pasta criada nesta conta. Crie uma na barra lateral (botÃ£o direito na conta).
+        Nenhuma pasta criada nesta conta. Crie uma na barra lateral (botão direito na conta).
       </span>
     );
   const row = (label: string, children: React.ReactNode) => (
@@ -220,12 +228,13 @@ const PendingActions: React.FC<{
 
   return (
     <>
-      <div className="flex items-start gap-0.5 flex-wrap">
-        <PendingTile color={CLEAN_TONES.view} icon={FilledEye} tip="Abrir o e-mail" count={null} onClick={() => onOpen(e)} />
-        <PendingTile color="#2ec4b6" icon={FilledReply} tip="Responder" count={null} onClick={() => onReply(e)} />
+      <div className="flex items-start gap-1 flex-wrap">
+        <PendingTile color={CLEAN_TONES.view} icon={FilledEye} label="Abrir" tip="Abrir o e-mail" count={null} onClick={() => onOpen(e)} />
+        <PendingTile color="#2ec4b6" icon={FilledReply} label="Responder" tip="Responder" count={null} onClick={() => onReply(e)} />
         <PendingTile
           color={CLEAN_TONES.archive}
           icon={FilledArchive}
+          label="Arquivar"
           count={total}
           tip={total > 1 ? `Arquivar (${total} e-mails de ${name} na Caixa)` : 'Arquivar este e-mail'}
           active={scopeActive('archive')}
@@ -234,53 +243,59 @@ const PendingActions: React.FC<{
         <PendingTile
           color={CLEAN_TONES.trash}
           icon={FilledTrash}
+          label="Excluir"
           count={total}
-          tip={total > 1 ? `Excluir (${total} e-mails de ${name} na Caixa)` : 'Excluir este e-mail (vai para Itens ExcluÃ­dos)'}
+          tip={total > 1 ? `Excluir (${total} e-mails de ${name} na Caixa)` : 'Excluir este e-mail (vai para Itens Excluídos)'}
           active={scopeActive('delete')}
           onClick={() => clickScoped('delete')}
         />
         <PendingTile
           color={CLEAN_TONES.read}
           icon={FilledMailOpen}
+          label="Lido"
           count={unread}
           disabled={unread === 0}
-          tip={unread === 0 ? 'Todos jÃ¡ estÃ£o lidos' : `Marcar como lido (${unread} nÃ£o lido${unread > 1 ? 's' : ''} de ${name})`}
+          tip={unread === 0 ? 'Todos já estão lidos' : `Marcar como lido (${unread} não lido${unread > 1 ? 's' : ''} de ${name})`}
           active={scopeActive('read')}
           onClick={() => clickScoped('read')}
         />
         <PendingTile
           color={CLEAN_TONES.move}
           icon={FilledFolderInput}
+          label="Mover"
           count={total}
           tip={total > 1 ? `Mover para uma pasta (${total} e-mails de ${name} na Caixa)` : 'Mover este e-mail para uma pasta'}
           active={scopeActive('move')}
           onClick={() => clickScoped('move')}
         />
         {e.listUnsubscribe && (
-          <PendingTile color={CLEAN_TONES.unsub} icon={FilledMailX} count={null} tip={`Cancelar a inscriÃ§Ã£o de ${name}`} onClick={() => h.onUnsubscribe(e)} />
+          <PendingTile color={CLEAN_TONES.unsub} icon={FilledMailX} label="Descadastrar" count={null} tip={`Cancelar a inscrição de ${name}`} onClick={() => h.onUnsubscribe(e)} />
         )}
         <PendingTile
           color={CLEAN_TONES.rule}
-          icon={FilledFilter}
+          icon={FilledClipboardPlus}
+          label="Regra"
           count={total}
-          tip={`Criar regra para os e-mails de ${name} (arquivar, excluir ou mover os ${total} da Caixa e os prÃ³ximos)`}
+          tip={`Criar regra para os e-mails de ${name} (arquivar, excluir ou mover os ${total} da Caixa e os próximos)`}
           active={menu?.kind === 'rule' || menu?.kind === 'rule-folder'}
           onClick={() => toggle({ kind: 'rule' })}
         />
         <PendingTile
           color={CLEAN_TONES.block}
-          icon={FilledBan}
+          icon={FilledOctagonAlert}
+          label="Bloquear"
           count={total}
-          tip={`Bloquear ${e.senderEmail}: os ${total} e-mails da Caixa e os prÃ³ximos vÃ£o para o Lixo eletrÃ´nico`}
+          tip={`Bloquear ${e.senderEmail}: os ${total} e-mails da Caixa e os próximos vão para o Lixo eletrônico`}
           onClick={() => h.onBlock(e)}
         />
         <span className="flex-1" />
-        <span className="w-px h-7 bg-slate-700/80 mx-1.5 mt-1 self-start" aria-hidden="true" />
+        <span className="w-px h-8 bg-slate-700/80 mx-1.5 mt-1.5 self-start" aria-hidden="true" />
         <PendingTile
           color={CLEAN_TONES.snooze}
           icon={FilledAlarmClock}
+          label="Adiar"
           count={null}
-          tip="Lembrar depois: adiar este e-mail para amanhÃ£ Ã s 9h"
+          tip="Lembrar depois: adiar este e-mail para amanhã às 9h"
           onClick={() => {
             soundService.play('click');
             h.onSnooze(e);
@@ -289,8 +304,9 @@ const PendingActions: React.FC<{
         <PendingTile
           color={CLEAN_TONES.keep}
           icon={FilledCheckCircle}
+          label="Dispensar"
           count={null}
-          tip="Dispensar: tirar da lista (nÃ£o volta a aparecer)"
+          tip="Dispensar: tirar da lista (não volta a aparecer)"
           onClick={() => {
             soundService.play('click');
             onDismiss(e.id);
@@ -302,10 +318,10 @@ const PendingActions: React.FC<{
         row(
           `${verb[menu.action]}:`,
           <>
-            {chip('SÃ³ este e-mail', () => runScoped(menu.action, 'one'), 'one', menu.action === 'read' && e.isRead)}
+            {chip('Só este e-mail', () => runScoped(menu.action, 'one'), 'one', menu.action === 'read' && e.isRead)}
             {chip(
               menu.action === 'read'
-                ? `Todos os ${unread} nÃ£o lidos de ${first}`
+                ? `Todos os ${unread} não lidos de ${first}`
                 : `Todos os ${total} de ${first}`,
               () => runScoped(menu.action, 'all'),
               'all'
@@ -322,7 +338,7 @@ const PendingActions: React.FC<{
         )}
       {isOpen({ kind: 'rule' }) &&
         row(
-          `Os e-mails de ${first} (os ${total} da Caixa e os prÃ³ximos):`,
+          `Os e-mails de ${first} (os ${total} da Caixa e os próximos):`,
           <>
             {chip('Arquivar', () => {
               setMenu(null);
@@ -332,12 +348,12 @@ const PendingActions: React.FC<{
               setMenu(null);
               h.onRule(e, { kind: 'trash' });
             })}
-            {chip('Mover para uma pastaâ€¦', () => setMenu({ kind: 'rule-folder' }))}
+            {chip('Mover para uma pasta…', () => setMenu({ kind: 'rule-folder' }))}
           </>
         )}
       {menu?.kind === 'rule-folder' &&
         row(
-          'Os e-mails vÃ£o para:',
+          'Os e-mails vão para:',
           folderChips((f) => {
             setMenu(null);
             h.onRule(e, { kind: 'folder', folder: f });
@@ -347,7 +363,7 @@ const PendingActions: React.FC<{
   );
 };
 
-/** CartÃ£o de uma sugestÃ£o de limpeza: sÃ³ Ã­cones, com o nÃºmero de e-mails embaixo dos que mexem em e-mails. */
+/** Cartão de uma sugestão de limpeza: só ícones, com o número de e-mails embaixo dos que mexem em e-mails. */
 const CleanupCard: React.FC<{
   s: CleanupSuggestion;
   checked: boolean;
@@ -365,7 +381,7 @@ const CleanupCard: React.FC<{
   onSnooze: (s: CleanupSuggestion) => void;
   onKeep: (s: CleanupSuggestion) => void;
 }> = ({ s, checked, showCheckbox, onToggleChecked, folders, ...on }) => {
-  // Escolha que abre embaixo dos Ã­cones: pasta para mover, ou o que a regra faz
+  // Escolha que abre embaixo dos ícones: pasta para mover, ou o que a regra faz
   const [menu, setMenu] = React.useState<null | 'move' | 'rule' | 'rule-folder'>(null);
   const total = s.inboxIds.length;
   const unread = s.unreadIds.length;
@@ -378,25 +394,32 @@ const CleanupCard: React.FC<{
   const tile = (p: {
     tone: keyof typeof CLEAN_TONES;
     icon: React.ComponentType<{ className?: string }>;
+    label: string;
     tip: string;
     onClick: () => void;
     count?: number;
     active?: boolean;
     disabled?: boolean;
-  }) => (
-    <button
-      type="button"
-      onClick={p.onClick}
-      disabled={p.disabled}
-      className={`astro-clean-tile${p.active ? ' is-active' : ''}`}
-      style={{ ['--c' as string]: CLEAN_TONES[p.tone] } as React.CSSProperties}
-      title={p.tip}
-      aria-label={p.tip}
-    >
-      <p.icon className="w-[19px] h-[19px]" />
-      <span className="astro-clean-count">{p.count ?? ''}</span>
-    </button>
-  );
+  }) => {
+    const badgeText = formatBadgeCount(p.count);
+    return (
+      <button
+        type="button"
+        onClick={p.onClick}
+        disabled={p.disabled}
+        className={`astro-clean-tile${p.active ? ' is-active' : ''}`}
+        style={{ ['--c' as string]: CLEAN_TONES[p.tone] } as React.CSSProperties}
+        title={p.tip}
+        aria-label={p.tip}
+      >
+        <span className="astro-clean-icon-wrap">
+          <p.icon className="w-[19px] h-[19px]" />
+          {badgeText && <span className="astro-clean-badge">{badgeText}</span>}
+        </span>
+        <span className="astro-clean-label">{p.label}</span>
+      </button>
+    );
+  };
 
   const chip = (label: string, onClick: () => void, key?: string) => (
     <button
@@ -413,7 +436,7 @@ const CleanupCard: React.FC<{
       folders.map((f) => chip(f.name, () => pick(f), f.id))
     ) : (
       <span className="text-[11px] text-slate-500">
-        Nenhuma pasta criada nesta conta. Crie uma na barra lateral (botÃ£o direito na conta).
+        Nenhuma pasta criada nesta conta. Crie uma na barra lateral (botão direito na conta).
       </span>
     );
 
@@ -426,7 +449,7 @@ const CleanupCard: React.FC<{
             checked={checked}
             onChange={onToggleChecked}
             className="mt-0.5 shrink-0 accent-teal-500 cursor-pointer"
-            title="Incluir em â€œArquivar marcadosâ€"
+            title="Incluir em “Arquivar marcados”"
             aria-label={`Incluir ${name} em Arquivar marcados`}
           />
         )}
@@ -434,39 +457,42 @@ const CleanupCard: React.FC<{
           <p className="text-xs font-bold text-slate-100 truncate">{name}</p>
           <p className="text-[11px] text-slate-500 truncate">{s.senderEmail}</p>
           <p className="text-[11px] text-slate-300 mt-0.5">
-            {s.count} e-mails nos Ãºltimos 30 dias, {s.opened === 0 ? 'nenhum aberto' : `sÃ³ ${s.opened} aberto`}
+            {s.count} e-mails nos últimos 30 dias, {s.opened === 0 ? 'nenhum aberto' : `só ${s.opened} aberto`}
           </p>
         </div>
       </div>
 
-      <div className="flex items-start gap-0.5 flex-wrap">
-        {tile({ tone: 'view', icon: FilledEye, count: total, tip: `Ver ${plural(total, 'o e-mail', 'os # e-mails')} de ${name}`, onClick: () => on.onView(s) })}
-        {tile({ tone: 'archive', icon: FilledArchive, count: total, tip: `Arquivar ${plural(total, 'o e-mail', 'os # e-mails')} de ${name}`, onClick: () => on.onArchive(s) })}
-        {tile({ tone: 'trash', icon: FilledTrash, count: total, tip: `Excluir ${plural(total, 'o e-mail', 'os # e-mails')} de ${name} (vÃ£o para Itens ExcluÃ­dos)`, onClick: () => on.onDelete(s) })}
+      <div className="flex items-start gap-1 flex-wrap">
+        {tile({ tone: 'view', icon: FilledEye, label: 'Ver', count: total, tip: `Ver ${plural(total, 'o e-mail', 'os # e-mails')} de ${name}`, onClick: () => on.onView(s) })}
+        {tile({ tone: 'archive', icon: FilledArchive, label: 'Arquivar', count: total, tip: `Arquivar ${plural(total, 'o e-mail', 'os # e-mails')} de ${name}`, onClick: () => on.onArchive(s) })}
+        {tile({ tone: 'trash', icon: FilledTrash, label: 'Excluir', count: total, tip: `Excluir ${plural(total, 'o e-mail', 'os # e-mails')} de ${name} (vão para Itens Excluídos)`, onClick: () => on.onDelete(s) })}
         {tile({
           tone: 'read',
           icon: FilledMailOpen,
+          label: 'Lido',
           count: unread,
           disabled: unread === 0,
-          tip: unread === 0 ? 'Todos jÃ¡ estÃ£o lidos' : `Marcar ${plural(unread, 'o nÃ£o lido', 'os # nÃ£o lidos')} como ${unread === 1 ? 'lido' : 'lidos'}`,
+          tip: unread === 0 ? 'Todos já estão lidos' : `Marcar ${plural(unread, 'o não lido', 'os # não lidos')} como ${unread === 1 ? 'lido' : 'lidos'}`,
           onClick: () => on.onMarkRead(s),
         })}
-        {tile({ tone: 'move', icon: FilledFolderInput, count: total, active: menu === 'move', tip: `Mover ${plural(total, 'o e-mail', 'os # e-mails')} para uma pasta`, onClick: () => toggleMenu('move') })}
+        {tile({ tone: 'move', icon: FilledFolderInput, label: 'Mover', count: total, active: menu === 'move', tip: `Mover ${plural(total, 'o e-mail', 'os # e-mails')} para uma pasta`, onClick: () => toggleMenu('move') })}
         {s.canUnsubscribe &&
-          tile({ tone: 'unsub', icon: FilledMailX, tip: `Cancelar a inscriÃ§Ã£o de ${name}`, onClick: () => on.onUnsubscribe(s) })}
+          tile({ tone: 'unsub', icon: FilledMailX, label: 'Descadastrar', tip: `Cancelar a inscrição de ${name}`, onClick: () => on.onUnsubscribe(s) })}
         {tile({
           tone: 'rule',
-          icon: FilledFilter,
+          icon: FilledClipboardPlus,
+          label: 'Regra',
           active: menu === 'rule' || menu === 'rule-folder',
-          tip: 'Criar regra para os prÃ³ximos e-mails (arquivar, excluir ou mover)',
+          tip: 'Criar regra para os próximos e-mails (arquivar, excluir ou mover)',
           onClick: () => toggleMenu('rule'),
         })}
-        {tile({ tone: 'block', icon: FilledBan, tip: `Bloquear ${s.senderEmail}: os e-mails vÃ£o para o Lixo eletrÃ´nico`, onClick: () => on.onBlock(s) })}
+        {tile({ tone: 'block', icon: FilledOctagonAlert, label: 'Bloquear', tip: `Bloquear ${s.senderEmail}: os e-mails vão para o Lixo eletrônico`, onClick: () => on.onBlock(s) })}
         <span className="flex-1" />
-        <span className="w-px h-7 bg-slate-700/80 mx-1.5 mt-1 self-start" aria-hidden="true" />
+        <span className="w-px h-8 bg-slate-700/80 mx-1.5 mt-1.5 self-start" aria-hidden="true" />
         {tile({
           tone: 'snooze',
           icon: FilledAlarmClock,
+          label: 'Adiar',
           tip: 'Lembrar de novo em 30 dias',
           onClick: () => {
             soundService.play('click');
@@ -476,7 +502,8 @@ const CleanupCard: React.FC<{
         {tile({
           tone: 'keep',
           icon: FilledCheckCircle,
-          tip: 'Manter: nÃ£o sugerir mais este remetente',
+          label: 'Manter',
+          tip: 'Manter: não sugerir mais este remetente',
           onClick: () => {
             soundService.play('click');
             on.onKeep(s);
@@ -495,7 +522,7 @@ const CleanupCard: React.FC<{
       )}
       {menu === 'rule' && (
         <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-800">
-          <span className="text-[11px] text-slate-400 mr-0.5">Os prÃ³ximos e-mails:</span>
+          <span className="text-[11px] text-slate-400 mr-0.5">Os próximos e-mails:</span>
           {chip('Arquivar', () => {
             setMenu(null);
             on.onRule(s, { kind: 'archive' });
@@ -504,12 +531,12 @@ const CleanupCard: React.FC<{
             setMenu(null);
             on.onRule(s, { kind: 'trash' });
           })}
-          {chip('Mover para uma pastaâ€¦', () => setMenu('rule-folder'))}
+          {chip('Mover para uma pasta…', () => setMenu('rule-folder'))}
         </div>
       )}
       {menu === 'rule-folder' && (
         <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-800">
-          <span className="text-[11px] text-slate-400 mr-0.5">Os prÃ³ximos e-mails vÃ£o para:</span>
+          <span className="text-[11px] text-slate-400 mr-0.5">Os próximos e-mails vão para:</span>
           {folderChips((f) => {
             setMenu(null);
             on.onRule(s, { kind: 'folder', folder: f });
@@ -528,8 +555,8 @@ const recipientLabel = (raw: string) => {
 };
 
 /**
- * Painel do Astro: o que estÃ¡ aguardando a sua resposta e os e-mails que vocÃª enviou e
- * ninguÃ©m respondeu. Tudo Ã© calculado no prÃ³prio computador.
+ * Painel do Astro: o que está aguardando a sua resposta e os e-mails que você enviou e
+ * ninguém respondeu. Tudo é calculado no próprio computador.
  */
 export const AstroAgendaPanel: React.FC<Props> = ({
   agenda,
@@ -573,7 +600,7 @@ export const AstroAgendaPanel: React.FC<Props> = ({
     defaultAccountId
   );
   const total = needsReply.length + awaitingAnswer.length + cleanup.length + vipSuggestions.length;
-  // "Arquivar marcados": todos comeÃ§am marcados (guarda sÃ³ os que o usuÃ¡rio desmarcou)
+  // "Arquivar marcados": todos começam marcados (guarda só os que o usuário desmarcou)
   const [uncheckedCleanup, setUncheckedCleanup] = React.useState<Set<string>>(() => new Set());
   const checkedCleanup = cleanup.filter((s) => !uncheckedCleanup.has(s.senderEmail));
   const moreNote = (count: number) =>
@@ -596,7 +623,7 @@ export const AstroAgendaPanel: React.FC<Props> = ({
             </p>
             <p className="text-xs text-slate-300 truncate">{e.subject || '(sem assunto)'}</p>
             <p className="text-[11px] text-slate-500 truncate mt-0.5" title={item.keyPoint}>
-              â€œ{item.keyPoint}â€
+              “{item.keyPoint}”
             </p>
           </div>
           <div className="flex flex-col items-end gap-1 shrink-0">
@@ -653,7 +680,7 @@ export const AstroAgendaPanel: React.FC<Props> = ({
               onDismiss(e.id);
             }}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-slate-200"
-            title="Tirar da lista (nÃ£o volta a aparecer)"
+            title="Tirar da lista (não volta a aparecer)"
           >
             <FilledCheckCircle className="w-3.5 h-3.5" />
             Dispensar
@@ -671,10 +698,10 @@ export const AstroAgendaPanel: React.FC<Props> = ({
       onClick={onClose}
     >
       <div
-        className="assistant-card w-full max-w-xl max-h-[80vh] flex flex-col rounded-2xl bg-slate-950 border border-sky-500/30 shadow-2xl"
+        className="assistant-card w-full max-w-2xl max-h-[80vh] flex flex-col rounded-2xl bg-slate-950 border border-sky-500/30 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
-        aria-label="Astro: pendÃªncias"
+        aria-label="Astro: pendências"
       >
         <header className="flex items-center gap-3 px-4 pt-3 pb-2 border-b border-slate-800">
           <div className="-my-1 shrink-0">
@@ -682,7 +709,7 @@ export const AstroAgendaPanel: React.FC<Props> = ({
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-extrabold text-sky-200">Astro</p>
-            <p className="text-[10px] text-slate-400">Assistente Virtual Â· PendÃªncias</p>
+            <p className="text-[10px] text-slate-400">Assistente Virtual · Pendências</p>
           </div>
           {onOpenDaily && (
             <button type="button" onClick={onOpenDaily} className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-sky-200 border border-sky-500/40 hover:bg-sky-500/10">
@@ -710,7 +737,7 @@ export const AstroAgendaPanel: React.FC<Props> = ({
           {needsReply.length > 0 && (
             <section className="space-y-2">
               <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-sky-300">
-                <MessageCircleQuestion className="w-3.5 h-3.5" />
+                <FilledMessageQuestion className="w-4 h-4" />
                 Aguardando sua resposta ({needsReply.length})
               </h3>
               <ul className="space-y-2">{needsReply.slice(0, VISIBLE_ITEMS).map((i) => row(i, 'needsReply'))}</ul>
@@ -721,8 +748,8 @@ export const AstroAgendaPanel: React.FC<Props> = ({
           {awaitingAnswer.length > 0 && (
             <section className="space-y-2">
               <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
-                <BellRing className="w-3.5 h-3.5" />
-                Sem resposta hÃ¡ {followUpAfterDays}+ dias ({awaitingAnswer.length})
+                <FilledBellRing className="w-4 h-4" />
+                Sem resposta há {followUpAfterDays}+ dias ({awaitingAnswer.length})
               </h3>
               <ul className="space-y-2">{awaitingAnswer.slice(0, VISIBLE_ITEMS).map((i) => row(i, 'awaitingAnswer'))}</ul>
               {moreNote(awaitingAnswer.length)}
@@ -732,11 +759,11 @@ export const AstroAgendaPanel: React.FC<Props> = ({
           {vipSuggestions.length > 0 && onMakeVip && (
             <section className="space-y-2">
               <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
-                <Star className="w-3.5 h-3.5" />
-                SugestÃµes de VIP ({vipSuggestions.length})
+                <FilledStar className="w-4 h-4" />
+                Sugestões de VIP ({vipSuggestions.length})
               </h3>
               <p className="text-[11px] text-slate-500">
-                Pessoas com quem vocÃª mais troca mensagens. Os e-mails dos VIPs vÃ£o para o topo dos PrioritÃ¡rios.
+                Pessoas com quem você mais troca mensagens. Os e-mails dos VIPs vão para o topo dos Prioritários.
               </p>
               <ul className="space-y-2">
                 {vipSuggestions.map((v) => (
@@ -744,7 +771,7 @@ export const AstroAgendaPanel: React.FC<Props> = ({
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-bold text-slate-100 truncate">{v.name}</p>
                       <p className="text-[11px] text-slate-500 truncate">
-                        {v.email} Â· vocÃª enviou {v.sentByMe}, recebeu {v.receivedFromThem} (90 dias)
+                        {v.email} · você enviou {v.sentByMe}, recebeu {v.receivedFromThem} (90 dias)
                       </p>
                     </div>
                     <button
@@ -752,7 +779,7 @@ export const AstroAgendaPanel: React.FC<Props> = ({
                       onClick={() => onMakeVip(v.email)}
                       className={`${smallBtn} bg-amber-500/90 hover:bg-amber-400 text-slate-950 border-amber-400/40 shrink-0`}
                     >
-                      â­ Tornar VIP
+                      ⭐ Tornar VIP
                     </button>
                     {onDismissVip && (
                       <button
@@ -760,7 +787,7 @@ export const AstroAgendaPanel: React.FC<Props> = ({
                         onClick={() => onDismissVip(v.email)}
                         className={`${smallBtn} text-slate-400 hover:text-slate-200 border-transparent shrink-0`}
                       >
-                        Agora nÃ£o
+                        Agora não
                       </button>
                     )}
                   </li>
@@ -775,7 +802,7 @@ export const AstroAgendaPanel: React.FC<Props> = ({
               <div className="flex flex-wrap gap-1.5">
                 {vipList.map((email) => (
                   <span key={email} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-amber-400/10 border border-amber-400/30 text-amber-200">
-                    â­ {email}
+                    ⭐ {email}
                     <button type="button" onClick={() => onMakeVip(email)} className="text-amber-300/70 hover:text-white" title="Tirar dos VIPs" aria-label={`Tirar ${email} dos VIPs`}>
                       <X className="w-3 h-3" />
                     </button>
@@ -789,8 +816,8 @@ export const AstroAgendaPanel: React.FC<Props> = ({
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-teal-300">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  SugestÃµes de limpeza ({cleanup.length})
+                  <FilledSparkles className="w-4 h-4" />
+                  Sugestões de limpeza ({cleanup.length})
                 </h3>
                 {cleanup.length > 1 && (
                   <button
@@ -806,7 +833,7 @@ export const AstroAgendaPanel: React.FC<Props> = ({
                 )}
               </div>
               <p className="text-[11px] text-slate-500">
-                Remetentes que mandam vÃ¡rios e-mails que vocÃª nÃ£o abre. Nada Ã© feito sem a sua confirmaÃ§Ã£o.
+                Remetentes que mandam vários e-mails que você não abre. Nada é feito sem a sua confirmação.
               </p>
               <ul className="space-y-2">
                 {cleanup.map((s) => (

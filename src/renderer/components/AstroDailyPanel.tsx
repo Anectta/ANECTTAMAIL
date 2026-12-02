@@ -1,5 +1,14 @@
 import React from 'react';
-import { BellRing, CalendarClock, CheckCircle2, MessageCircleQuestion, Newspaper, Receipt, Star, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import {
+  FilledBellRing,
+  FilledCalendarClock,
+  FilledCheckCircle,
+  FilledMessageQuestion,
+  FilledNewspaper,
+  FilledReceipt,
+  FilledStar,
+} from './ActionIcons';
 import { NotifierMascot } from './NotifierMascot';
 import type { EmailItem } from '@/types/email';
 import type { DailyDigest } from '../utils/astroDaily';
@@ -79,10 +88,10 @@ export const AstroDailyPanel: React.FC<Props> = ({
   const showTag = multiAccount && accountFilter === ALL_ACCOUNTS;
 
   const counters = [
-    { icon: MessageCircleQuestion, label: 'Aguardam sua resposta', value: needsReply, color: 'text-sky-300' },
-    { icon: BellRing, label: 'Enviados sem resposta', value: awaitingAnswer, color: 'text-amber-300' },
-    { icon: Star, label: 'VIPs não lidos', value: vipUnread.length, color: 'text-amber-300' },
-    { icon: Newspaper, label: 'Newsletters não lidas', value: newsletters, color: 'text-slate-300' },
+    { icon: FilledMessageQuestion, label: 'Aguardam sua resposta', value: needsReply, color: 'text-sky-400' },
+    { icon: FilledBellRing, label: 'Enviados sem resposta', value: awaitingAnswer, color: 'text-amber-400' },
+    { icon: FilledStar, label: 'VIPs não lidos', value: vipUnread.length, color: 'text-amber-400' },
+    { icon: FilledNewspaper, label: 'Newsletters não lidas', value: newsletters, color: 'text-slate-400' },
   ];
   const nothing = needsReply + awaitingAnswer + vipUnread.length + payments.length + meetings.length === 0;
 
@@ -138,7 +147,7 @@ export const AstroDailyPanel: React.FC<Props> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {counters.map((c) => (
               <div key={c.label} className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800">
-                <c.icon className={`w-4 h-4 ${c.color}`} />
+                <c.icon className={`w-[18px] h-[18px] ${c.color}`} />
                 <p className="text-lg font-extrabold text-white leading-tight mt-1">{c.value}</p>
                 <p className="text-[10px] text-slate-400 leading-tight">{c.label}</p>
               </div>
@@ -147,7 +156,7 @@ export const AstroDailyPanel: React.FC<Props> = ({
 
           {nothing && (
             <div className="text-center py-6 text-slate-400">
-              <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-400 mb-2" />
+              <FilledCheckCircle className="w-8 h-8 mx-auto text-emerald-400 mb-2" />
               <p className="text-sm font-semibold text-slate-200">Nada urgente hoje.</p>
               <p className="text-xs mt-1">Sem pagamentos próximos, reuniões ou respostas pendentes.</p>
             </div>
@@ -156,7 +165,7 @@ export const AstroDailyPanel: React.FC<Props> = ({
           {payments.length > 0 && (
             <section className="space-y-1.5">
               <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-                <Receipt className="w-3.5 h-3.5" /> Pagamentos e prazos ({payments.length})
+                <FilledReceipt className="w-4 h-4" /> Pagamentos e prazos ({payments.length})
               </h3>
               <ul className="space-y-1.5">
                 {payments.slice(0, VISIBLE_ITEMS).map((p) =>
@@ -172,9 +181,9 @@ export const AstroDailyPanel: React.FC<Props> = ({
                       </span>
                     </>,
                     p.overdue ? (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 shrink-0">vencido</span>
+                      <span className="astro-overdue-pill text-[10px] font-bold px-2 py-0.5 rounded shrink-0">vencido</span>
                     ) : undefined,
-                    p.overdue ? 'border-rose-500/40' : 'border-slate-800'
+                    'border-slate-800'
                   )
                 )}
               </ul>
@@ -185,7 +194,7 @@ export const AstroDailyPanel: React.FC<Props> = ({
           {meetings.length > 0 && (
             <section className="space-y-1.5">
               <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-indigo-300">
-                <CalendarClock className="w-3.5 h-3.5" /> Reuniões hoje e amanhã ({meetings.length})
+                <FilledCalendarClock className="w-4 h-4" /> Reuniões hoje e amanhã ({meetings.length})
               </h3>
               <ul className="space-y-1.5">
                 {meetings.slice(0, VISIBLE_ITEMS).map((m) =>
@@ -207,7 +216,7 @@ export const AstroDailyPanel: React.FC<Props> = ({
           {vipUnread.length > 0 && (
             <section className="space-y-1.5">
               <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
-                <Star className="w-3.5 h-3.5" /> VIPs não lidos ({vipUnread.length})
+                <FilledStar className="w-4 h-4" /> VIPs não lidos ({vipUnread.length})
               </h3>
               <ul className="space-y-1.5">
                 {vipUnread.slice(0, VISIBLE_ITEMS).map((e) =>
