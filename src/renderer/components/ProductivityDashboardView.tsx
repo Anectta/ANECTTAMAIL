@@ -335,7 +335,8 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
                     <select
                       value={businessHours.start}
                       onChange={(e) => updateBh({ ...businessHours, start: Number(e.target.value) })}
-                      className="border border-slate-200 rounded-md px-1 py-0.5 text-[11px]"
+                      className="border border-slate-200 rounded-md px-1 py-0.5 text-[11px] bg-white text-slate-700 cursor-pointer"
+                      style={{ colorScheme: 'light' }}
                     >
                       {HOURS.slice(0, 24).map((h) => (
                         <option key={h} value={h}>
@@ -347,7 +348,8 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
                     <select
                       value={businessHours.end}
                       onChange={(e) => updateBh({ ...businessHours, end: Number(e.target.value) })}
-                      className="border border-slate-200 rounded-md px-1 py-0.5 text-[11px]"
+                      className="border border-slate-200 rounded-md px-1 py-0.5 text-[11px] bg-white text-slate-700 cursor-pointer"
+                      style={{ colorScheme: 'light' }}
                     >
                       {HOURS.slice(1).map((h) => (
                         <option key={h} value={h}>

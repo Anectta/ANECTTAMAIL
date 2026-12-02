@@ -41,6 +41,7 @@ export const TargetSelect: React.FC<{
     value={value}
     onChange={(e) => onChange(Number(e.target.value))}
     className="bg-transparent font-semibold text-slate-700 border-0 p-0 text-[11px] cursor-pointer focus:ring-0"
+    style={{ colorScheme: 'light' }}
     title={title}
   >
     {options.map((t) => (
