@@ -560,6 +560,7 @@ const electronAPI = {
   netSyncSetPassword: (p: { newPassword: string; currentPassword?: string }) => ipcRenderer.invoke('netsync:set-password', p),
   netSyncSave: (p: { password: string; config: Record<string, unknown> }) => ipcRenderer.invoke('netsync:save', p),
   netSyncTest: (dir: string) => ipcRenderer.invoke('netsync:test', dir),
+  netSyncGenerateKey: (password: string) => ipcRenderer.invoke('netsync:generate-key', password),
   netSyncPush: (content: string) => ipcRenderer.invoke('netsync:push', content),
   netSyncReadTeam: () => ipcRenderer.invoke('netsync:read-team'),
   onPrepareClose: (callback: () => void) => {

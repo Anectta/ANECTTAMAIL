@@ -3,6 +3,10 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import {
+  encryptForManagers,
+  generateManagerKey,
+  openTeamFile,
+  parsePublicKey,
   checkPassword,
   hashPassword,
   readConfig,
@@ -54,5 +58,41 @@ describe('Sincronização por pasta de rede', () => {
     expect(checkPassword(cfg, 'Ti@2026')).toBe(true);
     expect(checkPassword(cfg, 'errada')).toBe(false);
     expect(readConfig(path.join(dir, 'nao-tem.json'))).toMatchObject({ enabled: false, profile: 'colaborador' });
+  });
+});
+
+describe('Criptografia dos arquivos da equipe', () => {
+  const gestor = generateManagerKey();
+  const outroGestor = generateManagerKey();
+  const plain = JSON.stringify({ format: 'allomail-metrics', operator: { name: 'Maria Souza' }, cliente: 'compras@cliente-a.com' });
+
+  it('só o gestor abre; o arquivo não deixa nomes nem números à mostra', () => {
+    const enc = encryptForManagers(plain, [gestor.publicKey]);
+    expect(enc).not.toContain('Maria');
+    expect(enc).not.toContain('cliente-a');
+    const r = openTeamFile(JSON.parse(enc), gestor.privateKeyPem, gestor.fingerprint);
+    expect(r).toEqual({ kind: 'decrypted', data: JSON.parse(plain) });
+    expect(openTeamFile(JSON.parse(enc), outroGestor.privateKeyPem, outroGestor.fingerprint).kind).toBe('other-key');
+  });
+
+  it('vários gestores abrem o mesmo arquivo', () => {
+    const enc = JSON.parse(encryptForManagers(plain, [gestor.publicKey, outroGestor.publicKey]));
+    expect(openTeamFile(enc, gestor.privateKeyPem, gestor.fingerprint).kind).toBe('decrypted');
+    expect(openTeamFile(enc, outroGestor.privateKeyPem, outroGestor.fingerprint).kind).toBe('decrypted');
+  });
+
+  it('detecta arquivo adulterado e aceita os antigos sem criptografia', () => {
+    const enc = JSON.parse(encryptForManagers(plain, [gestor.publicKey]));
+    const data = Buffer.from(enc.data, 'base64');
+    data[0] ^= 1;
+    expect(openTeamFile({ ...enc, data: data.toString('base64') }, gestor.privateKeyPem, gestor.fingerprint).kind).toBe('invalid');
+    expect(openTeamFile({ format: 'allomail-metrics' }, null, '').kind).toBe('plain');
+  });
+
+  it('valida a chave colada (com espaços e quebras de linha) e recusa enviar sem chave', () => {
+    const quebrada = gestor.publicKey.replace(/(.{60})/g, '$1\n  ');
+    expect(parsePublicKey(quebrada)?.fingerprint).toBe(gestor.fingerprint);
+    expect(parsePublicKey('qualquer coisa')).toBeNull();
+    expect(() => encryptForManagers(plain, [])).toThrow();
   });
 });

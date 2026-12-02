@@ -56,6 +56,10 @@ import { EmlExporterService } from './services/emlExporterService';
 import {
   MAX_SNAPSHOT_SIZE as MAX_NET_SNAPSHOT_SIZE,
   checkPassword as checkNetSyncPassword,
+  encryptForManagers,
+  generateManagerKey,
+  openTeamFile,
+  parsePublicKey as parseNetSyncPublicKey,
   friendlyFsError,
   hashPassword as hashNetSyncPassword,
   publicConfig as netSyncPublicConfig,
@@ -1475,9 +1479,31 @@ ipcMain.handle('netsync:save', async (event, p: { password: string; config: Part
     operatorName: String(c.operatorName ?? cfg.operatorName).trim().slice(0, 80),
     operatorEmail: String(c.operatorEmail ?? cfg.operatorEmail).trim().slice(0, 120),
     intervalMinutes: [1, 5, 10, 15, 30, 60].includes(Number(c.intervalMinutes)) ? Number(c.intervalMinutes) : cfg.intervalMinutes,
+    managerKeys: Array.isArray(c.managerKeys)
+      ? [...new Set(c.managerKeys.map((k) => parseNetSyncPublicKey(String(k))?.text).filter((k): k is string => Boolean(k)))]
+      : cfg.managerKeys,
   };
+  if (next.enabled && next.profile === 'colaborador' && next.managerKeys.length === 0) {
+    return { ok: false, error: 'Cole a chave pública do gestor (os arquivos só saem criptografados para ela).' };
+  }
+  if (next.enabled && next.profile === 'gestor' && !(next.ownPublicKey && next.ownPrivateKeyEnc)) {
+    return { ok: false, error: 'Gere a chave do gestor antes de ativar o perfil Gestor.' };
+  }
   writeNetSyncConfig(netSyncConfigFile(), next);
   return { ok: true, ...netSyncState() };
+});
+
+ipcMain.handle('netsync:generate-key', async (event, password: string) => {
+  if (!isTrustedRendererSender(event)) return { ok: false, error: 'Não autorizado.' };
+  const cfg = readNetSyncConfig(netSyncConfigFile());
+  if (!checkNetSyncPassword(cfg, String(password || ''))) {
+    await new Promise((r) => setTimeout(r, 600));
+    return { ok: false, error: 'Senha de TI incorreta.' };
+  }
+  const k = generateManagerKey();
+  // A chave privada fica só neste computador, protegida pelo cofre do Windows (DPAPI)
+  writeNetSyncConfig(netSyncConfigFile(), { ...cfg, ownPublicKey: k.publicKey, ownPrivateKeyEnc: encryptSecret(k.privateKeyPem) });
+  return { ok: true, publicKey: k.publicKey, ...netSyncState() };
 });
 
 ipcMain.handle('netsync:test', async (event, dir: string) => {
@@ -1491,8 +1517,21 @@ ipcMain.handle('netsync:push', async (event, content: string) => {
   if (!cfg.enabled) return { ...netSyncStatus };
   const text = String(content || '');
   if (!text || text.length > MAX_NET_SNAPSHOT_SIZE) return { ...netSyncStatus, lastError: 'Arquivo de métricas grande demais.' };
+  // Só sai criptografado: para as chaves dos gestores (e a do próprio gestor neste PC)
+  const keys = [...cfg.managerKeys, ...(cfg.profile === 'gestor' && cfg.ownPublicKey ? [cfg.ownPublicKey] : [])];
+  if (keys.length === 0) {
+    Object.assign(netSyncStatus, { lastWriteOk: false, lastError: 'Falta a chave do gestor: nada foi enviado para a rede.', pending: false });
+    return { ...netSyncStatus };
+  }
+  let encrypted: string;
+  try {
+    encrypted = encryptForManagers(text, keys);
+  } catch {
+    Object.assign(netSyncStatus, { lastWriteOk: false, lastError: 'Chave do gestor inválida: nada foi enviado.', pending: false });
+    return { ...netSyncStatus };
+  }
   // Guarda primeiro no computador (vale offline); depois tenta a pasta da rede
-  await fs.promises.writeFile(netSyncPendingFile(), text, 'utf8').catch(() => {});
+  await fs.promises.writeFile(netSyncPendingFile(), encrypted, 'utf8').catch(() => {});
   return pushPendingSnapshot();
 });
 
@@ -1502,7 +1541,23 @@ ipcMain.handle('netsync:read-team', async (event) => {
   if (!cfg.enabled || cfg.profile !== 'gestor' || !cfg.uncPath.trim()) {
     return { ok: false, error: 'Disponível só no perfil Gestor com a sincronização ligada.', files: [] };
   }
-  return readNetSyncTeam(cfg.uncPath.trim());
+  const r = await readNetSyncTeam(cfg.uncPath.trim());
+  const own = cfg.ownPublicKey ? parseNetSyncPublicKey(cfg.ownPublicKey) : null;
+  const privatePem = cfg.ownPrivateKeyEnc ? decryptSecret(cfg.ownPrivateKeyEnc) || null : null;
+  let otherKey = 0;
+  let invalid = 0;
+  let plain = 0;
+  const files: Array<{ file: string; mtime: number; data: unknown; encrypted: boolean }> = [];
+  for (const f of r.files) {
+    const opened = openTeamFile(f.data, privatePem, own?.fingerprint || '');
+    if (opened.kind === 'decrypted') files.push({ file: f.file, mtime: f.mtime, data: opened.data, encrypted: true });
+    else if (opened.kind === 'plain') {
+      plain++;
+      files.push({ file: f.file, mtime: f.mtime, data: opened.data, encrypted: false });
+    } else if (opened.kind === 'other-key') otherKey++;
+    else invalid++;
+  }
+  return { ok: r.ok, error: r.error, files, otherKey, invalid, plain };
 });
 
 // Chamadas síncronas usadas pelo renderer para proteger/revelar credenciais no localStorage

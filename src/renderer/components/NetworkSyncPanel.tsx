@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, KeyRound, Lock, Network, Unlock, UserRound, XCircle } from 'lucide-react';
+import { CheckCircle2, Copy, KeyRound, Lock, Network, ShieldCheck, Unlock, UserRound, XCircle } from 'lucide-react';
 import type { NetSyncState } from '../../types/electron';
 
 type Profile = 'colaborador' | 'gestor';
@@ -10,6 +10,8 @@ interface Form {
   operatorName: string;
   operatorEmail: string;
   intervalMinutes: number;
+  /** Chaves públicas dos gestores, uma por linha. */
+  managerKeysText: string;
 }
 
 const INTERVALS = [1, 5, 10, 15, 30, 60];
@@ -53,6 +55,7 @@ export const NetworkSyncPanel: React.FC = () => {
       operatorName: s.config.operatorName,
       operatorEmail: s.config.operatorEmail,
       intervalMinutes: s.config.intervalMinutes,
+      managerKeysText: (s.config.managerKeys || []).join('\n'),
     });
   };
   useEffect(() => {
@@ -127,13 +130,58 @@ export const NetworkSyncPanel: React.FC = () => {
     setMsg(null);
     if (form.enabled && !form.uncPath.trim()) return setMsg({ ok: false, text: 'Informe o caminho da pasta compartilhada.' });
     if (form.enabled && !form.operatorName.trim()) return setMsg({ ok: false, text: 'Informe o nome do operador deste computador.' });
+    const managerKeys = form.managerKeysText
+      .split(/\n+/)
+      .map((k) => k.trim())
+      .filter(Boolean);
+    if (form.enabled && form.profile === 'colaborador' && managerKeys.length === 0) {
+      return setMsg({ ok: false, text: 'Cole a chave pública do gestor (item 4): os arquivos só saem criptografados para ela.' });
+    }
+    if (form.enabled && form.profile === 'gestor' && !state.config.hasOwnKey) {
+      return setMsg({ ok: false, text: 'Gere a chave do gestor (item 4) antes de ativar o perfil Gestor.' });
+    }
     setBusy(true);
-    const r = await api.netSyncSave?.({ password, config: form });
+    const { managerKeysText: _ignored, ...rest } = form;
+    void _ignored;
+    const r = await api.netSyncSave?.({ password, config: { ...rest, managerKeys } });
     setBusy(false);
     if (!r?.ok) return setMsg({ ok: false, text: r?.error || 'Não foi possível salvar.' });
-    setMsg({ ok: true, text: 'Configurações de rede salvas.' });
+    const accepted = r.config?.managerKeys?.length ?? 0;
+    setMsg({
+      ok: true,
+      text:
+        accepted < managerKeys.length
+          ? `Configurações salvas. ${managerKeys.length - accepted} chave(s) colada(s) não eram válidas e foram ignoradas.`
+          : 'Configurações de rede salvas.',
+    });
     window.dispatchEvent(new CustomEvent('allomail:netsync-changed'));
     await load();
+  };
+
+  const generateKey = async () => {
+    setMsg(null);
+    if (
+      state.config.hasOwnKey &&
+      !window.confirm(
+        'Gerar uma NOVA chave do gestor?\n\nA chave atual deixa de valer: será preciso colar a nova chave pública em todos os computadores dos colaboradores, senão os arquivos deles não abrem aqui.'
+      )
+    )
+      return;
+    setBusy(true);
+    const r = await api.netSyncGenerateKey?.(password);
+    setBusy(false);
+    if (!r?.ok) return setMsg({ ok: false, text: r?.error || 'Não foi possível gerar a chave.' });
+    setMsg({ ok: true, text: 'Chave do gestor gerada. Copie a chave pública e cole nos computadores dos colaboradores.' });
+    await load();
+  };
+
+  const copyOwnKey = async () => {
+    try {
+      await navigator.clipboard.writeText(state.config.ownPublicKey || '');
+      setMsg({ ok: true, text: 'Chave pública copiada. Cole no item 4 de cada computador de colaborador.' });
+    } catch {
+      setMsg({ ok: false, text: 'Não foi possível copiar. Selecione a chave e copie com Ctrl+C.' });
+    }
   };
 
   const runTest = async () => {
@@ -297,6 +345,88 @@ export const NetworkSyncPanel: React.FC = () => {
               </span>
             </label>
           ))}
+        </div>
+      </div>
+
+      {/* 4. Criptografia */}
+      <div className={box}>
+        <div className={`${boxHead} flex items-center gap-2`}>
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+          4. Criptografia dos arquivos (obrigatória)
+        </div>
+        <div className="p-4 space-y-3">
+          <p className="text-[11px] text-slate-400">
+            Os arquivos saem deste computador embaralhados e só o computador do gestor consegue abrir. Mesmo que alguém abra a
+            pasta da rede pelo Windows, não vê os números nem os nomes dos clientes. Sem a chave, nada é enviado.
+          </p>
+
+          {form.profile === 'gestor' && (
+            <div className="p-3 rounded-lg border border-slate-800 bg-slate-900/60 space-y-2">
+              <p className="text-xs font-semibold text-slate-100">Chave do gestor (deste computador)</p>
+              {state.config.hasOwnKey ? (
+                <>
+                  <p className="text-[11px] text-slate-300">
+                    Impressão digital: <span className="font-mono text-emerald-300">{state.config.ownKeyFingerprint}</span>
+                  </p>
+                  <textarea
+                    readOnly
+                    rows={3}
+                    value={state.config.ownPublicKey || ''}
+                    className={`${input} font-mono text-[10px] resize-none`}
+                    onFocus={(e) => e.currentTarget.select()}
+                  />
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button type="button" onClick={copyOwnKey} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-600 hover:bg-brand-500 text-white">
+                      <Copy className="w-3.5 h-3.5 inline mr-1" />
+                      Copiar chave pública
+                    </button>
+                    <button type="button" disabled={locked || busy} onClick={generateKey} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 disabled:opacity-50">
+                      Gerar nova chave
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-slate-500">
+                    Cole essa chave pública no item 4 de cada computador de colaborador. A chave privada fica só aqui, protegida
+                    pelo Windows — se este computador for formatado, gere uma nova e cole de novo nos colaboradores.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-[11px] text-slate-400">Ainda não há chave. Gere a chave para receber os arquivos da equipe.</p>
+                  <button type="button" disabled={locked || busy} onClick={generateKey} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-600 hover:bg-brand-500 text-white disabled:opacity-50">
+                    <KeyRound className="w-3.5 h-3.5 inline mr-1" />
+                    Gerar chave do gestor
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          <label className="block space-y-1">
+            <span className="text-[11px] text-slate-400">
+              {form.profile === 'gestor'
+                ? 'Chaves de outros gestores (opcional, uma por linha) — para eles também abrirem o arquivo deste computador'
+                : 'Chave pública do gestor (uma por linha, se houver mais de um gestor)'}
+            </span>
+            <textarea
+              rows={3}
+              disabled={locked}
+              value={form.managerKeysText}
+              onChange={(e) => set('managerKeysText', e.target.value)}
+              placeholder="ALLOMAIL-CHAVE-1:…"
+              className={`${input} font-mono text-[10px] resize-y`}
+            />
+          </label>
+          {state.config.managerKeyFingerprints?.length > 0 && (
+            <p className="text-[11px] text-slate-400">
+              Chaves salvas:{' '}
+              {state.config.managerKeyFingerprints.map((fp) => (
+                <span key={fp} className="font-mono text-emerald-300 mr-2">
+                  {fp}
+                </span>
+              ))}
+              — confira com a impressão digital mostrada no computador do gestor.
+            </p>
+          )}
         </div>
       </div>
 

@@ -24,6 +24,11 @@ export interface NetSyncConfig {
   intervalMinutes: number;
   adminSalt?: string;
   adminHash?: string;
+  /** Chaves públicas dos gestores (os arquivos são criptografados para elas). */
+  managerKeys: string[];
+  /** Só no PC do gestor: a chave pública dele e a privada (protegida pelo cofre do Windows). */
+  ownPublicKey?: string;
+  ownPrivateKeyEnc?: string;
 }
 
 export interface NetSyncStatus {
@@ -41,6 +46,7 @@ export const DEFAULT_CONFIG: NetSyncConfig = {
   operatorName: '',
   operatorEmail: '',
   intervalMinutes: 5,
+  managerKeys: [],
 };
 
 const MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024;
@@ -92,6 +98,7 @@ export function readConfig(file: string): NetSyncConfig {
       enabled: Boolean(raw.enabled),
       profile: raw.profile === 'gestor' ? 'gestor' : 'colaborador',
       intervalMinutes: [1, 5, 10, 15, 30, 60].includes(Number(raw.intervalMinutes)) ? Number(raw.intervalMinutes) : 5,
+      managerKeys: Array.isArray(raw.managerKeys) ? raw.managerKeys.filter((k: unknown) => typeof k === 'string' && parsePublicKey(k)) : [],
     };
   } catch {
     return { ...DEFAULT_CONFIG };
@@ -107,8 +114,18 @@ export function writeConfig(file: string, cfg: NetSyncConfig): void {
 
 /** A configuração sem a senha (para a tela). */
 export function publicConfig(cfg: NetSyncConfig) {
-  const { adminHash, adminSalt, ...rest } = cfg;
-  return { ...rest, hasAdminPassword: Boolean(adminHash && adminSalt), host: hostName(), fileName: snapshotFileName(cfg) };
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { adminHash, adminSalt, ownPrivateKeyEnc, ...rest } = cfg;
+  const own = cfg.ownPublicKey ? parsePublicKey(cfg.ownPublicKey) : null;
+  return {
+    ...rest,
+    hasAdminPassword: Boolean(adminHash && adminSalt),
+    host: hostName(),
+    fileName: snapshotFileName(cfg),
+    managerKeyFingerprints: cfg.managerKeys.map((k) => parsePublicKey(k)?.fingerprint || ''),
+    ownKeyFingerprint: own?.fingerprint || '',
+    hasOwnKey: Boolean(own && ownPrivateKeyEnc),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -182,3 +199,102 @@ export async function readTeam(dir: string): Promise<{ ok: boolean; error?: stri
 }
 
 export const MAX_SNAPSHOT_SIZE = MAX_SNAPSHOT_BYTES;
+
+// ---------------------------------------------------------------------------
+// Criptografia dos arquivos (só o PC do gestor abre)
+//
+// Cada arquivo é cifrado com uma chave AES-256-GCM aleatória; essa chave é cifrada com a chave
+// pública RSA-OAEP (SHA-256) de cada gestor. Só quem tem a chave privada (guardada no PC do
+// gestor, protegida pelo cofre do Windows) consegue abrir. Sem servidor.
+// ---------------------------------------------------------------------------
+
+const KEY_PREFIX = 'ALLOMAIL-CHAVE-1:';
+export const ENCRYPTED_FORMAT = 'allomail-metrics-enc';
+
+/** "A1B2-C3D4-E5F6-7788": impressão digital curta para o TI conferir a chave. */
+const fingerprintOf = (der: Buffer) =>
+  crypto
+    .createHash('sha256')
+    .update(der)
+    .digest('hex')
+    .slice(0, 16)
+    .toUpperCase()
+    .replace(/(.{4})(?!$)/g, '$1-');
+
+export function parsePublicKey(text: string): { key: crypto.KeyObject; fingerprint: string; text: string } | null {
+  const clean = (text || '').replace(/\s+/g, '');
+  if (!clean.startsWith(KEY_PREFIX)) return null;
+  try {
+    const der = Buffer.from(clean.slice(KEY_PREFIX.length), 'base64');
+    const key = crypto.createPublicKey({ key: der, format: 'der', type: 'spki' });
+    if (key.asymmetricKeyType !== 'rsa') return null;
+    return { key, fingerprint: fingerprintOf(der), text: clean };
+  } catch {
+    return null;
+  }
+}
+
+/** Gera o par de chaves do gestor (RSA 3072). */
+export function generateManagerKey(): { publicKey: string; privateKeyPem: string; fingerprint: string } {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 3072 });
+  const der = publicKey.export({ format: 'der', type: 'spki' }) as Buffer;
+  return {
+    publicKey: KEY_PREFIX + der.toString('base64'),
+    privateKeyPem: privateKey.export({ format: 'pem', type: 'pkcs8' }).toString(),
+    fingerprint: fingerprintOf(der),
+  };
+}
+
+/** Cifra o conteúdo para todas as chaves de gestor informadas. */
+export function encryptForManagers(plain: string, publicKeys: string[]): string {
+  const keys = publicKeys.map(parsePublicKey).filter((k): k is NonNullable<ReturnType<typeof parsePublicKey>> => Boolean(k));
+  if (keys.length === 0) throw new Error('Sem chave do gestor.');
+  const aesKey = crypto.randomBytes(32);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', aesKey, iv);
+  const data = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  const seen = new Set<string>();
+  return JSON.stringify({
+    format: ENCRYPTED_FORMAT,
+    version: 1,
+    recipients: keys
+      .filter((k) => !seen.has(k.fingerprint) && seen.add(k.fingerprint))
+      .map((k) => ({
+        keyId: k.fingerprint,
+        encKey: crypto
+          .publicEncrypt({ key: k.key, padding: crypto.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, aesKey)
+          .toString('base64'),
+      })),
+    iv: iv.toString('base64'),
+    tag: tag.toString('base64'),
+    data: data.toString('base64'),
+  });
+}
+
+export type DecryptResult =
+  | { kind: 'plain'; data: unknown }
+  | { kind: 'decrypted'; data: unknown }
+  | { kind: 'other-key' }
+  | { kind: 'invalid' };
+
+/** Abre um arquivo da pasta: criptografado (com a chave privada do gestor) ou antigo, sem criptografia. */
+export function openTeamFile(raw: unknown, privateKeyPem: string | null, ownFingerprint: string): DecryptResult {
+  const env = raw as { format?: string; recipients?: Array<{ keyId: string; encKey: string }>; iv?: string; tag?: string; data?: string };
+  if (!env || env.format !== ENCRYPTED_FORMAT) return { kind: 'plain', data: raw };
+  const mine = (env.recipients || []).find((r) => r.keyId === ownFingerprint);
+  if (!mine || !privateKeyPem) return { kind: 'other-key' };
+  try {
+    const aesKey = crypto.privateDecrypt(
+      { key: privateKeyPem, padding: crypto.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' },
+      Buffer.from(mine.encKey, 'base64')
+    );
+    const decipher = crypto.createDecipheriv('aes-256-gcm', aesKey, Buffer.from(env.iv || '', 'base64'));
+    decipher.setAuthTag(Buffer.from(env.tag || '', 'base64'));
+    const plain = Buffer.concat([decipher.update(Buffer.from(env.data || '', 'base64')), decipher.final()]).toString('utf8');
+    return { kind: 'decrypted', data: JSON.parse(plain) };
+  } catch {
+    return { kind: 'invalid' };
+  }
+}
+

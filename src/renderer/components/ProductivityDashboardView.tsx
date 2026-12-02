@@ -106,10 +106,14 @@ function useTeamSnapshots(enabled: boolean) {
   const [state, setState] = useState<{
     snapshots: MetricsSnapshot[];
     files: number;
+    /** Criptografados para outra chave (não abrem neste PC). */
+    otherKey: number;
+    /** Arquivos sem criptografia (versão antiga do app). */
+    plain: number;
     error?: string;
     readAt?: number;
     loading: boolean;
-  }>({ snapshots: [], files: 0, loading: false });
+  }>({ snapshots: [], files: 0, otherKey: 0, plain: 0, loading: false });
   const reload = useCallback(async () => {
     const api = window.electronAPI;
     if (!enabled || !api?.netSyncReadTeam) return;
@@ -117,7 +121,15 @@ function useTeamSnapshots(enabled: boolean) {
     try {
       const r = await api.netSyncReadTeam();
       const snapshots = r.files.map((f) => f.data).filter(isSnapshot);
-      setState({ snapshots, files: r.files.length, error: r.ok ? undefined : r.error, readAt: Date.now(), loading: false });
+      setState({
+        snapshots,
+        files: r.files.length,
+        otherKey: (r.otherKey || 0) + (r.invalid || 0),
+        plain: r.plain || 0,
+        error: r.ok ? undefined : r.error,
+        readAt: Date.now(),
+        loading: false,
+      });
     } catch (err) {
       setState((s) => ({ ...s, loading: false, error: (err as Error)?.message || 'Falha ao ler a pasta da rede.' }));
     }
@@ -1213,6 +1225,12 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
               <span>•</span>
               <span>Última leitura da pasta: {agoLabel(team.readAt)}</span>
               {team.error && <span className="text-rose-600">• {team.error}</span>}
+              {team.otherKey > 0 && (
+                <span className="text-amber-600" title="Esses computadores usam outra chave do gestor: cole a chave pública deste computador neles">
+                  • {team.otherKey} arquivo(s) com outra chave
+                </span>
+              )}
+              {team.plain > 0 && <span className="text-amber-600">• {team.plain} sem criptografia (atualize o app nesses PCs)</span>}
             </>
           )}
           <span>•</span>

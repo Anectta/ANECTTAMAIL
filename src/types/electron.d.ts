@@ -732,8 +732,18 @@ export interface ElectronAPI {
   netSyncSetPassword?: (p: { newPassword: string; currentPassword?: string }) => Promise<{ ok: boolean; error?: string } & Partial<NetSyncState>>;
   netSyncSave?: (p: { password: string; config: Partial<NetSyncPublicConfig> }) => Promise<{ ok: boolean; error?: string } & Partial<NetSyncState>>;
   netSyncTest?: (dir: string) => Promise<{ ok: boolean; error?: string }>;
+  netSyncGenerateKey?: (password: string) => Promise<{ ok: boolean; error?: string; publicKey?: string } & Partial<NetSyncState>>;
   netSyncPush?: (content: string) => Promise<NetSyncStatusInfo | null>;
-  netSyncReadTeam?: () => Promise<{ ok: boolean; error?: string; files: Array<{ file: string; mtime: number; data: unknown }> }>;
+  netSyncReadTeam?: () => Promise<{
+    ok: boolean;
+    error?: string;
+    files: Array<{ file: string; mtime: number; data: unknown; encrypted?: boolean }>;
+    /** Arquivos criptografados para outra chave (este PC não abre). */
+    otherKey?: number;
+    invalid?: number;
+    /** Arquivos antigos, sem criptografia. */
+    plain?: number;
+  }>;
 }
 
 export interface NetSyncPublicConfig {
@@ -746,6 +756,13 @@ export interface NetSyncPublicConfig {
   hasAdminPassword: boolean;
   host: string;
   fileName: string;
+  /** Chaves públicas dos gestores coladas neste PC e as impressões digitais. */
+  managerKeys: string[];
+  managerKeyFingerprints: string[];
+  /** PC do gestor: a chave pública dele. */
+  ownPublicKey?: string;
+  ownKeyFingerprint: string;
+  hasOwnKey: boolean;
 }
 
 export interface NetSyncStatusInfo {
