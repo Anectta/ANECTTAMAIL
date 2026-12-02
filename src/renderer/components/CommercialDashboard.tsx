@@ -260,14 +260,14 @@ export const CommercialDashboard: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* 2.2 Funil + Radar */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className={`lg:col-span-2 ${card} p-5 space-y-4`}>
+      {/* 2.2 Funil (compacto) + Ranking + Volume & Gargalos + Radar, lado a lado */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-4 gap-4 items-start">
+        <div className={`${card} p-5 space-y-3`}>
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
             <Briefcase className="w-4 h-4 text-brand-600" />
             Funil de Cotações por E-mail (Etapas Automáticas)
           </h2>
-          <div className="grid grid-cols-4 gap-1.5 items-end h-44">
+          <div className="grid grid-cols-4 gap-1.5 items-end h-36">
             {funnel.map((f) => {
               const h = Math.max(8, Math.round((f.n / funnelMax) * 100));
               return (
@@ -298,48 +298,6 @@ export const CommercialDashboard: React.FC<Props> = ({
 
         <div className={`${card} p-5 space-y-3`}>
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-            <Radar className="w-4 h-4 text-brand-600" />
-            Radar de Oportunidades
-          </h2>
-          {c.radar.length === 0 ? (
-            <p className="text-[11px] text-slate-400 py-6 text-center">Nenhuma oportunidade pedindo ação agora.</p>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {c.radar.map((ev, i) => {
-                const s = RADAR_STYLE[ev.kind];
-                return (
-                  <li key={`${ev.kind}-${ev.emailId || i}-${ev.ts}`}>
-                    <button
-                      type="button"
-                      disabled={!local || !ev.emailId}
-                      onClick={() => onDrillDown(`Radar: ${ev.name}`, { n: 1, ids: [ev.emailId] })}
-                      className="w-full flex items-start gap-2 py-2 text-left hover:bg-slate-50 disabled:hover:bg-transparent disabled:cursor-default rounded-lg px-1"
-                    >
-                      <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${s.dot}`} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-xs font-semibold text-slate-800 truncate">{ev.name}</span>
-                        <span className="block text-[10px] text-slate-500 truncate" title={ev.detail}>
-                          {ev.detail}
-                        </span>
-                      </span>
-                      <span className={`px-1.5 py-0.5 rounded-md border text-[10px] font-semibold shrink-0 ${s.badge}`}>{s.label}</span>
-                      <span className="text-[10px] text-slate-400 shrink-0 w-10 text-right">{timeLabel(ev.ts, now)}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <p className="text-[10px] text-slate-400">
-            Sem pixel de rastreamento: “Follow-up” usa a confirmação de leitura do cliente ou a falta de retorno há mais de 48h.
-          </p>
-        </div>
-      </div>
-
-      {/* 2.3 Vendedores / operadores + Caixas */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className={`${card} p-5 space-y-3`}>
-          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
             <Trophy className="w-4 h-4 text-brand-600" />
             Ranking Comercial por Vendedor / Operador
           </h2>
@@ -357,10 +315,10 @@ export const CommercialDashboard: React.FC<Props> = ({
                         {o.host}
                         {o.accounts.length > 0 ? ` · ${o.accounts.join(' · ')}` : ''}
                       </span>
-                    </span>
-                    <span className="text-[11px] text-slate-600 shrink-0 text-right">
-                      <strong>{nf(p.proposals)}</strong> propostas | SLA: {p.slaN > 0 ? formatDuration(p.slaSum / p.slaN) : '—'} | Conv:{' '}
-                      {pctLabel(p.proposals > 0 ? (p.closed / p.proposals) * 100 : null)}
+                      <span className="block text-[11px] text-slate-600 mt-0.5">
+                        <strong>{nf(p.proposals)}</strong> propostas | SLA: {p.slaN > 0 ? formatDuration(p.slaSum / p.slaN) : '—'} | Conv:{' '}
+                        {pctLabel(p.proposals > 0 ? (p.closed / p.proposals) * 100 : null)}
+                      </span>
                     </span>
                   </li>
                 ))}
@@ -376,10 +334,10 @@ export const CommercialDashboard: React.FC<Props> = ({
                   <span className="min-w-0 flex-1">
                     <span className="block text-xs font-semibold text-slate-800 truncate">{s.name}</span>
                     <span className="block text-[10px] text-slate-500 truncate">{s.email}</span>
-                  </span>
-                  <span className="text-[11px] text-slate-600 shrink-0 text-right">
-                    <strong>{nf(s.proposals)}</strong> propostas | SLA: {s.speedN > 0 ? formatDuration(s.speedSum / s.speedN) : '—'} | Conv:{' '}
-                    {pctLabel(s.proposals > 0 ? (s.closed / s.proposals) * 100 : null)}
+                    <span className="block text-[11px] text-slate-600 mt-0.5">
+                      <strong>{nf(s.proposals)}</strong> propostas | SLA: {s.speedN > 0 ? formatDuration(s.speedSum / s.speedN) : '—'} | Conv:{' '}
+                      {pctLabel(s.proposals > 0 ? (s.closed / s.proposals) * 100 : null)}
+                    </span>
                   </span>
                 </li>
               ))}
@@ -440,6 +398,44 @@ export const CommercialDashboard: React.FC<Props> = ({
               ))}
             </ul>
           )}
+        </div>
+        <div className={`${card} p-5 space-y-3`}>
+          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+            <Radar className="w-4 h-4 text-brand-600" />
+            Radar de Oportunidades
+          </h2>
+          {c.radar.length === 0 ? (
+            <p className="text-[11px] text-slate-400 py-6 text-center">Nenhuma oportunidade pedindo ação agora.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {c.radar.map((ev, i) => {
+                const s = RADAR_STYLE[ev.kind];
+                return (
+                  <li key={`${ev.kind}-${ev.emailId || i}-${ev.ts}`}>
+                    <button
+                      type="button"
+                      disabled={!local || !ev.emailId}
+                      onClick={() => onDrillDown(`Radar: ${ev.name}`, { n: 1, ids: [ev.emailId] })}
+                      className="w-full flex items-start gap-2 py-2 text-left hover:bg-slate-50 disabled:hover:bg-transparent disabled:cursor-default rounded-lg px-1"
+                    >
+                      <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${s.dot}`} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-xs font-semibold text-slate-800 truncate">{ev.name}</span>
+                        <span className="block text-[10px] text-slate-500 truncate" title={ev.detail}>
+                          {ev.detail}
+                        </span>
+                      </span>
+                      <span className={`px-1.5 py-0.5 rounded-md border text-[10px] font-semibold shrink-0 ${s.badge}`}>{s.label}</span>
+                      <span className="text-[10px] text-slate-400 shrink-0 w-10 text-right">{timeLabel(ev.ts, now)}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <p className="text-[10px] text-slate-400">
+            Sem pixel de rastreamento: “Follow-up” usa a confirmação de leitura do cliente ou a falta de retorno há mais de 48h.
+          </p>
         </div>
       </div>
     </div>
