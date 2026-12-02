@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import {
   AlertTriangle,
   Briefcase,
+  Check,
   CheckCircle2,
   Clock,
   FileText,
@@ -116,19 +117,19 @@ export const CommercialDashboard: React.FC<Props> = ({
       {/* Caixas comerciais consideradas (só nos dados deste computador) */}
       {local ? (
         <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
-          <span className="font-semibold text-slate-500 mr-1">Caixas comerciais:</span>
+          <span className="font-semibold text-slate-700 mr-1">Caixas comerciais:</span>
           {allAccounts.map((a) => {
             const on = boxes.includes(a.id);
             return (
               <button
                 key={a.id}
                 type="button"
+                aria-pressed={on}
                 onClick={() => onToggleBox(a.id)}
-                className={`px-2 py-0.5 rounded-md border font-semibold transition-colors ${
-                  on ? 'bg-brand-50 border-brand-300 text-brand-700' : 'bg-white border-slate-200 text-slate-400 hover:text-slate-600'
-                }`}
+                className={`dashboard-chip${on ? ' is-active' : ''} inline-flex items-center gap-1 px-2.5 py-1 rounded-md border font-semibold transition-colors cursor-pointer`}
                 title={on ? 'Tirar das caixas comerciais' : 'Incluir nas caixas comerciais'}
               >
+                {on && <Check className="w-3 h-3 shrink-0" />}
                 {a.email}
               </button>
             );

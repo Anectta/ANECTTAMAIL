@@ -379,7 +379,7 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
         })();
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-50 overflow-y-auto">
+    <div className="dashboard-light-surface flex-1 flex flex-col bg-slate-50 overflow-y-auto">
       {/* Cabeçalho */}
       <div className="px-6 py-4 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3">
@@ -538,15 +538,14 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
                         <button
                           key={d}
                           type="button"
+                          aria-pressed={on}
                           onClick={() =>
                             updateBh({
                               ...businessHours,
                               days: on ? businessHours.days.filter((x) => x !== i) : [...businessHours.days, i].sort(),
                             })
                           }
-                          className={`px-1.5 py-0.5 rounded-md border text-[11px] font-semibold ${
-                            on ? 'bg-brand-50 border-brand-300 text-brand-700' : 'bg-white border-slate-200 text-slate-400'
-                          }`}
+                          className={`dashboard-chip${on ? ' is-active' : ''} px-1.5 py-0.5 rounded-md border text-[11px] font-semibold cursor-pointer`}
                         >
                           {d}
                         </button>
@@ -613,7 +612,7 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
                 type="button"
                 onClick={() => setRangeDays(opt.val)}
                 className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
-                  rangeDays === opt.val ? 'bg-white text-brand-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                  rangeDays === opt.val ? 'bg-white border border-slate-200/90 text-brand-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {opt.label}

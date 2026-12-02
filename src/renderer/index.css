@@ -1699,6 +1699,49 @@ html[data-theme="anectta-glass"] body .astro-overdue-pill {
   border-color: rgba(125, 211, 252, 0.55) !important;
   color: #ffffff !important;
 }
+
+/* ==========================================================================
+   Dashboard de Produtividade & Comercial (.dashboard-light-surface)
+   Sempre renderizado sobre fundo claro (bg-slate-50 / bg-white): protege
+   contra vazamento de texto claro dos temas escuros (.dark .text-slate-400)
+   e garante contraste nítido (WCAG AA+) em todos os temas (claros e escuros).
+   ========================================================================== */
+html body .dashboard-light-surface .text-slate-400 {
+  color: #475569 !important;
+}
+html body .dashboard-light-surface .text-slate-500 {
+  color: #334155 !important;
+}
+html body .dashboard-light-surface .text-brand-600,
+html body .dashboard-light-surface .text-brand-700 {
+  color: color-mix(in srgb, var(--accent-primary, #1d4ed8) 62%, #000000) !important;
+}
+html body .dashboard-light-surface .bg-brand-50 {
+  background-color: color-mix(in srgb, var(--accent-primary, #2563eb) 12%, #ffffff) !important;
+}
+html body .dashboard-light-surface .border-brand-200,
+html body .dashboard-light-surface .border-brand-300 {
+  border-color: color-mix(in srgb, var(--accent-primary, #2563eb) 48%, #cbd5e1) !important;
+}
+html body .dashboard-light-surface .dashboard-chip {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #334155 !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+html body .dashboard-light-surface .dashboard-chip:hover {
+  background-color: #f1f5f9 !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
+}
+html body .dashboard-light-surface .dashboard-chip.is-active {
+  background-color: color-mix(in srgb, var(--accent-primary, #2563eb) 16%, #ffffff) !important;
+  border-color: color-mix(in srgb, var(--accent-primary, #2563eb) 62%, #000000 12%) !important;
+  color: color-mix(in srgb, var(--accent-primary, #2563eb) 56%, #000000) !important;
+}
+html body .dashboard-light-surface .dashboard-chip.is-active:hover {
+  background-color: color-mix(in srgb, var(--accent-primary, #2563eb) 22%, #ffffff) !important;
+}
 /* Barra sem e-mail aberto: botões apagados até escolher uma mensagem */
 html body .action-tile.action-tile-idle:disabled {
   opacity: 0.4;
