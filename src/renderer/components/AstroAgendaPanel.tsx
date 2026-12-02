@@ -86,15 +86,19 @@ export type CleanupRuleTarget = { kind: 'archive' } | { kind: 'trash' } | { kind
  * cancelar inscrição, criar regra e bloquear valem para o remetente.
  */
 export interface PendingActionHandlers {
-  onArchive: (e: EmailItem) => void;
-  onDelete: (e: EmailItem) => void;
-  onMarkRead: (e: EmailItem) => void;
-  onMove: (e: EmailItem, folder: CustomFolder) => void;
+  /** E-mails do remetente que estão na Caixa de Entrada (o número embaixo dos ícones). */
+  senderInbox: (e: EmailItem) => { ids: string[]; unreadIds: string[] };
+  /** 'one' = só este e-mail; 'all' = todos os e-mails do remetente na Caixa de Entrada. */
+  onArchive: (e: EmailItem, scope: PendingScope) => void;
+  onDelete: (e: EmailItem, scope: PendingScope) => void;
+  onMarkRead: (e: EmailItem, scope: PendingScope) => void;
+  onMove: (e: EmailItem, folder: CustomFolder, scope: PendingScope) => void;
   onUnsubscribe: (e: EmailItem) => void;
   onRule: (e: EmailItem, target: CleanupRuleTarget) => void;
   onBlock: (e: EmailItem) => void;
   onSnooze: (e: EmailItem) => void;
 }
+export type PendingScope = 'one' | 'all';
 
 const CLEAN_TONES = {
   view: '#38bdf8',
@@ -111,15 +115,16 @@ const CLEAN_TONES = {
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.replace('#', String(n)));
 
-/** Ícone de ação no padrão da limpeza, sem número embaixo (o nome aparece ao passar o mouse). */
+/** Ícone de ação no padrão da limpeza. Com `count` (mesmo null), reserva a linha do número embaixo. */
 const PendingTile: React.FC<{
   color: string;
   icon: LucideIcon;
   tip: string;
   onClick: () => void;
+  count?: number | null;
   active?: boolean;
   disabled?: boolean;
-}> = ({ color, icon: Icon, tip, onClick, active, disabled }) => (
+}> = ({ color, icon: Icon, tip, onClick, count, active, disabled }) => (
   <button
     type="button"
     onClick={onClick}
@@ -130,10 +135,22 @@ const PendingTile: React.FC<{
     aria-label={tip}
   >
     <Icon className="w-[19px] h-[19px]" />
+    {count !== undefined && <span className="astro-clean-count">{count ?? ''}</span>}
   </button>
 );
 
-/** Linha de ícones de um cartão de "Aguardando sua resposta" (mesmos ícones das Sugestões de limpeza). */
+type PendingMenu =
+  | null
+  | { kind: 'scope'; action: 'archive' | 'delete' | 'read' | 'move' }
+  | { kind: 'move-folder'; scope: PendingScope }
+  | { kind: 'rule' }
+  | { kind: 'rule-folder' };
+
+/**
+ * Linha de ícones de um cartão de "Aguardando sua resposta" (mesmos ícones das Sugestões de limpeza).
+ * O número embaixo é quantos e-mails do remetente estão na Caixa de Entrada; quando há mais de um,
+ * o clique pergunta: "Só este e-mail" ou "Todos os N".
+ */
 const PendingActions: React.FC<{
   e: EmailItem;
   folders: CustomFolder[];
@@ -142,18 +159,44 @@ const PendingActions: React.FC<{
   onDismiss: (id: string) => void;
   h: PendingActionHandlers;
 }> = ({ e, folders, onOpen, onReply, onDismiss, h }) => {
-  const [menu, setMenu] = React.useState<null | 'move' | 'rule' | 'rule-folder'>(null);
+  const [menu, setMenu] = React.useState<PendingMenu>(null);
   const name = e.sender || e.senderEmail;
-  const toggleMenu = (m: 'move' | 'rule') => {
+  const first = name.split(/\s+/)[0] || name;
+  const inbox = h.senderInbox(e);
+  const total = Math.max(1, inbox.ids.length);
+  const unread = inbox.unreadIds.length;
+  const isOpen = (k: PendingMenu extends infer T ? T : never) => JSON.stringify(menu) === JSON.stringify(k);
+  const toggle = (next: PendingMenu) => {
     soundService.play('click');
-    setMenu((prev) => (prev === m || (m === 'rule' && prev === 'rule-folder') ? null : m));
+    setMenu((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? null : next));
   };
-  const chip = (label: string, onClick: () => void, key?: string) => (
+  const scopeActive = (a: 'archive' | 'delete' | 'read' | 'move') =>
+    (menu?.kind === 'scope' && menu.action === a) || (a === 'move' && menu?.kind === 'move-folder');
+
+  const runScoped = (action: 'archive' | 'delete' | 'read' | 'move', scope: PendingScope) => {
+    if (action === 'move') return setMenu({ kind: 'move-folder', scope });
+    setMenu(null);
+    if (action === 'archive') h.onArchive(e, scope);
+    else if (action === 'delete') h.onDelete(e, scope);
+    else h.onMarkRead(e, scope);
+  };
+  /** Mais de um e-mail do remetente na Caixa: pergunta o alcance; senão age direto neste. */
+  const clickScoped = (action: 'archive' | 'delete' | 'read' | 'move') => {
+    const many = action === 'read' ? unread > 1 || (unread === 1 && e.isRead) : total > 1;
+    if (!many) {
+      soundService.play('click');
+      return runScoped(action, action === 'read' && e.isRead ? 'all' : 'one');
+    }
+    toggle({ kind: 'scope', action });
+  };
+
+  const chip = (label: string, onClick: () => void, key?: string, disabled?: boolean) => (
     <button
       key={key || label}
       type="button"
+      disabled={disabled}
       onClick={onClick}
-      className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+      className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 disabled:opacity-40 disabled:cursor-default"
     >
       {label}
     </button>
@@ -166,38 +209,76 @@ const PendingActions: React.FC<{
         Nenhuma pasta criada nesta conta. Crie uma na barra lateral (botão direito na conta).
       </span>
     );
+  const row = (label: string, children: React.ReactNode) => (
+    <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-800">
+      <span className="text-[11px] text-slate-400 mr-0.5">{label}</span>
+      {children}
+    </div>
+  );
+  const verb = { archive: 'Arquivar', delete: 'Excluir', read: 'Marcar como lido', move: 'Mover' } as const;
 
   return (
     <>
       <div className="flex items-start gap-0.5 flex-wrap">
-        <PendingTile color={CLEAN_TONES.view} icon={Eye} tip="Abrir o e-mail" onClick={() => onOpen(e)} />
-        <PendingTile color="#2ec4b6" icon={Reply} tip="Responder" onClick={() => onReply(e)} />
-        <PendingTile color={CLEAN_TONES.archive} icon={Archive} tip="Arquivar este e-mail" onClick={() => h.onArchive(e)} />
-        <PendingTile color={CLEAN_TONES.trash} icon={Trash2} tip="Excluir este e-mail (vai para Itens Excluídos)" onClick={() => h.onDelete(e)} />
+        <PendingTile color={CLEAN_TONES.view} icon={Eye} tip="Abrir o e-mail" count={null} onClick={() => onOpen(e)} />
+        <PendingTile color="#2ec4b6" icon={Reply} tip="Responder" count={null} onClick={() => onReply(e)} />
+        <PendingTile
+          color={CLEAN_TONES.archive}
+          icon={Archive}
+          count={total}
+          tip={total > 1 ? `Arquivar (${total} e-mails de ${name} na Caixa)` : 'Arquivar este e-mail'}
+          active={scopeActive('archive')}
+          onClick={() => clickScoped('archive')}
+        />
+        <PendingTile
+          color={CLEAN_TONES.trash}
+          icon={Trash2}
+          count={total}
+          tip={total > 1 ? `Excluir (${total} e-mails de ${name} na Caixa)` : 'Excluir este e-mail (vai para Itens Excluídos)'}
+          active={scopeActive('delete')}
+          onClick={() => clickScoped('delete')}
+        />
         <PendingTile
           color={CLEAN_TONES.read}
           icon={MailOpen}
-          tip={e.isRead ? 'Já está lido' : 'Marcar como lido'}
-          disabled={e.isRead}
-          onClick={() => h.onMarkRead(e)}
+          count={unread}
+          disabled={unread === 0}
+          tip={unread === 0 ? 'Todos já estão lidos' : `Marcar como lido (${unread} não lido${unread > 1 ? 's' : ''} de ${name})`}
+          active={scopeActive('read')}
+          onClick={() => clickScoped('read')}
         />
-        <PendingTile color={CLEAN_TONES.move} icon={FolderInput} tip="Mover este e-mail para uma pasta" active={menu === 'move'} onClick={() => toggleMenu('move')} />
+        <PendingTile
+          color={CLEAN_TONES.move}
+          icon={FolderInput}
+          count={total}
+          tip={total > 1 ? `Mover para uma pasta (${total} e-mails de ${name} na Caixa)` : 'Mover este e-mail para uma pasta'}
+          active={scopeActive('move')}
+          onClick={() => clickScoped('move')}
+        />
         {e.listUnsubscribe && (
-          <PendingTile color={CLEAN_TONES.unsub} icon={MailX} tip={`Cancelar a inscrição de ${name}`} onClick={() => h.onUnsubscribe(e)} />
+          <PendingTile color={CLEAN_TONES.unsub} icon={MailX} count={null} tip={`Cancelar a inscrição de ${name}`} onClick={() => h.onUnsubscribe(e)} />
         )}
         <PendingTile
           color={CLEAN_TONES.rule}
           icon={Filter}
-          tip="Criar regra para os próximos e-mails deste remetente (arquivar, excluir ou mover)"
-          active={menu === 'rule' || menu === 'rule-folder'}
-          onClick={() => toggleMenu('rule')}
+          count={total}
+          tip={`Criar regra para os e-mails de ${name} (arquivar, excluir ou mover os ${total} da Caixa e os próximos)`}
+          active={menu?.kind === 'rule' || menu?.kind === 'rule-folder'}
+          onClick={() => toggle({ kind: 'rule' })}
         />
-        <PendingTile color={CLEAN_TONES.block} icon={Ban} tip={`Bloquear ${e.senderEmail}: os e-mails vão para o Lixo eletrônico`} onClick={() => h.onBlock(e)} />
+        <PendingTile
+          color={CLEAN_TONES.block}
+          icon={Ban}
+          count={total}
+          tip={`Bloquear ${e.senderEmail}: os ${total} e-mails da Caixa e os próximos vão para o Lixo eletrônico`}
+          onClick={() => h.onBlock(e)}
+        />
         <span className="flex-1" />
         <span className="w-px h-7 bg-slate-700/80 mx-1.5 mt-1 self-start" aria-hidden="true" />
         <PendingTile
           color={CLEAN_TONES.snooze}
           icon={AlarmClock}
+          count={null}
           tip="Lembrar depois: adiar este e-mail para amanhã às 9h"
           onClick={() => {
             soundService.play('click');
@@ -207,6 +288,7 @@ const PendingActions: React.FC<{
         <PendingTile
           color={CLEAN_TONES.keep}
           icon={CheckCircle2}
+          count={null}
           tip="Dispensar: tirar da lista (não volta a aparecer)"
           onClick={() => {
             soundService.play('click');
@@ -214,38 +296,52 @@ const PendingActions: React.FC<{
           }}
         />
       </div>
-      {menu === 'move' && (
-        <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-800">
-          <span className="text-[11px] text-slate-400 mr-0.5">Mover para:</span>
-          {folderChips((f) => {
+
+      {menu?.kind === 'scope' &&
+        row(
+          `${verb[menu.action]}:`,
+          <>
+            {chip('Só este e-mail', () => runScoped(menu.action, 'one'), 'one', menu.action === 'read' && e.isRead)}
+            {chip(
+              menu.action === 'read'
+                ? `Todos os ${unread} não lidos de ${first}`
+                : `Todos os ${total} de ${first}`,
+              () => runScoped(menu.action, 'all'),
+              'all'
+            )}
+          </>
+        )}
+      {menu?.kind === 'move-folder' &&
+        row(
+          menu.scope === 'all' ? `Mover os ${total} de ${first} para:` : 'Mover para:',
+          folderChips((f) => {
             setMenu(null);
-            h.onMove(e, f);
-          })}
-        </div>
-      )}
-      {menu === 'rule' && (
-        <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-800">
-          <span className="text-[11px] text-slate-400 mr-0.5">Os próximos e-mails de {name}:</span>
-          {chip('Arquivar', () => {
-            setMenu(null);
-            h.onRule(e, { kind: 'archive' });
-          })}
-          {chip('Excluir', () => {
-            setMenu(null);
-            h.onRule(e, { kind: 'trash' });
-          })}
-          {chip('Mover para uma pasta…', () => setMenu('rule-folder'))}
-        </div>
-      )}
-      {menu === 'rule-folder' && (
-        <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-800">
-          <span className="text-[11px] text-slate-400 mr-0.5">Os próximos e-mails vão para:</span>
-          {folderChips((f) => {
+            h.onMove(e, f, menu.scope);
+          })
+        )}
+      {isOpen({ kind: 'rule' }) &&
+        row(
+          `Os e-mails de ${first} (os ${total} da Caixa e os próximos):`,
+          <>
+            {chip('Arquivar', () => {
+              setMenu(null);
+              h.onRule(e, { kind: 'archive' });
+            })}
+            {chip('Excluir', () => {
+              setMenu(null);
+              h.onRule(e, { kind: 'trash' });
+            })}
+            {chip('Mover para uma pasta…', () => setMenu({ kind: 'rule-folder' }))}
+          </>
+        )}
+      {menu?.kind === 'rule-folder' &&
+        row(
+          'Os e-mails vão para:',
+          folderChips((f) => {
             setMenu(null);
             h.onRule(e, { kind: 'folder', folder: f });
-          })}
-        </div>
-      )}
+          })
+        )}
     </>
   );
 };

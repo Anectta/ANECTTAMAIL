@@ -4341,31 +4341,57 @@ export const App: React.FC = () => {
   };
 
   // ===== Astro → "Aguardando sua resposta": os mesmos ícones das Sugestões de limpeza =====
+  /** E-mails de cada remetente na Caixa de Entrada, por conta (o número embaixo dos ícones). */
+  const astroInboxBySender = useMemo(() => {
+    const map = new Map<string, { ids: string[]; unreadIds: string[] }>();
+    for (const m of emails) {
+      if (m.folder !== 'inbox') continue;
+      const from = (m.senderEmail || '').trim().toLowerCase();
+      if (!from) continue;
+      const key = `${m.accountId || astroDefaultAccountId}|${from}`;
+      let g = map.get(key);
+      if (!g) {
+        g = { ids: [], unreadIds: [] };
+        map.set(key, g);
+      }
+      g.ids.push(m.id);
+      if (!m.isRead) g.unreadIds.push(m.id);
+    }
+    return map;
+  }, [emails, astroDefaultAccountId]);
+  const astroSenderInbox = (e: EmailItem) =>
+    astroInboxBySender.get(`${e.accountId || astroDefaultAccountId}|${(e.senderEmail || '').trim().toLowerCase()}`) || {
+      ids: [e.id],
+      unreadIds: e.isRead ? [] : [e.id],
+    };
+
   /** O remetente da pendência no formato da limpeza (para reaproveitar regra, bloqueio e descadastro). */
   const astroSuggestionFromEmail = (e: EmailItem): CleanupSuggestion => {
     const from = (e.senderEmail || '').trim().toLowerCase();
-    const inbox = emailsRef.current.filter((m) => m.folder === 'inbox' && (m.senderEmail || '').trim().toLowerCase() === from);
+    const inbox = astroSenderInbox(e);
     return {
       senderEmail: from,
       senderName: e.sender || from,
-      count: inbox.length,
+      count: inbox.ids.length,
       opened: 0,
-      inboxIds: inbox.map((m) => m.id),
-      unreadIds: inbox.filter((m) => !m.isRead).map((m) => m.id),
+      inboxIds: inbox.ids,
+      unreadIds: inbox.unreadIds,
       latest: e,
       canUnsubscribe: Boolean(e.listUnsubscribe),
     };
   };
   const astroPendingActions: PendingActionHandlers = {
-    // Este e-mail
-    onArchive: (e) => handleMoveSelectedToFolder([e.id], 'archive'),
-    onDelete: (e) => handleDelete(e.id),
-    onMarkRead: (e) => {
-      setEmails((prev) => prev.map((m) => (m.id === e.id && !m.isRead ? { ...m, isRead: true } : m)));
+    senderInbox: astroSenderInbox,
+    // Só este e-mail ou todos os do remetente na Caixa (a escolha é feita no cartão)
+    onArchive: (e, scope) => handleMoveSelectedToFolder(scope === 'all' ? astroSenderInbox(e).ids : [e.id], 'archive'),
+    onDelete: (e, scope) => void handleDeleteSelected(scope === 'all' ? astroSenderInbox(e).ids : [e.id]),
+    onMarkRead: (e, scope) => {
+      const ids = new Set(scope === 'all' ? astroSenderInbox(e).unreadIds : [e.id]);
+      setEmails((prev) => prev.map((m) => (ids.has(m.id) && !m.isRead ? { ...m, isRead: true } : m)));
       soundService.play('click');
-      showToast('✓ Marcado como lido.');
+      showToast(ids.size > 1 ? `✓ ${ids.size} e-mails marcados como lidos.` : '✓ Marcado como lido.');
     },
-    onMove: (e, folder) => handleMoveSelectedToFolder([e.id], folder.id),
+    onMove: (e, folder, scope) => handleMoveSelectedToFolder(scope === 'all' ? astroSenderInbox(e).ids : [e.id], folder.id),
     onSnooze: (e) => {
       const at = new Date();
       at.setDate(at.getDate() + 1);
