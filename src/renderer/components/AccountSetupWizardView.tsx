@@ -39,6 +39,7 @@ import {
   portAfterSecurityChange,
   securityPortWarning,
 } from '../utils/mailServerDefaults';
+import { findActiveDuplicateAccount } from '../utils/accountProtocolUtils';
 
 const DISCOVERY_SOURCE_LABEL: Record<string, string> = {
   'provedor-conhecido': 'provedor conhecido',
@@ -100,6 +101,7 @@ interface AccountSetupWizardViewProps {
 }
 
 export const AccountSetupWizardView: React.FC<AccountSetupWizardViewProps> = ({
+  currentSettings,
   onAccountConnected,
   onStartBackgroundImport,
   onClose,
@@ -450,6 +452,17 @@ export const AccountSetupWizardView: React.FC<AccountSetupWizardViewProps> = ({
         return;
       }
 
+      const existingActive = findActiveDuplicateAccount(currentSettings?.accounts || [], resolvedEmail);
+      if (existingActive) {
+        const dupProto = (existingActive.incomingServer?.protocol || 'imap').toUpperCase();
+        soundService.play('error');
+        setTestResult({
+          success: false,
+          message: `Já existe uma conta ativa (${dupProto}) cadastrada para ${resolvedEmail}. Para trocar o protocolo sem perder mensagens, remova a conta antiga ou converta-a em Arquivo (somente consulta) em Configurações → Conta.`,
+        });
+        return;
+      }
+
       const baseAccount = buildAccountObject();
       const oauthAccount: AccountSettings = {
         ...baseAccount,
@@ -519,6 +532,17 @@ export const AccountSetupWizardView: React.FC<AccountSetupWizardViewProps> = ({
       setTestResult({
         success: false,
         message: 'Por favor, preencha o seu e-mail e a senha para conectar.',
+      });
+      return;
+    }
+
+    const existingActive = findActiveDuplicateAccount(currentSettings?.accounts || [], email);
+    if (existingActive) {
+      const dupProto = (existingActive.incomingServer?.protocol || 'imap').toUpperCase();
+      soundService.play('error');
+      setTestResult({
+        success: false,
+        message: `Já existe uma conta ativa (${dupProto}) cadastrada para ${email.trim()}. Para usar outro protocolo, remova a conta antiga ou converta-a em Arquivo (somente consulta) em Configurações → Conta.`,
       });
       return;
     }

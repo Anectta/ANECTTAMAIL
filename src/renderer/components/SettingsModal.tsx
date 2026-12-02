@@ -38,7 +38,13 @@ import {
   Globe,
   Pencil,
   UsersRound,
+  Archive,
 } from 'lucide-react';
+import {
+  isArchiveAccount,
+  isProtocolLocked,
+  convertAccountToArchive,
+} from '../utils/accountProtocolUtils';
 import { EmailItem } from '@/types/email';
 import { AccountSettings, AppSettings, EmailSignature, SendingSettings } from '@/types/settings';
 import { MASS_SEND_LIMITS, massSendConfig } from '../utils/massSend';
@@ -598,7 +604,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             </button>
                           )}
 
-                          {!formData.account.isDefault && (
+                          {!formData.account.isDefault && !isArchiveAccount(formData.account) && (
                             <button
                               type="button"
                               onClick={() => {
@@ -629,7 +635,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 );
                                 if (filtered.length === 0) return;
                                 if (formData.account.isDefault) {
-                                  filtered[0] = { ...filtered[0], isDefault: true };
+                                  const nextActiveIdx = filtered.findIndex((a) => !a.archiveOnly);
+                                  const idx = nextActiveIdx >= 0 ? nextActiveIdx : 0;
+                                  filtered[idx] = { ...filtered[idx], isDefault: true };
                                 }
                                 setFormData({
                                   ...formData,
@@ -739,12 +747,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 )}
                                 <span
                                   className={`text-[9px] px-1.5 py-0.5 rounded font-bold uppercase ${
-                                    proto === 'IMAP'
+                                    acc.archiveOnly
+                                      ? 'bg-slate-600/30 text-slate-300 border border-slate-500/40'
+                                      : proto === 'IMAP'
                                       ? 'bg-blue-500/20 text-blue-300'
                                       : 'bg-amber-500/20 text-amber-300'
                                   }`}
+                                  title={
+                                    acc.archiveOnly
+                                      ? 'Conta Arquivo — somente consulta (não envia nem recebe)'
+                                      : undefined
+                                  }
                                 >
-                                  {proto}
+                                  {acc.archiveOnly ? 'ARQUIVO' : proto}
                                 </span>
                               </div>
                             </button>
@@ -1004,48 +1019,93 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {/* Configuração Exclusiva de Protocolo */}
                 {(() => {
                   const selectedProtocol = formData.account.incomingServer.protocol || 'imap';
+                  const isArchive = isArchiveAccount(formData.account);
+                  const protocolLocked = isProtocolLocked(formData.account);
+                  const syncCurrentAccountsList = () => {
+                    const base = formData.accounts && formData.accounts.length > 0 ? formData.accounts : [formData.account];
+                    return base.map((a) => (a.id === formData.account.id ? { ...formData.account } : a));
+                  };
+                  const handleConvertThisToArchive = () => {
+                    const emailAddr = formData.account.email || 'esta conta';
+                    const isPop3 = selectedProtocol === 'pop3';
+                    const confirmed = window.confirm(
+                      `Transformar "${emailAddr}" em Conta Arquivo (somente consulta offline)?\n\n` +
+                        `• Todas as mensagens já salvas no computador serão mantidas intactas para pesquisa e leitura.\n` +
+                        `• Esta conta NÃO enviará nem receberá novos e-mails.\n` +
+                        (isPop3
+                          ? `• O endereço ${emailAddr} ficará liberado para você configurar uma nova conta IMAP ativa.`
+                          : `• O endereço ${emailAddr} ficará liberado para você configurar uma nova conta com outro protocolo.`)
+                    );
+                    if (!confirmed) return;
+                    const updatedList = convertAccountToArchive(syncCurrentAccountsList(), formData.account.id);
+                    const updatedAcc = updatedList.find((a) => a.id === formData.account.id) || formData.account;
+                    const nextFormData: AppSettings = {
+                      ...formData,
+                      accounts: updatedList,
+                      activeAccountId: updatedAcc.id,
+                      account: updatedAcc,
+                    };
+                    setFormData(nextFormData);
+                    onSaveSettings(nextFormData);
+                  };
+                  const imapDisabled = protocolLocked && (isArchive || selectedProtocol !== 'imap');
+                  const pop3Disabled = protocolLocked && (isArchive || selectedProtocol !== 'pop3');
+
                   return (
                     <div className="p-4 bg-slate-950/70 border border-slate-800/80 rounded-xl space-y-4">
-                      <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center justify-between gap-3 flex-wrap">
                         <div className="flex items-center space-x-3">
                           <div
-                            className={`w-9 h-9 rounded-full flex items-center justify-center text-[11px] font-bold border shrink-0 ${
-                              selectedProtocol === 'imap'
+                            className={`w-9 h-9 rounded-full flex items-center justify-center text-[10px] font-bold border shrink-0 ${
+                              isArchive
+                                ? 'bg-slate-600/25 text-slate-300 border-slate-500/40'
+                                : selectedProtocol === 'imap'
                                 ? 'bg-blue-500/20 text-blue-300 border-blue-500/40'
                                 : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
                             }`}
                           >
-                            {selectedProtocol.toUpperCase()}
+                            {isArchive ? 'ARQ' : selectedProtocol.toUpperCase()}
                           </div>
                           <div>
                             <h4 className="text-xs font-bold text-white uppercase tracking-wider flex items-center space-x-2">
-                              <span>Configuração Exclusiva de Protocolo</span>
+                              <span>
+                                {isArchive ? 'Conta Arquivo (Somente Consulta)' : 'Configuração Exclusiva de Protocolo'}
+                              </span>
                               <span className="text-[10px] text-slate-400 font-normal normal-case">
                                 ({formData.account.email})
                               </span>
                             </h4>
                             <p className="text-[11px] text-slate-400">
-                              Define como este e-mail exclusivo sincroniza suas mensagens e pastas com o servidor.
+                              {isArchive
+                                ? 'Modo somente consulta offline: preserva o histórico local sem enviar nem receber e-mails.'
+                                : 'Define como este e-mail exclusivo sincroniza suas mensagens e pastas com o servidor.'}
                             </p>
                           </div>
                         </div>
 
                         <span
                           className={`text-[11px] font-mono px-2.5 py-1 rounded-lg font-bold border shrink-0 ${
-                            selectedProtocol === 'imap'
+                            isArchive
+                              ? 'bg-slate-700/40 text-slate-200 border-slate-600/60'
+                              : selectedProtocol === 'imap'
                               ? 'bg-blue-500/20 text-blue-300 border-blue-500/30'
                               : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
                           }`}
                         >
-                          {selectedProtocol === 'imap'
+                          {isArchive
+                            ? 'ARQUIVO • Somente Consulta (Offline)'
+                            : selectedProtocol === 'imap'
                             ? 'IMAP • Todas as Pastas Sincronizadas'
                             : 'POP3 • Download de Entrada Local'}
                         </span>
                       </div>
 
                       <div className="grid grid-cols-2 gap-3">
-                        <div
-                          onClick={() =>
+                        <button
+                          type="button"
+                          disabled={imapDisabled}
+                          onClick={() => {
+                            if (protocolLocked) return;
                             setFormData({
                               ...formData,
                               account: {
@@ -1059,12 +1119,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                       : formData.account.incomingServer.port || 993,
                                 },
                               },
-                            })
-                          }
-                          className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
-                            selectedProtocol === 'imap'
-                              ? 'bg-blue-600/15 border-blue-500/60 shadow-md shadow-blue-500/10'
-                              : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 opacity-70 hover:opacity-100'
+                            });
+                          }}
+                          className={`p-3.5 rounded-xl border text-left transition-all ${
+                            isArchive
+                              ? 'bg-slate-950/40 border-slate-800/70 opacity-45 cursor-not-allowed select-none'
+                              : selectedProtocol === 'imap'
+                              ? 'bg-blue-600/15 border-blue-500/60 shadow-md shadow-blue-500/10 cursor-default'
+                              : protocolLocked
+                              ? 'bg-slate-950/40 border-slate-800/70 opacity-40 cursor-not-allowed select-none'
+                              : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 opacity-75 hover:opacity-100 cursor-pointer'
                           }`}
                         >
                           <div className="flex items-center justify-between mb-1">
@@ -1072,9 +1136,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               <Server className="w-3.5 h-3.5" />
                               <span>IMAP (Recomendado)</span>
                             </span>
-                            {selectedProtocol === 'imap' && (
-                              <CheckCircle2 className="w-4 h-4 text-blue-400" />
-                            )}
+                            {!isArchive && selectedProtocol === 'imap' ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-300">
+                                {protocolLocked && <Lock className="w-3 h-3" />}
+                                <CheckCircle2 className="w-4 h-4 text-blue-400" />
+                              </span>
+                            ) : imapDisabled ? (
+                              <span className="text-[10px] font-mono text-slate-500 flex items-center gap-1">
+                                <Lock className="w-3 h-3" />
+                                Desativado
+                              </span>
+                            ) : null}
                           </div>
                           <p className="text-[11px] text-slate-400 leading-relaxed">
                             Sincronização em nuvem em tempo real de{' '}
@@ -1083,10 +1155,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <div className="mt-2 text-[10px] font-mono text-blue-400/90">
                             Porta Padrão: 993 SSL/TLS
                           </div>
-                        </div>
+                        </button>
 
-                        <div
-                          onClick={() =>
+                        <button
+                          type="button"
+                          disabled={pop3Disabled}
+                          onClick={() => {
+                            if (protocolLocked) return;
                             setFormData({
                               ...formData,
                               account: {
@@ -1100,12 +1175,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                       : formData.account.incomingServer.port || 995,
                                 },
                               },
-                            })
-                          }
-                          className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
-                            selectedProtocol === 'pop3'
-                              ? 'bg-amber-600/15 border-amber-500/60 shadow-md shadow-amber-500/10'
-                              : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 opacity-70 hover:opacity-100'
+                            });
+                          }}
+                          className={`p-3.5 rounded-xl border text-left transition-all ${
+                            isArchive
+                              ? 'bg-slate-950/40 border-slate-800/70 opacity-45 cursor-not-allowed select-none'
+                              : selectedProtocol === 'pop3'
+                              ? 'bg-amber-600/15 border-amber-500/60 shadow-md shadow-amber-500/10 cursor-default'
+                              : protocolLocked
+                              ? 'bg-slate-950/40 border-slate-800/70 opacity-40 cursor-not-allowed select-none'
+                              : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 opacity-75 hover:opacity-100 cursor-pointer'
                           }`}
                         >
                           <div className="flex items-center justify-between mb-1">
@@ -1113,9 +1192,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               <Server className="w-3.5 h-3.5" />
                               <span>POP3 (Correio Local)</span>
                             </span>
-                            {selectedProtocol === 'pop3' && (
-                              <CheckCircle2 className="w-4 h-4 text-amber-400" />
-                            )}
+                            {!isArchive && selectedProtocol === 'pop3' ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-300">
+                                {protocolLocked && <Lock className="w-3 h-3" />}
+                                <CheckCircle2 className="w-4 h-4 text-amber-400" />
+                              </span>
+                            ) : pop3Disabled ? (
+                              <span className="text-[10px] font-mono text-slate-500 flex items-center gap-1">
+                                <Lock className="w-3 h-3" />
+                                Desativado
+                              </span>
+                            ) : null}
                           </div>
                           <p className="text-[11px] text-slate-400 leading-relaxed">
                             Download das mensagens da Caixa de Entrada para{' '}
@@ -1124,23 +1211,54 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <div className="mt-2 text-[10px] font-mono text-amber-400/90">
                             Porta Padrão: 995 SSL/TLS
                           </div>
-                        </div>
+                        </button>
                       </div>
+
+                      {protocolLocked && (
+                        <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-700/70 flex flex-wrap items-center justify-between gap-2.5 text-[11px]">
+                          <div className="flex items-start gap-2 text-slate-300 min-w-0 flex-1">
+                            <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                            <span>
+                              {isArchive ? (
+                                <>
+                                  Esta conta está no modo <strong className="text-white">Arquivo (somente consulta)</strong>. Ela não envia nem recebe e-mails e preserva o histórico local mesmo que você configure o mesmo e-mail novamente em IMAP ou POP3.
+                                </>
+                              ) : (
+                                <>
+                                  <strong className="text-white">Protocolo travado após a configuração.</strong> Para mudar entre IMAP e POP3 sem misturar mensagens, faça uma nova configuração da conta. Se quiser manter o histórico atual para consultas sem enviar/receber, transforme esta conta em Arquivo.
+                                </>
+                              )}
+                            </span>
+                          </div>
+                          {!isArchive && (
+                            <button
+                              type="button"
+                              onClick={handleConvertThisToArchive}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/80 font-semibold text-[11px] transition-colors shrink-0 cursor-pointer"
+                            >
+                              <Archive className="w-3.5 h-3.5 text-amber-400" />
+                              <span>Transformar em Arquivo (somente consulta)</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
 
                       {/* Resumo Técnico da Conexão Exclusiva */}
                       <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800/80 text-[11px] grid grid-cols-2 gap-2 text-slate-300">
                         <div>
                           <span className="text-slate-500">Servidor Entrada:</span>{' '}
                           <span className="font-mono text-white">
-                            {formData.account.incomingServer.host || '(não configurado)'}:
-                            {formData.account.incomingServer.port}
+                            {isArchive
+                              ? '(desativado — Conta Arquivo)'
+                              : `${formData.account.incomingServer.host || '(não configurado)'}:${formData.account.incomingServer.port}`}
                           </span>
                         </div>
                         <div>
                           <span className="text-slate-500">Servidor Saída (SMTP):</span>{' '}
                           <span className="font-mono text-white">
-                            {formData.account.outgoingServer.host || '(não configurado)'}:
-                            {formData.account.outgoingServer.port}
+                            {isArchive
+                              ? '(desativado — Conta Arquivo)'
+                              : `${formData.account.outgoingServer.host || '(não configurado)'}:${formData.account.outgoingServer.port}`}
                           </span>
                         </div>
                         <div>
@@ -1153,10 +1271,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <span className="text-slate-500">Sincronização de Pastas:</span>{' '}
                           <span
                             className={`font-semibold ${
-                              selectedProtocol === 'imap' ? 'text-blue-400' : 'text-amber-400'
+                              isArchive
+                                ? 'text-slate-300'
+                                : selectedProtocol === 'imap'
+                                ? 'text-blue-400'
+                                : 'text-amber-400'
                             }`}
                           >
-                            {selectedProtocol === 'imap'
+                            {isArchive
+                              ? 'Arquivo Offline (Somente consulta local)'
+                              : selectedProtocol === 'imap'
                               ? 'Ativa (Todas as pastas IMAP na nuvem)'
                               : 'Local (Caixa de Entrada baixada no disco)'}
                           </span>

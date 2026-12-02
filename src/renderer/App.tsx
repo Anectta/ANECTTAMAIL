@@ -160,6 +160,11 @@ import {
   buildReplyQuoteContext,
   computeComposeFieldsForMode,
 } from './utils/replyQuoteUtils';
+import {
+  mergeWizardConnectedAccount,
+  resolveReplyFromAccountId,
+  resolveSendableAccounts,
+} from './utils/accountProtocolUtils';
 
 /**
  * localStorage: IDs de e-mails do servidor apagados DEFINITIVAMENTE no app. A exclusão é local,
@@ -2356,6 +2361,8 @@ export const App: React.FC = () => {
     const allAccounts =
       settings.accounts && settings.accounts.length > 0 ? settings.accounts : [currentAccount];
 
+    const syncableAccounts = allAccounts.filter((acc) => !acc.archiveOnly);
+
     if (syncInFlightRef.current) {
       if (hideFeedback) {
         return syncPromiseRef.current ?? undefined;
@@ -2365,7 +2372,7 @@ export const App: React.FC = () => {
       const wasSilent = syncInFlightSilentRef.current;
       syncManualRequestedRef.current = true;
       setIsSyncing(true);
-      showToast(`Sincronizando ${allAccounts.length} conta(s) configurada(s)...`);
+      showToast(`Sincronizando ${syncableAccounts.length} conta(s) configurada(s)...`);
       try {
         await syncPromiseRef.current;
       } catch {
@@ -2391,7 +2398,7 @@ export const App: React.FC = () => {
       setIsSyncing(true);
     }
 
-    if (!hideFeedback) showToast(`Sincronizando ${allAccounts.length} conta(s) configurada(s)...`);
+    if (!hideFeedback) showToast(`Sincronizando ${syncableAccounts.length} conta(s) configurada(s)...`);
 
     // A recuperação automática traz até 300 mensagens novas por pasta em cada sincronização;
     // se ainda faltar, agenda outra sincronização em segundo plano até completar.
@@ -2412,6 +2419,8 @@ export const App: React.FC = () => {
       const syncErrors: string[] = [];
 
       for (const acc of allAccounts) {
+        // Contas Arquivo (somente consulta) nunca sincronizam nem recebem e-mails
+        if (acc.archiveOnly) continue;
         // Importação de arquivo em andamento nesta conta: ela sincroniza quando a importação terminar
         if (importingAccountIdsRef.current.has(acc.id)) continue;
         const incoming = acc.incomingServer;
@@ -3035,10 +3044,7 @@ export const App: React.FC = () => {
 
   const handleAccountConnectedFromWizard = (newAccount: AccountSettings) => {
     const existingAccounts = settings.accounts && settings.accounts.length > 0 ? [...settings.accounts] : [];
-    const filtered = existingAccounts.filter(
-      (a) => a.email.toLowerCase() !== newAccount.email.toLowerCase() && a.id !== 'acc-1'
-    );
-    const updatedAccounts = [newAccount, ...filtered];
+    const updatedAccounts = mergeWizardConnectedAccount(existingAccounts, newAccount);
     const updatedSettings: AppSettings = {
       ...settings,
       accounts: updatedAccounts,
@@ -3098,7 +3104,11 @@ export const App: React.FC = () => {
     const available = emails.filter((e) => e.folder === currentFolder && isEmailForAccount(e, acc));
     setSelectedEmailId(available.length > 0 ? available[0].id : null);
     setSearchQuery('');
-    showToast(`Conta ativa: ${acc.email} (${(acc.incomingServer.protocol || 'imap').toUpperCase()})`);
+    showToast(
+      acc.archiveOnly
+        ? `Conta Arquivo (somente consulta): ${acc.email}`
+        : `Conta ativa: ${acc.email} (${(acc.incomingServer.protocol || 'imap').toUpperCase()})`
+    );
   };
 
   // Reordena a posição das contas quando o usuário clica, segura e arrasta com o mouse
@@ -4117,6 +4127,12 @@ export const App: React.FC = () => {
     const { inReplyTo, references } = buildReplyThreadingHeaders(baseEmail);
     const replyContext = buildReplyQuoteContext(baseEmail, { inReplyTo, references });
     const fields = computeComposeFieldsForMode(replyContext, 'reply', currentAccount?.email);
+    const replyFromId = resolveReplyFromAccountId(
+      baseEmail.accountId,
+      settings.accounts || [],
+      currentAccount.id
+    );
+    setComposeAccountId(replyFromId || undefined);
     setComposeDraftId(undefined);
     setComposeDefaults({
       recipient: fields.recipient,
@@ -4172,6 +4188,12 @@ export const App: React.FC = () => {
     soundService.play('click');
     const hydrated = await ensureEmailBody(baseEmail);
     const { inReplyTo, references } = buildReplyThreadingHeaders(hydrated);
+    const replyFromId = resolveReplyFromAccountId(
+      hydrated.accountId,
+      settings.accounts || [],
+      currentAccount.id
+    );
+    setComposeAccountId(replyFromId || undefined);
     setComposeDraftId(undefined);
     setComposeDefaults({
       recipient: replyAddress,
@@ -4594,6 +4616,12 @@ export const App: React.FC = () => {
     }
 
     const { inReplyTo, references } = buildReplyThreadingHeaders(baseEmail);
+    const replyFromId = resolveReplyFromAccountId(
+      baseEmail.accountId,
+      settings.accounts || [],
+      currentAccount.id
+    );
+    setComposeAccountId(replyFromId || undefined);
     setComposeDraftId(undefined);
     setComposeDefaults({
       recipient: primaryTo.length > 0 ? primaryTo.join(', ') : baseEmail.senderEmail,
@@ -4621,6 +4649,12 @@ export const App: React.FC = () => {
     const { inReplyTo, references } = buildReplyThreadingHeaders(baseEmail);
     const replyContext = buildReplyQuoteContext(baseEmail, { inReplyTo, references });
     const fields = computeComposeFieldsForMode(replyContext, 'forward', currentAccount?.email);
+    const replyFromId = resolveReplyFromAccountId(
+      baseEmail.accountId,
+      settings.accounts || [],
+      currentAccount.id
+    );
+    setComposeAccountId(replyFromId || undefined);
     setComposeDraftId(undefined);
     setComposeDefaults({
       recipient: '',
@@ -4699,6 +4733,9 @@ export const App: React.FC = () => {
     const sendingAccount =
       (emailData.fromAccountId && settings.accounts?.find((a) => a.id === emailData.fromAccountId)) ||
       currentAccount;
+    if (sendingAccount.archiveOnly) {
+      throw new Error('Contas Arquivo operam somente para consulta e não podem enviar e-mails.');
+    }
 
     const effectiveSignature =
       emailData.signature !== undefined ? emailData.signature : sendingAccount.signature;
@@ -5683,6 +5720,12 @@ export const App: React.FC = () => {
   };
 
   const handleSendEmail = async (incoming: OutgoingEmailPayload) => {
+    const targetSenderAcc =
+      (incoming.fromAccountId && settings.accounts?.find((a) => a.id === incoming.fromAccountId)) ||
+      currentAccount;
+    if (targetSenderAcc.archiveOnly) {
+      throw new Error('Contas Arquivo operam somente para consulta e não podem enviar e-mails.');
+    }
     // Astro: aprende com a diferença entre o rascunho sugerido e o que você enviou
     recordAstroFeedback(incoming);
     const { massBatch, ...emailData } = incoming;
@@ -6697,8 +6740,11 @@ export const App: React.FC = () => {
             defaultReferences={composeDefaults.references}
             replyContext={composeDefaults.replyContext}
             defaultReplyMode={composeDefaults.replyMode}
-            accounts={settings.accounts}
-            activeAccountId={composeAccountId || currentAccount.id}
+            accounts={resolveSendableAccounts(settings.accounts || [])}
+            activeAccountId={
+              composeAccountId ||
+              resolveReplyFromAccountId(currentAccount.id, settings.accounts || [], currentAccount.id)
+            }
             signatures={settings.signatures || []}
             contacts={contacts}
             contactGroups={contactGroups}

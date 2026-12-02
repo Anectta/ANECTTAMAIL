@@ -1290,7 +1290,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     )}
                     <CheckCircle2
                       className={`w-3.5 h-3.5 shrink-0 ${
-                        isCurrentAcc ? 'text-emerald-400' : 'text-teal-400'
+                        acc.archiveOnly
+                          ? 'text-slate-400'
+                          : isCurrentAcc
+                          ? 'text-emerald-400'
+                          : 'text-teal-400'
                       }`}
                     />
                     <span className="truncate text-[11px] font-mono group-hover:text-brand-300">
@@ -1298,16 +1302,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </span>
                   </div>
 
-                  {/* Protocol Badge (IMAP / POP3) - Somente informativo */}
+                  {/* Protocol Badge (IMAP / POP3 / ARQUIVO) - Somente informativo */}
                   <span
                     className={`text-[9px] font-mono px-1.5 py-0.5 rounded font-bold uppercase tracking-wider shrink-0 ml-1 ${
-                      accProto === 'imap'
+                      acc.archiveOnly
+                        ? 'bg-slate-500/20 text-slate-300 border border-slate-500/40'
+                        : accProto === 'imap'
                         ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
                         : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                     }`}
-                    title={`Conta configurada em modo ${accProtoUpper}`}
+                    title={
+                      acc.archiveOnly
+                        ? 'Conta Arquivo — somente consulta (não envia nem recebe)'
+                        : `Conta configurada em modo ${accProtoUpper}`
+                    }
                   >
-                    {accProtoUpper}
+                    {acc.archiveOnly ? 'ARQUIVO' : accProtoUpper}
                   </span>
                 </div>
 

@@ -27,10 +27,17 @@ import {
   GripVertical,
   Smartphone,
   Copy,
+  Archive,
 } from 'lucide-react';
 import { AccountSettings, AppSettings } from '@/types/settings';
 import { EmailProviderNotice } from './EmailProviderNotice';
 import { shrinkImageDataUrl } from '@/utils/imageShrink';
+import {
+  isArchiveAccount,
+  isProtocolLocked,
+  findActiveDuplicateAccount,
+  convertAccountToArchive,
+} from '../utils/accountProtocolUtils';
 
 interface AccountManagerViewProps {
   settings: AppSettings;
@@ -95,6 +102,8 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
   const [newAccPassword, setNewAccPassword] = useState('');
   const [newAccProtocol, setNewAccProtocol] = useState<'imap' | 'pop3'>('imap');
   const [newAccHost, setNewAccHost] = useState('');
+  const [newAccArchiveOnly, setNewAccArchiveOnly] = useState(false);
+  const [newAccError, setNewAccError] = useState('');
 
   // Server test states
   const [showPassword, setShowPassword] = useState(false);
@@ -113,6 +122,8 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
   // Currently selected account
   const selectedAccount = accounts.find((a) => a.id === selectedAccountId) || accounts[0];
   const selectedProtocol = (selectedAccount?.incomingServer?.protocol || 'imap').toLowerCase() as 'imap' | 'pop3';
+  const selectedIsArchive = isArchiveAccount(selectedAccount);
+  const selectedProtocolLocked = isProtocolLocked(selectedAccount);
 
   // Local PST / MBOX storage info state
   const [storageInfo, setStorageInfo] = useState<LocalStorageInfo | null>(null);
@@ -270,6 +281,8 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
 
   // Set account as default
   const handleSetDefault = (id: string) => {
+    const target = accounts.find((acc) => acc.id === id);
+    if (!target || target.archiveOnly) return;
     const updated = accounts.map((acc) => ({
       ...acc,
       isDefault: acc.id === id,
@@ -289,7 +302,8 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
 
     const updated = accounts.filter((a) => a.id !== accountToDelete.id);
     if (accountToDelete.isDefault && updated.length > 0) {
-      updated[0].isDefault = true;
+      const nextActive = updated.find((a) => !a.archiveOnly) || updated[0];
+      nextActive.isDefault = true;
     }
     const nextSelected = updated[0].id;
     setAccounts(updated);
@@ -298,44 +312,80 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
     setAccountToDelete(null);
   };
 
+  const handleConvertSelectedToArchive = () => {
+    if (!selectedAccount || selectedAccount.archiveOnly) return;
+    const isPop3 = selectedProtocol === 'pop3';
+    const confirmed = window.confirm(
+      `Transformar "${selectedAccount.email}" em Conta Arquivo (somente consulta offline)?\n\n` +
+        `• Todas as mensagens já salvas no computador serão mantidas intactas para pesquisa e leitura.\n` +
+        `• Esta conta NÃO enviará nem receberá novos e-mails.\n` +
+        (isPop3
+          ? `• O endereço ${selectedAccount.email} ficará liberado para você configurar uma nova conta IMAP ativa.`
+          : `• O endereço ${selectedAccount.email} ficará liberado para você configurar uma nova conta com outro protocolo.`)
+    );
+    if (!confirmed) return;
+
+    const updated = convertAccountToArchive(accounts, selectedAccount.id);
+    setAccounts(updated);
+    saveAll(updated, selectedAccount.id);
+  };
+
   // Add new account
   const handleCreateAccount = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newAccEmail.trim() || !newAccName.trim()) return;
+    const cleanEmail = newAccEmail.trim();
+    const cleanName = newAccName.trim();
+    if (!cleanEmail || !cleanName) return;
 
-    const domain = newAccEmail.includes('@') ? newAccEmail.split('@')[1].toLowerCase() : '';
+    if (!newAccArchiveOnly) {
+      const dup = findActiveDuplicateAccount(accounts, cleanEmail);
+      if (dup) {
+        const dupProto = (dup.incomingServer?.protocol || 'imap').toUpperCase();
+        setNewAccError(
+          `Já existe uma conta ativa (${dupProto}) configurada para ${cleanEmail}. ` +
+            `Remova a conta antiga ou converta-a em Arquivo (somente consulta) antes de criar outra conta ativa, ` +
+            `ou marque "Criar como Conta Arquivo" abaixo.`
+        );
+        return;
+      }
+    }
+
+    setNewAccError('');
+    const domain = cleanEmail.includes('@') ? cleanEmail.split('@')[1].toLowerCase() : '';
     const cleanHost = newAccHost.trim();
-    const defaultHost = cleanHost || (domain ? `mail.${domain}` : '');
-    const defaultSmtpHost =
-      cleanHost && /^(pop3?|imap4?)\./i.test(cleanHost)
-        ? cleanHost.replace(/^(pop3?|imap4?)\./i, 'smtp.')
-        : cleanHost || (domain ? `smtp.${domain}` : '');
+    const defaultHost = newAccArchiveOnly ? '' : cleanHost || (domain ? `mail.${domain}` : '');
+    const defaultSmtpHost = newAccArchiveOnly
+      ? ''
+      : cleanHost && /^(pop3?|imap4?)\./i.test(cleanHost)
+      ? cleanHost.replace(/^(pop3?|imap4?)\./i, 'smtp.')
+      : cleanHost || (domain ? `smtp.${domain}` : '');
     const isTerra = defaultSmtpHost.toLowerCase().includes('terra.com.br');
     const generatedId = `acc-${Date.now()}`;
     const newAccount: AccountSettings = {
       id: generatedId,
-      accountName: newAccEmail.trim(),
-      color: '#3b82f6',
-      isDefault: accounts.length === 0,
-      displayName: newAccName.trim(),
-      email: newAccEmail.trim(),
-      role: 'Colaborador',
+      accountName: newAccArchiveOnly ? `${cleanEmail} (Arquivo)` : cleanEmail,
+      color: newAccArchiveOnly ? '#64748b' : '#3b82f6',
+      isDefault: !newAccArchiveOnly && accounts.filter((a) => !a.archiveOnly).length === 0,
+      archiveOnly: newAccArchiveOnly || undefined,
+      displayName: cleanName,
+      email: cleanEmail,
+      role: newAccArchiveOnly ? 'Arquivo Local' : 'Colaborador',
       replyTo: '',
       organization: 'Anectta',
-      signature: `Atenciosamente,\n\n${newAccName}\n${newAccEmail}`,
+      signature: newAccArchiveOnly ? '' : `Atenciosamente,\n\n${cleanName}\n${cleanEmail}`,
       signatureUseHtml: false,
       attachVCard: false,
-      password: newAccPassword,
+      password: newAccArchiveOnly ? '' : newAccPassword,
       serverType: 'exchange',
       incomingServer: {
-        protocol: newAccProtocol,
-        host: newAccHost.trim() || defaultHost,
-        port: newAccProtocol === 'pop3' ? 995 : 993,
+        protocol: newAccArchiveOnly ? 'pop3' : newAccProtocol,
+        host: defaultHost,
+        port: (newAccArchiveOnly ? 'pop3' : newAccProtocol) === 'pop3' ? 995 : 993,
         security: 'ssl',
-        username: newAccEmail.trim(),
-        password: newAccPassword,
-        checkEveryMinutes: 10,
-        checkOnStartup: true,
+        username: cleanEmail,
+        password: newAccArchiveOnly ? '' : newAccPassword,
+        checkEveryMinutes: newAccArchiveOnly ? 0 : 10,
+        checkOnStartup: !newAccArchiveOnly,
         leaveOnServer: true,
         deleteAfterDays: 14,
       },
@@ -343,8 +393,8 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
         host: defaultSmtpHost,
         port: isTerra ? 587 : 465,
         security: isTerra ? 'starttls' : 'ssl',
-        username: newAccEmail.trim(),
-        password: newAccPassword,
+        username: cleanEmail,
+        password: newAccArchiveOnly ? '' : newAccPassword,
       },
     };
 
@@ -359,11 +409,17 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
     setNewAccEmail('');
     setNewAccPassword('');
     setNewAccHost('');
+    setNewAccArchiveOnly(false);
+    setNewAccError('');
     setIsAddAccountModalOpen(false);
   };
 
   // Executa o teste estilo Outlook com tarefas e erros detalhados
   const runFullAccountTest = async () => {
+    if (selectedAccount?.archiveOnly) {
+      alert('Contas Arquivo operam somente offline para consulta e não se conectam a servidores.');
+      return;
+    }
     setIsTestModalOpen(true);
     setTestModalTab('tarefas');
     setIncomingTaskStatus('running');
@@ -653,13 +709,19 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
                         {/* Protocol badge on every configured email */}
                         <span
                           className={`text-[9px] font-mono px-1.5 py-0.5 rounded font-bold uppercase tracking-wider ${
-                            accProtocol === 'IMAP'
+                            acc.archiveOnly
+                              ? 'bg-slate-600/30 text-slate-300 border border-slate-500/40'
+                              : accProtocol === 'IMAP'
                               ? 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
                               : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
                           }`}
-                          title={`Configuração exclusiva: ${accProtocol}`}
+                          title={
+                            acc.archiveOnly
+                              ? 'Conta Arquivo — somente consulta (não envia nem recebe)'
+                              : `Configuração exclusiva: ${accProtocol}`
+                          }
                         >
-                          {accProtocol}
+                          {acc.archiveOnly ? 'ARQUIVO' : accProtocol}
                         </span>
 
                         {acc.isDefault && (
@@ -819,12 +881,16 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
               {/* Distinctive Header Badge indicating Protocol */}
               <span
                 className={`text-xs font-mono font-bold px-2.5 py-0.5 rounded-full border ${
-                  selectedProtocol === 'imap'
+                  selectedIsArchive
+                    ? 'bg-slate-700/40 text-slate-200 border-slate-600/60'
+                    : selectedProtocol === 'imap'
                     ? 'bg-blue-500/20 text-blue-300 border-blue-500/40'
                     : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
                 }`}
               >
-                {selectedProtocol === 'imap'
+                {selectedIsArchive
+                  ? '● CONTA ARQUIVO (SOMENTE CONSULTA OFFLINE)'
+                  : selectedProtocol === 'imap'
                   ? '● CONTA IMAP (SINCRONIZAÇÃO EM NUVEM)'
                   : '● CONTA POP3 (DOWNLOAD LOCAL)'}
               </span>
@@ -834,9 +900,10 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
               {/* Definir como padrão */}
               <button
                 onClick={() => handleSetDefault(selectedAccount.id)}
-                disabled={selectedAccount?.isDefault}
+                disabled={selectedAccount?.isDefault || selectedIsArchive}
+                title={selectedIsArchive ? 'Contas Arquivo não podem ser conta padrão de envio' : undefined}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all ${
-                  selectedAccount?.isDefault
+                  selectedAccount?.isDefault || selectedIsArchive
                     ? 'bg-slate-900 text-slate-500 border-slate-800 cursor-default'
                     : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
                 }`}
@@ -861,124 +928,207 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
             <div className="space-y-6 max-w-none">
               {/* ================= CARD EXCLUSIVO DE PROTOCOLO DA CONTA ================= */}
               <div className="p-4 bg-slate-900/90 border border-slate-800 rounded-2xl space-y-4 shadow-lg">
-                <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
+                <div className="flex items-center justify-between gap-3 flex-wrap border-b border-slate-800/80 pb-3">
                   <div className="flex items-center space-x-2.5">
                     <div
-                      className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs ${
-                        selectedProtocol === 'imap'
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-[10px] ${
+                        selectedIsArchive
+                          ? 'bg-slate-600/25 text-slate-300 border border-slate-500/40'
+                          : selectedProtocol === 'imap'
                           ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30'
                           : 'bg-amber-600/20 text-amber-400 border border-amber-500/30'
                       }`}
                     >
-                      {selectedProtocol.toUpperCase()}
+                      {selectedIsArchive ? 'ARQ' : selectedProtocol.toUpperCase()}
                     </div>
                     <div>
                       <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center space-x-2">
-                        <span>Configuração Exclusiva de Protocolo</span>
+                        <span>
+                          {selectedIsArchive
+                            ? 'Conta Arquivo (Somente Consulta)'
+                            : 'Configuração Exclusiva de Protocolo'}
+                        </span>
                         <span className="text-[10px] text-slate-400 font-normal normal-case">
                           ({selectedAccount.email})
                         </span>
                       </h3>
                       <p className="text-[11px] text-slate-400">
-                        Define como este e-mail exclusivo sincroniza suas mensagens e pastas com o servidor.
+                        {selectedIsArchive
+                          ? 'Modo somente consulta offline: preserva o histórico local sem enviar nem receber e-mails.'
+                          : 'Define como este e-mail exclusivo sincroniza suas mensagens e pastas com o servidor.'}
                       </p>
                     </div>
                   </div>
 
                   <span
                     className={`text-[11px] font-mono px-2.5 py-1 rounded-lg font-bold border ${
-                      selectedProtocol === 'imap'
+                      selectedIsArchive
+                        ? 'bg-slate-700/40 text-slate-200 border-slate-600/60'
+                        : selectedProtocol === 'imap'
                         ? 'bg-blue-500/20 text-blue-300 border-blue-500/30'
                         : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
                     }`}
                   >
-                    {selectedProtocol === 'imap'
+                    {selectedIsArchive
+                      ? 'ARQUIVO • Somente Consulta (Offline)'
+                      : selectedProtocol === 'imap'
                       ? 'IMAP • Todas as Pastas Sincronizadas'
                       : 'POP3 • Download de Entrada Local'}
                   </span>
                 </div>
 
-                {/* Seleção Interativa do Protocolo para esta conta */}
+                {/* Seleção do Protocolo (travada após configuração) */}
                 <div className="grid grid-cols-2 gap-3">
-                  <div
-                    onClick={() =>
-                      handleUpdateCurrentAccount({
-                        incomingServer: {
-                          ...selectedAccount.incomingServer,
-                          protocol: 'imap',
-                          port: selectedAccount.incomingServer.port === 995 ? 993 : selectedAccount.incomingServer.port,
-                        },
-                      })
-                    }
-                    className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
-                      selectedProtocol === 'imap'
-                        ? 'bg-blue-600/15 border-blue-500/60 shadow-md shadow-blue-500/10'
-                        : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 opacity-70 hover:opacity-100'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold text-blue-300 flex items-center space-x-1.5">
-                        <Server className="w-3.5 h-3.5" />
-                        <span>IMAP (Recomendado)</span>
-                      </span>
-                      {selectedProtocol === 'imap' && (
-                        <CheckCircle2 className="w-4 h-4 text-blue-400" />
-                      )}
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-relaxed">
-                      Sincronização em nuvem em tempo real de <strong className="text-slate-200">todas as pastas</strong> (Caixa de Entrada, Enviados, Rascunhos, Lixeira, Lixo Eletrônico, Arquivo).
-                    </p>
-                    <div className="mt-2 text-[10px] font-mono text-blue-400/90">
-                      Porta Padrão: 993 SSL/TLS
-                    </div>
-                  </div>
+                  {(() => {
+                    const imapDisabled = selectedProtocolLocked && (selectedIsArchive || selectedProtocol !== 'imap');
+                    const pop3Disabled = selectedProtocolLocked && (selectedIsArchive || selectedProtocol !== 'pop3');
+                    return (
+                      <>
+                        <button
+                          type="button"
+                          disabled={imapDisabled}
+                          onClick={() => {
+                            if (selectedProtocolLocked) return;
+                            handleUpdateCurrentAccount({
+                              incomingServer: {
+                                ...selectedAccount.incomingServer,
+                                protocol: 'imap',
+                                port: selectedAccount.incomingServer.port === 995 ? 993 : selectedAccount.incomingServer.port,
+                              },
+                            });
+                          }}
+                          className={`p-3.5 rounded-xl border text-left transition-all ${
+                            selectedIsArchive
+                              ? 'bg-slate-950/40 border-slate-800/70 opacity-45 cursor-not-allowed select-none'
+                              : selectedProtocol === 'imap'
+                              ? 'bg-blue-600/15 border-blue-500/60 shadow-md shadow-blue-500/10 cursor-default'
+                              : selectedProtocolLocked
+                              ? 'bg-slate-950/40 border-slate-800/70 opacity-40 cursor-not-allowed select-none'
+                              : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 opacity-70 hover:opacity-100 cursor-pointer'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-xs font-bold text-blue-300 flex items-center space-x-1.5">
+                              <Server className="w-3.5 h-3.5" />
+                              <span>IMAP (Recomendado)</span>
+                            </span>
+                            {!selectedIsArchive && selectedProtocol === 'imap' ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-300">
+                                {selectedProtocolLocked && <Lock className="w-3 h-3" />}
+                                <CheckCircle2 className="w-4 h-4 text-blue-400" />
+                              </span>
+                            ) : imapDisabled ? (
+                              <span className="text-[10px] font-mono text-slate-500 flex items-center gap-1">
+                                <Lock className="w-3 h-3" />
+                                Desativado
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="text-[11px] text-slate-400 leading-relaxed">
+                            Sincronização em nuvem em tempo real de <strong className="text-slate-200">todas as pastas</strong> (Caixa de Entrada, Enviados, Rascunhos, Lixeira, Lixo Eletrônico, Arquivo).
+                          </p>
+                          <div className="mt-2 text-[10px] font-mono text-blue-400/90">
+                            Porta Padrão: 993 SSL/TLS
+                          </div>
+                        </button>
 
-                  <div
-                    onClick={() =>
-                      handleUpdateCurrentAccount({
-                        incomingServer: {
-                          ...selectedAccount.incomingServer,
-                          protocol: 'pop3',
-                          port: selectedAccount.incomingServer.port === 993 ? 995 : selectedAccount.incomingServer.port,
-                        },
-                      })
-                    }
-                    className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
-                      selectedProtocol === 'pop3'
-                        ? 'bg-amber-600/15 border-amber-500/60 shadow-md shadow-amber-500/10'
-                        : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 opacity-70 hover:opacity-100'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold text-amber-300 flex items-center space-x-1.5">
-                        <Server className="w-3.5 h-3.5" />
-                        <span>POP3 (Correio Local)</span>
-                      </span>
-                      {selectedProtocol === 'pop3' && (
-                        <CheckCircle2 className="w-4 h-4 text-amber-400" />
-                      )}
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-relaxed">
-                      Download das mensagens da Caixa de Entrada para <strong className="text-slate-200">armazenamento local</strong> deste computador.
-                    </p>
-                    <div className="mt-2 text-[10px] font-mono text-amber-400/90">
-                      Porta Padrão: 995 SSL/TLS
-                    </div>
-                  </div>
+                        <button
+                          type="button"
+                          disabled={pop3Disabled}
+                          onClick={() => {
+                            if (selectedProtocolLocked) return;
+                            handleUpdateCurrentAccount({
+                              incomingServer: {
+                                ...selectedAccount.incomingServer,
+                                protocol: 'pop3',
+                                port: selectedAccount.incomingServer.port === 993 ? 995 : selectedAccount.incomingServer.port,
+                              },
+                            });
+                          }}
+                          className={`p-3.5 rounded-xl border text-left transition-all ${
+                            selectedIsArchive
+                              ? 'bg-slate-950/40 border-slate-800/70 opacity-45 cursor-not-allowed select-none'
+                              : selectedProtocol === 'pop3'
+                              ? 'bg-amber-600/15 border-amber-500/60 shadow-md shadow-amber-500/10 cursor-default'
+                              : selectedProtocolLocked
+                              ? 'bg-slate-950/40 border-slate-800/70 opacity-40 cursor-not-allowed select-none'
+                              : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 opacity-70 hover:opacity-100 cursor-pointer'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-xs font-bold text-amber-300 flex items-center space-x-1.5">
+                              <Server className="w-3.5 h-3.5" />
+                              <span>POP3 (Correio Local)</span>
+                            </span>
+                            {!selectedIsArchive && selectedProtocol === 'pop3' ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-300">
+                                {selectedProtocolLocked && <Lock className="w-3 h-3" />}
+                                <CheckCircle2 className="w-4 h-4 text-amber-400" />
+                              </span>
+                            ) : pop3Disabled ? (
+                              <span className="text-[10px] font-mono text-slate-500 flex items-center gap-1">
+                                <Lock className="w-3 h-3" />
+                                Desativado
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="text-[11px] text-slate-400 leading-relaxed">
+                            Download das mensagens da Caixa de Entrada para <strong className="text-slate-200">armazenamento local</strong> deste computador.
+                          </p>
+                          <div className="mt-2 text-[10px] font-mono text-amber-400/90">
+                            Porta Padrão: 995 SSL/TLS
+                          </div>
+                        </button>
+                      </>
+                    );
+                  })()}
                 </div>
+
+                {selectedProtocolLocked && (
+                  <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-700/70 flex flex-wrap items-center justify-between gap-2.5 text-[11px]">
+                    <div className="flex items-start gap-2 text-slate-300 min-w-0 flex-1">
+                      <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                      <span>
+                        {selectedIsArchive ? (
+                          <>
+                            Esta conta está no modo <strong className="text-white">Arquivo (somente consulta)</strong>. Ela não envia nem recebe e-mails e preserva o histórico local mesmo que você configure o mesmo e-mail novamente em IMAP ou POP3.
+                          </>
+                        ) : (
+                          <>
+                            <strong className="text-white">Protocolo travado após a configuração.</strong> Para mudar entre IMAP e POP3 sem misturar mensagens, faça uma nova configuração da conta. Se quiser manter o histórico atual apenas para consultas, transforme esta conta em Arquivo.
+                          </>
+                        )}
+                      </span>
+                    </div>
+                    {!selectedIsArchive && (
+                      <button
+                        type="button"
+                        onClick={handleConvertSelectedToArchive}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/80 font-semibold text-[11px] transition-colors shrink-0 cursor-pointer"
+                      >
+                        <Archive className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Transformar em Arquivo (somente consulta)</span>
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {/* Resumo Técnico da Conexão Exclusiva */}
                 <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800/80 text-[11px] grid grid-cols-2 gap-2 text-slate-300">
                   <div>
                     <span className="text-slate-500">Servidor Entrada:</span>{' '}
                     <span className="font-mono text-white">
-                      {selectedAccount.incomingServer.host || '(não configurado)'}:{selectedAccount.incomingServer.port}
+                      {selectedIsArchive
+                        ? '(desativado — Conta Arquivo)'
+                        : `${selectedAccount.incomingServer.host || '(não configurado)'}:${selectedAccount.incomingServer.port}`}
                     </span>
                   </div>
                   <div>
                     <span className="text-slate-500">Servidor Saída (SMTP):</span>{' '}
                     <span className="font-mono text-white">
-                      {selectedAccount.outgoingServer.host || '(não configurado)'}:{selectedAccount.outgoingServer.port}
+                      {selectedIsArchive
+                        ? '(desativado — Conta Arquivo)'
+                        : `${selectedAccount.outgoingServer.host || '(não configurado)'}:${selectedAccount.outgoingServer.port}`}
                     </span>
                   </div>
                   <div>
@@ -991,10 +1141,16 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
                     <span className="text-slate-500">Sincronização de Pastas:</span>{' '}
                     <span
                       className={`font-semibold ${
-                        selectedProtocol === 'imap' ? 'text-blue-400' : 'text-amber-400'
+                        selectedIsArchive
+                          ? 'text-slate-300'
+                          : selectedProtocol === 'imap'
+                          ? 'text-blue-400'
+                          : 'text-amber-400'
                       }`}
                     >
-                      {selectedProtocol === 'imap'
+                      {selectedIsArchive
+                        ? 'Arquivo Offline (Somente consulta local)'
+                        : selectedProtocol === 'imap'
                         ? 'Ativa (Todas as pastas IMAP na nuvem)'
                         : 'Local (Caixa de Entrada baixada no disco)'}
                     </span>
@@ -1241,13 +1397,18 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
                 </p>
               </div>
 
-              {/* Protocolo: IMAP vs POP3 */}
-              <div className="flex items-center space-x-3 p-3 bg-slate-900 border border-slate-800 rounded-xl">
-                <span className="text-xs font-semibold text-slate-300">Tipo de Servidor:</span>
+              {/* Protocolo: IMAP vs POP3 (travado após configuração) */}
+              <div className="flex flex-wrap items-center gap-3 p-3 bg-slate-900 border border-slate-800 rounded-xl">
+                <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                  {selectedProtocolLocked && <Lock className="w-3.5 h-3.5 text-slate-400" />}
+                  <span>Tipo de Servidor:</span>
+                </span>
                 <div className="flex items-center space-x-2">
                   <button
                     type="button"
+                    disabled={selectedProtocolLocked && (selectedIsArchive || selectedProtocol !== 'imap')}
                     onClick={() => {
+                      if (selectedProtocolLocked) return;
                       const useSsl = selectedAccount.incomingServer.security !== 'none';
                       handleUpdateCurrentAccount({
                         incomingServer: {
@@ -1257,10 +1418,17 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
                         },
                       });
                     }}
+                    title={
+                      selectedProtocolLocked
+                        ? 'O protocolo não pode ser alterado após a configuração. Crie uma nova configuração para usar outro protocolo.'
+                        : undefined
+                    }
                     className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-all ${
-                      selectedProtocol === 'imap'
+                      !selectedIsArchive && selectedProtocol === 'imap'
                         ? 'bg-blue-600/30 text-blue-300 border-blue-500'
-                        : 'bg-slate-950 text-slate-400 border-slate-800'
+                        : selectedProtocolLocked
+                        ? 'bg-slate-950 text-slate-500 border-slate-800 opacity-45 cursor-not-allowed'
+                        : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
                     }`}
                   >
                     IMAP (Servidor de correio na nuvem • Multi-pastas)
@@ -1268,7 +1436,9 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
 
                   <button
                     type="button"
+                    disabled={selectedProtocolLocked && (selectedIsArchive || selectedProtocol !== 'pop3')}
                     onClick={() => {
+                      if (selectedProtocolLocked) return;
                       const useSsl = selectedAccount.incomingServer.security !== 'none';
                       handleUpdateCurrentAccount({
                         incomingServer: {
@@ -1278,15 +1448,29 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
                         },
                       });
                     }}
+                    title={
+                      selectedProtocolLocked
+                        ? 'O protocolo não pode ser alterado após a configuração. Crie uma nova configuração para usar outro protocolo.'
+                        : undefined
+                    }
                     className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-all ${
-                      selectedProtocol === 'pop3'
+                      !selectedIsArchive && selectedProtocol === 'pop3'
                         ? 'bg-amber-600/30 text-amber-300 border-amber-500'
-                        : 'bg-slate-950 text-slate-400 border-slate-800'
+                        : selectedProtocolLocked
+                        ? 'bg-slate-950 text-slate-500 border-slate-800 opacity-45 cursor-not-allowed'
+                        : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
                     }`}
                   >
                     POP3 (Servidor de correio local • Download de Entrada)
                   </button>
                 </div>
+                {selectedProtocolLocked && (
+                  <span className="text-[11px] text-slate-400">
+                    {selectedIsArchive
+                      ? 'Conta Arquivo (somente consulta offline).'
+                      : 'Fixo após configuração — faça uma nova configuração ou transforme em Arquivo para mudar.'}
+                  </span>
+                )}
               </div>
 
               {/* Grid 2 Colunas: Informações da Conta (Esquerda) + Testar Configurações (Direita) */}
@@ -2677,7 +2861,11 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
                 <h3 className="text-sm font-bold text-white">Adicionar Nova Conta de E-mail</h3>
               </div>
               <button
-                onClick={() => setIsAddAccountModalOpen(false)}
+                onClick={() => {
+                  setNewAccError('');
+                  setNewAccArchiveOnly(false);
+                  setIsAddAccountModalOpen(false);
+                }}
                 className="text-slate-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
@@ -2685,6 +2873,13 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
             </div>
 
             <form onSubmit={handleCreateAccount} className="space-y-3.5">
+              {newAccError && (
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/35 text-rose-300 text-xs flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span>{newAccError}</span>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
                   Seu Nome Completo:
@@ -2708,63 +2903,95 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
                   required
                   placeholder="usuario@empresa.com.br"
                   value={newAccEmail}
-                  onChange={(e) => setNewAccEmail(e.target.value)}
+                  onChange={(e) => {
+                    setNewAccEmail(e.target.value);
+                    if (newAccError) setNewAccError('');
+                  }}
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 font-mono focus:outline-none focus:border-brand-500"
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Senha da Conta:
-                </label>
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-950/80 border border-slate-800 hover:border-slate-700 cursor-pointer">
                 <input
-                  type="password"
-                  placeholder="Senha ou Senha de Aplicativo"
-                  value={newAccPassword}
-                  onChange={(e) => setNewAccPassword(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 font-mono focus:outline-none focus:border-brand-500"
+                  type="checkbox"
+                  checked={newAccArchiveOnly}
+                  onChange={(e) => {
+                    setNewAccArchiveOnly(e.target.checked);
+                    if (newAccError) setNewAccError('');
+                  }}
+                  className="mt-0.5 rounded border-slate-600 accent-amber-500 cursor-pointer"
                 />
-                {/* Alertas dinâmicos de provedor (Gmail, Yahoo, iCloud, AOL, Microsoft) */}
-                <EmailProviderNotice
-                  email={newAccEmail}
-                  host={newAccHost}
-                  variant="dark"
-                />
-              </div>
+                <span className="text-xs leading-relaxed">
+                  <span className="font-semibold text-slate-100 flex items-center gap-1.5">
+                    <Archive className="w-3.5 h-3.5 text-amber-400" />
+                    Criar como Conta Arquivo (somente consulta — não envia nem recebe)
+                  </span>
+                  <span className="block text-[11px] text-slate-400 mt-0.5">
+                    Ideal para guardar/importar mensagens antigas (ex.: histórico POP3) mesmo usando o mesmo e-mail ativo em IMAP.
+                  </span>
+                </span>
+              </label>
 
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Protocolo de Entrada:
-                  </label>
-                  <select
-                    value={newAccProtocol}
-                    onChange={(e) => setNewAccProtocol(e.target.value as any)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-brand-500 font-medium"
-                  >
-                    <option value="imap">IMAP (Porta 993 SSL - Multi-Pastas)</option>
-                    <option value="pop3">POP3 (Porta 995 SSL - Local)</option>
-                  </select>
-                </div>
+              {!newAccArchiveOnly && (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1">
+                      Senha da Conta:
+                    </label>
+                    <input
+                      type="password"
+                      placeholder="Senha ou Senha de Aplicativo"
+                      value={newAccPassword}
+                      onChange={(e) => setNewAccPassword(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 font-mono focus:outline-none focus:border-brand-500"
+                    />
+                    {/* Alertas dinâmicos de provedor (Gmail, Yahoo, iCloud, AOL, Microsoft) */}
+                    <EmailProviderNotice
+                      email={newAccEmail}
+                      host={newAccHost}
+                      variant="dark"
+                    />
+                  </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Servidor Host (ex: imap.seudominio.com.br):
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="ex: imap.seudominio.com.br"
-                    value={newAccHost}
-                    onChange={(e) => setNewAccHost(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 font-mono focus:outline-none focus:border-brand-500"
-                  />
-                </div>
-              </div>
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-300 mb-1">
+                        Protocolo de Entrada:
+                      </label>
+                      <select
+                        value={newAccProtocol}
+                        onChange={(e) => setNewAccProtocol(e.target.value as any)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-brand-500 font-medium"
+                      >
+                        <option value="imap">IMAP (Porta 993 SSL - Multi-Pastas)</option>
+                        <option value="pop3">POP3 (Porta 995 SSL - Local)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-300 mb-1">
+                        Servidor Host (ex: imap.seudominio.com.br):
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="ex: imap.seudominio.com.br"
+                        value={newAccHost}
+                        onChange={(e) => setNewAccHost(e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 font-mono focus:outline-none focus:border-brand-500"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
 
               <div className="flex items-center justify-end space-x-2 pt-4 border-t border-slate-800">
                 <button
                   type="button"
-                  onClick={() => setIsAddAccountModalOpen(false)}
+                  onClick={() => {
+                    setNewAccError('');
+                    setNewAccArchiveOnly(false);
+                    setIsAddAccountModalOpen(false);
+                  }}
                   className="px-4 py-2 text-xs text-slate-400 hover:text-white"
                 >
                   Cancelar
@@ -2773,7 +3000,7 @@ export const AccountManagerView: React.FC<AccountManagerViewProps> = ({
                   type="submit"
                   className="px-5 py-2 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-xl shadow-md"
                 >
-                  Cadastrar Conta
+                  {newAccArchiveOnly ? 'Criar Conta Arquivo' : 'Cadastrar Conta'}
                 </button>
               </div>
             </form>

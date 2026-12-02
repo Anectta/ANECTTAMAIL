@@ -9,6 +9,8 @@ export interface AccountSettings {
   email: string;
   role: string;
   avatar?: string;
+  /** Conta Arquivo (somente consulta offline): não envia, não recebe e pode coexistir com conta ativa do mesmo e-mail. */
+  archiveOnly?: boolean;
   replyTo?: string;
   organization?: string;
   signature: string;
