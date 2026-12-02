@@ -60,6 +60,7 @@ import { SpellcheckSettingsPanel } from './SpellcheckSettingsPanel';
 import { BackupSettingsPanel } from './BackupSettingsPanel';
 import { StorageSettingsPanel } from './StorageSettingsPanel';
 import { VersionSettingsPanel } from './VersionSettingsPanel';
+import { NetworkSyncPanel } from './NetworkSyncPanel';
 import { ProxySettingsPanel } from './ProxySettingsPanel';
 import logoImg from '../assets/logo.png';
 import { BrandWordmark } from './BrandLogo';
@@ -99,7 +100,8 @@ interface SettingsModalProps {
     | 'importExport'
     | 'support'
     | 'version'
-    | 'proxy';
+    | 'proxy'
+    | 'network';
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -119,7 +121,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   initialTab,
 }) => {
   const [activeTab, setActiveTab] = useState<
-    'account' | 'appearance' | 'spellcheck' | 'backup' | 'storage' | 'signature' | 'quickReplies' | 'notifications' | 'calendar' | 'apps' | 'security' | 'importExport' | 'support' | 'version' | 'proxy' | 'motivational'
+    'account' | 'appearance' | 'spellcheck' | 'backup' | 'storage' | 'signature' | 'quickReplies' | 'notifications' | 'calendar' | 'apps' | 'security' | 'importExport' | 'support' | 'version' | 'proxy' | 'motivational' | 'network'
   >(initialTab || 'appearance'); // padrão: 1º item da ordem alfabética ("Aparência & Sons")
   const [formData, setFormData] = useState<AppSettings>(settings);
   const [quickSnippetsList, setQuickSnippetsList] = useState<QuickSnippetItem[]>(() =>
@@ -495,6 +497,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 isActive: activeTab === 'proxy',
                 activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
                 onClick: () => setActiveTab('proxy'),
+              },
+              {
+                key: 'network',
+                label: 'Sincronização & Rede',
+                icon: <Network className="w-4 h-4 text-teal-400" />,
+                isActive: activeTab === 'network',
+                activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
+                onClick: () => setActiveTab('network'),
               },
               {
                 key: 'support',
@@ -2604,6 +2614,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* ================= TAB: VERSÃO & ATUALIZAÇÕES ================= */}
             {activeTab === 'version' && <VersionSettingsPanel />}
+
+            {/* ================= TAB: SINCRONIZAÇÃO & REDE (dashboard de equipe) ================= */}
+            {activeTab === 'network' && <NetworkSyncPanel />}
 
             {/* ================= TAB: IMPORTAR / EXPORTAR ================= */}
             {activeTab === 'importExport' && (() => {

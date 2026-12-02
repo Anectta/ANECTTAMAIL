@@ -71,7 +71,12 @@ import {
 import { useAstroAgenda } from './hooks/useAstroAgenda';
 import { AstroAgendaPanel, type CleanupRuleTarget } from './components/AstroAgendaPanel';
 import { loadLeftInboxAt, saveLeftInboxAt } from './utils/dashboardMetrics';
-import { loadWonIds, saveWonIds } from './utils/commercialMetrics';
+import { detectCommercialAccounts, loadCommercialAccounts, loadWonIds, saveWonIds } from './utils/commercialMetrics';
+import { loadSentHere, recordSentHere } from './utils/sentHere';
+import { buildSnapshot, computeLocalModels, slugify, upcomingEventsCount } from './utils/dashboardModel';
+import { loadBusinessHours } from './utils/dashboardMetrics';
+import { loadNumber } from './components/dashboardUi';
+import type { NetSyncState } from '../types/electron';
 import { removeServerDuplicates } from './utils/emailDedupe';
 import { pickNewArrivals, buildNewMailNotice } from './utils/newMailDetect';
 import { findFoldersDeletedOnServer } from './utils/serverFolderSync';
@@ -3160,6 +3165,80 @@ export const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // ===== Dashboard de equipe: envio das métricas para a pasta compartilhada da rede local =====
+  const [netSyncState, setNetSyncState] = useState<NetSyncState | null>(null);
+  useEffect(() => {
+    const refresh = () => {
+      void window.electronAPI?.netSyncGet?.().then((s) => s && setNetSyncState(s));
+    };
+    refresh();
+    window.addEventListener('allomail:netsync-changed', refresh);
+    return () => window.removeEventListener('allomail:netsync-changed', refresh);
+  }, []);
+  const dashboardNetSync = useMemo(
+    () =>
+      netSyncState
+        ? {
+            enabled: netSyncState.config.enabled,
+            profile: netSyncState.config.profile,
+            operatorName: netSyncState.config.operatorName,
+            operatorEmail: netSyncState.config.operatorEmail,
+            host: netSyncState.config.host,
+            uncPath: netSyncState.config.uncPath,
+            lastWriteAt: netSyncState.status.lastWriteAt,
+            lastWriteOk: netSyncState.status.lastWriteOk,
+            lastError: netSyncState.status.lastError,
+          }
+        : null,
+    [netSyncState]
+  );
+  const netSyncConfigRef = useRef<NetSyncState['config'] | null>(null);
+  netSyncConfigRef.current = netSyncState?.config || null;
+  const exportMetricsRef = useRef<() => Promise<void>>(async () => {});
+  exportMetricsRef.current = async () => {
+    const cfg = netSyncConfigRef.current;
+    const api = window.electronAPI;
+    if (!cfg?.enabled || !cfg.uncPath || !api?.netSyncPush) return;
+    const now = Date.now();
+    const accs = settings.accounts.length > 0 ? settings.accounts : [currentAccount];
+    const savedBoxes = loadCommercialAccounts();
+    const detectedBoxes = detectCommercialAccounts(accs);
+    const boxes = savedBoxes ?? (detectedBoxes.length > 0 ? detectedBoxes : accs.map((a) => a.id));
+    const local = computeLocalModels({
+      emails: emailsRef.current,
+      tasks,
+      accounts: accs,
+      defaultAccountId: astroDefaultAccountId,
+      now,
+      ranges: [7, 30, 0],
+      businessHours: loadBusinessHours(),
+      leftInboxAt: loadLeftInboxAt(),
+      wonIds,
+      commercialAccountIds: new Set(boxes),
+      speedTargetMs: loadNumber('anectta_dashboard_speed_target_min', [15, 30, 60, 120, 240], 15) * 60_000,
+      sentHereIds: loadSentHere(),
+      upcomingEvents: upcomingEventsCount(now),
+      operator: { name: cfg.operatorName, email: cfg.operatorEmail, slug: slugify(cfg.operatorName), host: cfg.host },
+      withIds: false,
+    });
+    const snapshot = buildSnapshot(local, { profile: cfg.profile, now });
+    const status = await api.netSyncPush(JSON.stringify(snapshot));
+    if (status) setNetSyncState((s) => (s ? { ...s, status } : s));
+  };
+  useEffect(() => {
+    const cfg = netSyncState?.config;
+    if (!cfg?.enabled || !cfg.uncPath) return;
+    const first = window.setTimeout(() => void exportMetricsRef.current().catch(() => {}), 30_000);
+    const every = window.setInterval(
+      () => void exportMetricsRef.current().catch(() => {}),
+      Math.max(1, cfg.intervalMinutes || 5) * 60_000
+    );
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(every);
+    };
+  }, [netSyncState?.config.enabled, netSyncState?.config.uncPath, netSyncState?.config.intervalMinutes]);
+
   // Dashboard (backlog por conversa): registra quando cada e-mail sai da Caixa de Entrada
   const inboxFolderSnapshotRef = useRef<Map<string, MailFolder> | null>(null);
   useEffect(() => {
@@ -4607,10 +4686,13 @@ export const App: React.FC = () => {
           })
       : undefined;
 
+    // Dashboard de equipe: este envio foi feito neste computador (atribui ao operador da máquina)
+    recordSentHere({ messageId: sentMessageIdHeader, localId: localSentId });
     const newMail: EmailItem = {
       id: localSentId,
       accountId: sendingAccount.id,
       messageIdHeader: sentMessageIdHeader,
+      sentHere: true,
       // Cópia gravada em Enviados no servidor: vincula para a sincronização não duplicar
       imapLocation: sentCopyLocation,
       inReplyToHeader: emailData.inReplyTo,
@@ -5224,6 +5306,11 @@ export const App: React.FC = () => {
       await Promise.race([
         mailPersistenceRef.current.flushAll(),
         new Promise<void>((resolve) => setTimeout(resolve, 4000)),
+      ]);
+      // Dashboard de equipe: último envio das métricas para a pasta da rede (se estiver ligado)
+      await Promise.race([
+        exportMetricsRef.current().catch(() => {}),
+        new Promise<void>((resolve) => setTimeout(resolve, 6000)),
       ]);
       api.confirmAppClose?.();
     });
@@ -6199,6 +6286,7 @@ export const App: React.FC = () => {
               offlineQueueCount={offlineOutboxQueue.length}
               defaultAccountId={astroDefaultAccountId}
               wonIds={wonIds}
+              netSync={dashboardNetSync}
               onFilterBySender={(senderEmail) => {
                 setActiveModule('mail');
                 setCurrentFolder('inbox');

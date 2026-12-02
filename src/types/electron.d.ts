@@ -726,6 +726,39 @@ export interface ElectronAPI {
   logRendererError?: (payload: { where: string; message: string; stack?: string; componentStack?: string }) => Promise<boolean>;
   onPrepareClose?: (callback: () => void) => () => void;
   confirmAppClose?: () => void;
+  /** Dashboard de equipe: métricas por pasta compartilhada na rede local. */
+  netSyncGet?: () => Promise<NetSyncState | null>;
+  netSyncVerify?: (password: string) => Promise<boolean>;
+  netSyncSetPassword?: (p: { newPassword: string; currentPassword?: string }) => Promise<{ ok: boolean; error?: string } & Partial<NetSyncState>>;
+  netSyncSave?: (p: { password: string; config: Partial<NetSyncPublicConfig> }) => Promise<{ ok: boolean; error?: string } & Partial<NetSyncState>>;
+  netSyncTest?: (dir: string) => Promise<{ ok: boolean; error?: string }>;
+  netSyncPush?: (content: string) => Promise<NetSyncStatusInfo | null>;
+  netSyncReadTeam?: () => Promise<{ ok: boolean; error?: string; files: Array<{ file: string; mtime: number; data: unknown }> }>;
+}
+
+export interface NetSyncPublicConfig {
+  enabled: boolean;
+  uncPath: string;
+  profile: 'colaborador' | 'gestor';
+  operatorName: string;
+  operatorEmail: string;
+  intervalMinutes: number;
+  hasAdminPassword: boolean;
+  host: string;
+  fileName: string;
+}
+
+export interface NetSyncStatusInfo {
+  lastWriteAt?: number;
+  lastWriteOk?: boolean;
+  lastError?: string;
+  pending?: boolean;
+  fileName?: string;
+}
+
+export interface NetSyncState {
+  config: NetSyncPublicConfig;
+  status: NetSyncStatusInfo;
 }
 
 export interface UpdaterAPI {

@@ -133,6 +133,8 @@ export interface EmailItem {
   autoSubmitted?: string;
   /** Cabeçalho X-Auto-Response-Suppress (Outlook/Exchange): não responder automaticamente. */
   autoResponseSuppress?: string;
+  /** Enviado por este computador (Dashboard de equipe: atribui o envio ao operador da máquina). */
+  sentHere?: boolean;
   snoozedUntil?: number; // epoch ms
   followUpAt?: number; // epoch ms
   followUpNote?: string;

@@ -1,13 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
   BarChart3,
   Bell,
   Calendar,
+  Check,
   CheckSquare,
+  ChevronDown,
   Clock,
   Flame,
+  FolderOpen,
   Gauge,
   Inbox,
   Mail,
@@ -21,40 +24,61 @@ import {
   Target,
   TrendingDown,
   TrendingUp,
+  UserRound,
   Users,
   X,
 } from 'lucide-react';
 import { EmailItem, TaskItem } from '@/types/email';
 import { AccountSettings } from '@/types/settings';
 import { SenderAvatar } from './SenderAvatar';
-import { CommercialDashboard } from './CommercialDashboard';
+import { CommercialDashboard, SPEED_TARGETS } from './CommercialDashboard';
 import { card, loadNumber, nf, pctLabel, saveNumber, TargetSelect, Trend } from './dashboardUi';
-import { getEmailTimestampMs } from '../utils/dateSortUtils';
 import {
-  AGING_MS,
   HEAT_BANDS,
   HEAT_DAYS,
-  accountOf,
-  buildThreads,
-  computeHeatmap,
-  computePeriod,
-  computeTopics,
+  TOPICS,
   formatDuration,
   healthScore,
-  isReceived,
   loadBusinessHours,
   loadLeftInboxAt,
-  noiseKind,
-  overdueTasks,
-  periodWindow,
   saveBusinessHours,
-  threadStatus,
-  topSenders,
   trendPct,
   type BusinessHours,
-  type DashContext,
   type DashRange,
 } from '../utils/dashboardMetrics';
+import { detectCommercialAccounts, loadCommercialAccounts, saveCommercialAccounts } from '../utils/commercialMetrics';
+import {
+  buildSnapshot,
+  computeLocalModels,
+  consolidate,
+  isSnapshot,
+  lastSevenDays,
+  mergeGeneral,
+  mergeNow,
+  mergeOperatorPeriods,
+  rangeKeyOf,
+  slugify,
+  snapshotId,
+  upcomingEventsCount,
+  type Cnt,
+  type GeneralPeriod,
+  type MetricsSnapshot,
+  type OperatorPeriod,
+} from '../utils/dashboardModel';
+import { loadSentHere } from '../utils/sentHere';
+
+/** Configuração da rede deste computador (Configurações → Sincronização & Rede). */
+export interface DashboardNetSync {
+  enabled: boolean;
+  profile: 'colaborador' | 'gestor';
+  operatorName: string;
+  operatorEmail: string;
+  host: string;
+  uncPath: string;
+  lastWriteAt?: number;
+  lastWriteOk?: boolean;
+  lastError?: string;
+}
 
 interface ProductivityDashboardViewProps {
   emails: EmailItem[];
@@ -69,7 +93,52 @@ interface ProductivityDashboardViewProps {
   onDrillDown?: (label: string, ids: string[]) => void;
   /** E-mails marcados à mão como pedido fechado (aba Comercial). */
   wonIds?: Set<string>;
+  /** Sincronização de métricas pela rede local (perfil Gestor ganha o seletor da equipe). */
+  netSync?: DashboardNetSync | null;
 }
+
+type DashView = { kind: 'me' } | { kind: 'team' } | { kind: 'member'; id: string };
+const SPEED_KEY = 'anectta_dashboard_speed_target_min';
+const ONLINE_MS = 2 * 3_600_000;
+
+/** Gestor: lê os arquivos da equipe na pasta da rede (ao abrir e a cada 2 minutos). */
+function useTeamSnapshots(enabled: boolean) {
+  const [state, setState] = useState<{
+    snapshots: MetricsSnapshot[];
+    files: number;
+    error?: string;
+    readAt?: number;
+    loading: boolean;
+  }>({ snapshots: [], files: 0, loading: false });
+  const reload = useCallback(async () => {
+    const api = window.electronAPI;
+    if (!enabled || !api?.netSyncReadTeam) return;
+    setState((s) => ({ ...s, loading: true }));
+    try {
+      const r = await api.netSyncReadTeam();
+      const snapshots = r.files.map((f) => f.data).filter(isSnapshot);
+      setState({ snapshots, files: r.files.length, error: r.ok ? undefined : r.error, readAt: Date.now(), loading: false });
+    } catch (err) {
+      setState((s) => ({ ...s, loading: false, error: (err as Error)?.message || 'Falha ao ler a pasta da rede.' }));
+    }
+  }, [enabled]);
+  useEffect(() => {
+    if (!enabled) return;
+    void reload();
+    const t = window.setInterval(() => void reload(), 120_000);
+    return () => window.clearInterval(t);
+  }, [enabled, reload]);
+  return { ...state, reload };
+}
+
+const agoLabel = (ts?: number) => {
+  if (!ts) return '—';
+  const min = Math.round((Date.now() - ts) / 60_000);
+  if (min < 1) return 'agora';
+  if (min < 60) return `há ${min} min`;
+  if (min < 1440) return `há ${Math.round(min / 60)} h`;
+  return `há ${Math.round(min / 1440)} d`;
+};
 
 const NO_WON = new Set<string>();
 
@@ -90,11 +159,11 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
   tasks,
   accounts,
   defaultAccountId = '',
-
   onFilterBySender,
   onOpenModule,
   onDrillDown,
   wonIds = NO_WON,
+  netSync = null,
 }) => {
   const [tab, setTab] = useState<'geral' | 'comercial'>(() => {
     try {
@@ -122,138 +191,180 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
     saveBusinessHours(next);
   };
   const defaultAcc = defaultAccountId || accounts[0]?.id || '';
-  const filterAccount = accounts.find((a) => a.id === accountFilter) || null;
+  const rk = rangeKeyOf(rangeDays);
+
+  // ----- Visão do gestor: Minhas métricas / Toda a equipe / um colaborador -----
+  const isManager = Boolean(netSync?.enabled && netSync.profile === 'gestor');
+  const [view, setView] = useState<DashView>({ kind: 'me' });
+  const [viewOpen, setViewOpen] = useState(false);
+  const [includeMine, setIncludeMine] = useState(false);
+  const team = useTeamSnapshots(isManager);
+  const myId = netSync ? `${slugify(netSync.operatorName)}__${netSync.host}` : '';
+  const effectiveView: DashView = isManager ? view : { kind: 'me' };
+
+  // ----- Aba Comercial: caixas comerciais e meta de speed-to-lead deste computador -----
+  const [boxes, setBoxes] = useState<string[]>(() => {
+    const saved = loadCommercialAccounts();
+    if (saved) return saved;
+    const detected = detectCommercialAccounts(accounts);
+    return detected.length > 0 ? detected : accounts.map((a) => a.id);
+  });
+  const toggleBox = (id: string) => {
+    const next = boxes.includes(id) ? boxes.filter((b) => b !== id) : [...boxes, id];
+    setBoxes(next);
+    saveCommercialAccounts(next);
+  };
+  const [speedTargetMin, setSpeedTargetMin] = useState(() => loadNumber(SPEED_KEY, SPEED_TARGETS, 15));
+
+  // Dados deste computador (com os ids para o clique para agir)
+  const local = useMemo(() => {
+    const now = Date.now();
+    return computeLocalModels({
+      emails,
+      tasks,
+      accounts,
+      defaultAccountId: defaultAcc,
+      now,
+      ranges: [rangeDays],
+      businessHours,
+      leftInboxAt: loadLeftInboxAt(),
+      wonIds,
+      commercialAccountIds: new Set(boxes),
+      speedTargetMs: speedTargetMin * 60_000,
+      sentHereIds: loadSentHere(),
+      upcomingEvents: upcomingEventsCount(now),
+      operator: {
+        name: netSync?.operatorName || '',
+        email: netSync?.operatorEmail || '',
+        slug: slugify(netSync?.operatorName || ''),
+        host: netSync?.host || '',
+      },
+      withIds: true,
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emails, tasks, accounts, defaultAcc, rangeDays, businessHours, wonIds, boxes, speedTargetMin, netSync?.operatorName, netSync?.operatorEmail, netSync?.host]);
+
+  const selected = useMemo(() => {
+    if (effectiveView.kind === 'me') return { accounts: local.accounts, operators: [local.operator], canDrill: true };
+    if (effectiveView.kind === 'member') {
+      const s = team.snapshots.find((x) => snapshotId(x) === effectiveView.id);
+      return { accounts: s?.accounts || [], operators: s ? [s.operator] : [], canDrill: false };
+    }
+    // Equipe: o arquivo deste gestor na pasta fica de fora; com a caixinha marcada, entram os dados ao vivo
+    const others = team.snapshots.filter((s) => snapshotId(s) !== myId);
+    const mine = includeMine ? [buildSnapshot(local, { profile: 'gestor', now: Date.now() })] : [];
+    const c = consolidate([...others, ...mine]);
+    return { accounts: c.accounts, operators: c.operators, canDrill: false };
+  }, [effectiveView, local, team.snapshots, includeMine, myId]);
+
+  const filterAccount = accountFilter ? selected.accounts.find((a) => a.key === accountFilter) || null : null;
 
   const m = useMemo(() => {
     const now = Date.now();
-    const ctx: DashContext = {
-      now,
-      myAddresses: new Set(accounts.map((a) => (a.email || '').trim().toLowerCase()).filter(Boolean)),
-    };
-    const scoped = accountFilter ? emails.filter((e) => accountOf(e, defaultAcc) === accountFilter) : emails;
-    const threads = buildThreads(scoped, ctx, defaultAcc);
-    const win = periodWindow(rangeDays, now);
-    const prevWin = rangeDays === 0 ? null : periodWindow(rangeDays, now, 1);
-    const opts = { businessHours, leftInboxAt: loadLeftInboxAt() };
-    const cur = computePeriod(scoped, threads, tasks, win, ctx, opts);
-    const prev = prevWin ? computePeriod(scoped, threads, tasks, prevWin, ctx, opts) : null;
+    const accs = accountFilter ? selected.accounts.filter((a) => a.key === accountFilter) : selected.accounts;
+    const curList = accs.map((a) => a.general[rk]?.cur).filter((x): x is GeneralPeriod => Boolean(x));
+    const prevList = accs.map((a) => a.general[rk]?.prev).filter((x): x is GeneralPeriod => Boolean(x));
+    const g = mergeGeneral(curList);
+    const gp = rangeDays === 0 || prevList.length === 0 ? null : mergeGeneral(prevList);
+    const ops = selected.operators;
+    const opCur = mergeOperatorPeriods(ops.map((o) => o.ranges[rk]?.cur).filter((x): x is OperatorPeriod => Boolean(x)));
+    const opPrevList = ops.map((o) => o.ranges[rk]?.prev).filter((x): x is OperatorPeriod => Boolean(x));
+    const opPrev = opPrevList.length ? mergeOperatorPeriods(opPrevList) : null;
+    const nowM = mergeNow(accs.map((a) => a.now));
 
-    // Caixa de Entrada agora (independe do período)
-    const inboxAll = scoped.filter((e) => e.folder === 'inbox');
-    const unreadInbox = inboxAll.filter((e) => !e.isRead).length;
-    const readRate = inboxAll.length > 0 ? Math.round(((inboxAll.length - unreadInbox) / inboxAll.length) * 100) : 100;
-
-    // Triagem dos recebidos no período
-    let priority = 0;
-    let newsletters = 0;
-    let notifications = 0;
-    for (const e of scoped) {
-      if (!isReceived(e)) continue;
-      const ts = getEmailTimestampMs(e);
-      if (ts < win.from || ts > win.to) continue;
-      const kind = noiseKind(e);
-      if (kind === 'priority') priority++;
-      else if (kind === 'newsletters') newsletters++;
-      else notifications++;
-    }
-
-    // Fluxo dos últimos 7 dias
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const days: Array<{ key: string; label: string; received: number; sent: number }> = [];
-    const dayMap = new Map<string, (typeof days)[number]>();
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(today.getTime() - i * 86_400_000);
-      const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-      const entry = { key, label: d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', ''), received: 0, sent: 0 };
-      days.push(entry);
-      dayMap.set(key, entry);
-    }
-    for (const e of scoped) {
-      const ts = getEmailTimestampMs(e);
-      if (!ts) continue;
-      const d = new Date(ts);
-      const bucket = dayMap.get(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`);
-      if (!bucket) continue;
-      if (e.folder === 'sent') bucket.sent++;
-      else if (e.folder !== 'drafts' && e.folder !== 'trash' && e.folder !== 'outbox') bucket.received++;
-    }
-    const maxDayVol = Math.max(1, ...days.map((d) => Math.max(d.received, d.sent)));
-
-    // Por conta (sempre todas, para poder escolher o filtro)
-    const accountStats = accounts.map((acc) => {
-      let total = 0;
-      let unread = 0;
-      const agingIds: string[] = [];
-      for (const e of emails) {
-        if (accountOf(e, defaultAcc) !== acc.id) continue;
-        const ts = getEmailTimestampMs(e);
-        if (ts >= win.from && ts <= win.to) total++;
-        if (e.folder === 'inbox' && !e.isRead) {
-          unread++;
-          if (now - ts > AGING_MS) agingIds.push(e.id);
-        }
-      }
-      return { id: acc.id, name: acc.displayName || acc.email, email: acc.email, total, unread, agingIds };
+    const toPeriod = (p: GeneralPeriod, op: OperatorPeriod | null) => ({
+      received: p.received,
+      sent: p.sent,
+      unreadReceived: p.unreadReceived,
+      slaAvgMs: p.slaN > 0 ? p.slaSum / p.slaN : null,
+      fcrThreads: p.fcr,
+      fcrEligible: p.fcrEligible,
+      fcrPct: p.fcrEligible > 0 ? (p.fcr / p.fcrEligible) * 100 : null,
+      reopenPct: p.replied > 0 ? (p.reopened / p.replied) * 100 : null,
+      actionable: p.actionable,
+      resolved: p.resolved,
+      waiting: p.waiting,
+      overdue: p.overdue,
+      pingPong: p.pingPong,
+      resolutionPct: p.actionable > 0 ? (p.resolved.n / p.actionable) * 100 : null,
+      backlog: p.backlog,
+      tasksDone: op?.tasksDone ?? 0,
     });
 
-    // Tarefas e agenda
-    const totalTasks = tasks.length;
-    const doneTasks = tasks.filter((t) => t.status === 'done').length;
+    const byDay = new Map(nowM.days.map((d) => [d.key, d]));
+    const days = lastSevenDays(now).map((d) => ({ ...d, received: byDay.get(d.key)?.received || 0, sent: byDay.get(d.key)?.sent || 0 }));
+    const totalTasks = ops.reduce((s, o) => s + o.tasksTotal, 0);
+    const doneTasks = ops.reduce((s, o) => s + o.tasksDone, 0);
     const taskRate = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 100;
-    let upcomingEvents = 0;
-    try {
-      const rawCal = localStorage.getItem('anectta_mail_calendar_events_v1');
-      if (rawCal) {
-        const parsed: Array<{ date?: string }> = JSON.parse(rawCal);
-        const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        const startIso = iso(today);
-        const endIso = iso(new Date(today.getTime() + 7 * 86_400_000));
-        upcomingEvents = parsed.filter((ev) => ev?.date && ev.date >= startIso && ev.date <= endIso).length;
-      }
-    } catch {
-      /* agenda indisponível */
-    }
-    // Saúde da Caixa (anexo, item 5): conversas sem resposta > 48h ainda na Caixa, hoje
-    const overdueThreads = threads.filter((t) => t.actionable && threadStatus(t, now) === 'overdue').length;
-    const health = healthScore({ overdueThreads, unreadInbox, overdueTasks: overdueTasks(tasks, now) });
+    const heatMax = Math.max(0, ...g.heat.flat());
 
     return {
-      cur,
-      prev,
-      unreadInbox,
-      readRate,
-      priority,
-      newsletters,
-      notifications,
+      cur: toPeriod(g, opCur),
+      prev: gp ? toPeriod(gp, opPrev) : null,
+      unreadInbox: nowM.unreadInbox,
+      readRate: nowM.inboxTotal > 0 ? Math.round(((nowM.inboxTotal - nowM.unreadInbox) / nowM.inboxTotal) * 100) : 100,
+      priority: g.triage.priority,
+      newsletters: g.triage.newsletters,
+      notifications: g.triage.notifications,
       days,
-      maxDayVol,
-      topics: computeTopics(scoped, win, ctx),
-      heat: computeHeatmap(scoped, win),
-      senders: topSenders(scoped, win),
-      accountStats,
+      maxDayVol: Math.max(1, ...days.map((d) => Math.max(d.received, d.sent))),
+      topics: {
+        total: g.topicsTotal,
+        topics: TOPICS.map((t) => ({
+          id: t.id,
+          label: t.label,
+          count: g.topics[t.id].n,
+          pct: g.topicsTotal > 0 ? Math.round((g.topics[t.id].n / g.topicsTotal) * 100) : 0,
+          cnt: g.topics[t.id],
+        })),
+        urgent: g.urgent,
+      },
+      heat: { grid: g.heat, max: heatMax },
+      senders: g.senders,
+      accountStats: selected.accounts.map((a) => {
+        const p = a.general[rk]?.cur;
+        return { id: a.key, name: a.name, email: a.email, total: (p?.received || 0) + (p?.sent || 0), unread: a.now.unreadInbox, aging: a.now.aging };
+      }),
       totalTasks,
       doneTasks,
       taskRate,
-      upcomingEvents,
-      health,
+      upcomingEvents: ops.reduce((s, o) => s + o.upcomingEvents, 0),
+      health: healthScore({
+        overdueThreads: nowM.overdueNow,
+        unreadInbox: nowM.unreadInbox,
+        overdueTasks: ops.reduce((s, o) => s + o.tasksOverdue, 0),
+      }),
+      operatorRows: ops
+        .map((o) => ({ o, p: o.ranges[rk]?.cur }))
+        .sort((a, b) => (b.p?.sent || 0) - (a.p?.sent || 0)),
     };
-  }, [emails, tasks, accounts, accountFilter, rangeDays, defaultAcc, businessHours]);
+  }, [selected, accountFilter, rk, rangeDays]);
 
   const { cur, prev } = m;
   const triageTotal = Math.max(1, m.priority + m.newsletters + m.notifications);
   const maxSenderCount = Math.max(1, m.senders[0]?.count || 1);
   const slaOk = cur.slaAvgMs !== null && cur.slaAvgMs <= slaTargetMin * 60_000;
-  const drill = (label: string, ids: string[]) => {
-    if (ids.length === 0) return;
-    onDrillDown?.(filterAccount ? `${label} · ${filterAccount.displayName || filterAccount.email}` : label, ids);
+  const canDrill = selected.canDrill;
+  const drill = (label: string, c: Cnt | string[] | undefined) => {
+    const ids = Array.isArray(c) ? c : c?.ids || [];
+    if (!canDrill || ids.length === 0) return;
+    onDrillDown?.(filterAccount ? `${label} · ${filterAccount.name}` : label, ids);
   };
-  const resolvedN = cur.resolvedIds.length;
-  const waitingN = cur.waitingIds.length;
-  const overdueN = cur.overdueIds.length;
+  const resolvedN = cur.resolved.n;
+  const waitingN = cur.waiting.n;
+  const overdueN = cur.overdue.n;
   const actionableN = Math.max(1, cur.actionable);
   const share = (n: number) => Math.round((n / actionableN) * 100);
   const reopenHigh = cur.reopenPct !== null && cur.reopenPct > 10;
+  const viewLabel =
+    effectiveView.kind === 'me'
+      ? 'Minhas métricas (individual)'
+      : effectiveView.kind === 'team'
+      ? `Toda a equipe (${team.snapshots.filter((s) => snapshotId(s) !== myId).length + (includeMine ? 1 : 0)})`
+      : (() => {
+          const s = team.snapshots.find((x) => snapshotId(x) === (effectiveView as { id: string }).id);
+          return s ? s.operator.name || s.operator.slug : 'Colaborador';
+        })();
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50 overflow-y-auto">
@@ -274,6 +385,106 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {isManager && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setViewOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-semibold hover:bg-slate-700"
+                title="Escolher de quem são as métricas"
+              >
+                <UserRound className="w-3.5 h-3.5" />
+                Visualização: {viewLabel}
+                <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+              {viewOpen && (
+                <>
+                  <div className="fixed inset-0 z-[60]" onClick={() => setViewOpen(false)} />
+                  <div className="absolute left-0 top-full mt-1.5 z-[61] w-80 max-h-[70vh] overflow-y-auto rounded-xl bg-white border border-slate-200 shadow-xl p-1.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setView({ kind: 'me' });
+                        setAccountFilter(null);
+                        setViewOpen(false);
+                      }}
+                      className={`w-full text-left px-2.5 py-2 rounded-lg flex items-start gap-2 hover:bg-slate-50 ${effectiveView.kind === 'me' ? 'bg-slate-100' : ''}`}
+                    >
+                      <Check className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${effectiveView.kind === 'me' ? 'text-brand-600' : 'opacity-0'}`} />
+                      <span>
+                        <span className="block font-semibold text-slate-800">Minhas métricas (individual)</span>
+                        <span className="block text-[10px] text-slate-500">
+                          {netSync?.operatorName || 'Este computador'}
+                          {netSync?.operatorEmail ? ` · ${netSync.operatorEmail}` : ''}
+                        </span>
+                      </span>
+                    </button>
+                    <div className={`rounded-lg ${effectiveView.kind === 'team' ? 'bg-slate-100' : ''}`}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setView({ kind: 'team' });
+                          setAccountFilter(null);
+                          setViewOpen(false);
+                        }}
+                        className="w-full text-left px-2.5 pt-2 pb-1 rounded-lg flex items-start gap-2 hover:bg-slate-50"
+                      >
+                        <Check className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${effectiveView.kind === 'team' ? 'text-brand-600' : 'opacity-0'}`} />
+                        <span className="font-semibold text-slate-800 flex items-center gap-1">
+                          <Users className="w-3.5 h-3.5" /> Toda a equipe ({team.snapshots.filter((s) => snapshotId(s) !== myId).length} usuários)
+                        </span>
+                      </button>
+                      <label className="flex items-center gap-1.5 pl-8 pb-2 text-[11px] text-slate-600 cursor-pointer">
+                        <input type="checkbox" checked={includeMine} onChange={(e) => setIncludeMine(e.target.checked)} />
+                        Incluir minhas métricas no total
+                      </label>
+                    </div>
+                    <p className="px-2.5 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-t border-slate-100 mt-1">
+                      Colaboradores (rede local)
+                    </p>
+                    {team.snapshots.filter((s) => snapshotId(s) !== myId).length === 0 ? (
+                      <p className="px-2.5 py-2 text-[11px] text-slate-400">
+                        {team.error || 'Nenhum arquivo de colaborador na pasta ainda.'}
+                      </p>
+                    ) : (
+                      team.snapshots
+                        .filter((s) => snapshotId(s) !== myId)
+                        .sort((a, b) => (a.operator.name || a.operator.slug).localeCompare(b.operator.name || b.operator.slug, 'pt-BR'))
+                        .map((s) => {
+                          const id = snapshotId(s);
+                          const active = effectiveView.kind === 'member' && effectiveView.id === id;
+                          const stale = Date.now() - s.generatedAt > ONLINE_MS;
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              onClick={() => {
+                                setView({ kind: 'member', id });
+                                setAccountFilter(null);
+                                setViewOpen(false);
+                              }}
+                              className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-start gap-2 hover:bg-slate-50 ${active ? 'bg-slate-100' : ''}`}
+                            >
+                              <Check className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${active ? 'text-brand-600' : 'opacity-0'}`} />
+                              <span className="min-w-0">
+                                <span className="block font-semibold text-slate-800 truncate">{s.operator.name || s.operator.slug}</span>
+                                <span className="block text-[10px] text-slate-500 truncate">
+                                  {s.operator.accounts.join(' · ')} — {s.operator.host}
+                                  <span className={stale ? ' text-amber-600' : ''}> · {agoLabel(s.generatedAt)}</span>
+                                </span>
+                              </span>
+                            </button>
+                          );
+                        })
+                    )}
+                    <p className="px-2.5 pt-2 pb-1 text-[10px] text-slate-400 border-t border-slate-100 mt-1 flex items-center gap-1">
+                      <FolderOpen className="w-3 h-3" /> Sincronizado via {netSync?.uncPath}
+                    </p>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
           <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
             {(
               [
@@ -365,7 +576,7 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
           </div>
           {tab === 'geral' && filterAccount && (
             <span className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-lg bg-brand-50 border border-brand-200 text-[11px] font-semibold text-brand-700">
-              Conta: {filterAccount.displayName || filterAccount.email}
+              Conta: {filterAccount.name}
               <button
                 type="button"
                 onClick={() => setAccountFilter(null)}
@@ -403,13 +614,20 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
       {tab === 'comercial' ? (
         <div className="p-6 max-w-none w-full">
           <CommercialDashboard
-            emails={emails}
-            accounts={accounts}
-            defaultAccountId={defaultAcc}
+            models={selected.accounts}
+            operators={selected.operators}
+            teamView={effectiveView.kind !== 'me'}
             rangeDays={rangeDays}
-            businessHours={businessHours}
-            wonIds={wonIds}
-            onDrillDown={(label, ids) => ids.length > 0 && onDrillDown?.(label, ids)}
+            local={canDrill}
+            allAccounts={accounts}
+            boxes={boxes}
+            onToggleBox={toggleBox}
+            speedTargetMin={speedTargetMin}
+            onSpeedTargetChange={(v) => {
+              setSpeedTargetMin(v);
+              saveNumber(SPEED_KEY, v);
+            }}
+            onDrillDown={(label, c) => drill(label, c)}
           />
         </div>
       ) : (
@@ -658,7 +876,7 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
                       key={t.id}
                       type="button"
                       disabled={t.count === 0}
-                      onClick={() => drill(`Tópico: ${t.label}`, t.ids)}
+                      onClick={() => drill(`Tópico: ${t.label}`, t.cnt)}
                       className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg hover:bg-slate-50 disabled:hover:bg-transparent disabled:cursor-default text-left"
                       title={t.count > 0 ? `Ver os ${t.count} e-mails de ${t.label}` : undefined}
                     >
@@ -668,15 +886,15 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
                   ))}
                 </div>
               )}
-              {m.topics.urgentIds.length > 0 && (
+              {m.topics.urgent.n > 0 && (
                 <button
                   type="button"
-                  onClick={() => drill('Urgentes / Críticos', m.topics.urgentIds)}
+                  onClick={() => drill('Urgentes / Críticos', m.topics.urgent)}
                   className="w-full flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
                   title="Mensagens com tom de urgência ou insatisfação — clique para ver"
                 >
                   <AlertTriangle className="w-3.5 h-3.5" />
-                  Urgentes / Críticos: {nf(m.topics.urgentIds.length)}
+                  Urgentes / Críticos: {nf(m.topics.urgent.n)}
                 </button>
               )}
             </div>
@@ -772,17 +990,17 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
                             {nf(acc.unread)} não lidos
                           </span>
                         )}
-                        {acc.agingIds.length > 0 && (
+                        {acc.aging.n > 0 && (
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              onDrillDown?.(`Não lidos > 48h · ${acc.name}`, acc.agingIds);
+                              drill(`Não lidos > 48h · ${acc.name}`, acc.aging);
                             }}
                             className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700 hover:bg-rose-100"
                             title="Não lidos parados há mais de 48 horas — clique para ver"
                           >
-                            {nf(acc.agingIds.length)} &gt; 48h
+                            {nf(acc.aging.n)} &gt; 48h
                           </button>
                         )}
                       </div>
@@ -793,6 +1011,43 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
             )}
           </div>
         </div>
+
+        {/* Equipe / colaborador: o que cada operador fez (envios saídos do computador dele) */}
+        {effectiveView.kind !== 'me' && (
+          <div className={`${card} p-5 space-y-3`}>
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+              <Users className="w-4 h-4 text-brand-600" />
+              <span>Desempenho por Operador</span>
+            </h2>
+            {m.operatorRows.length === 0 ? (
+              <p className="text-xs text-slate-400 py-3 text-center">Nenhum operador nos arquivos da pasta.</p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {m.operatorRows.map(({ o, p }) => (
+                  <li key={`${o.slug}__${o.host}`} className="flex items-center gap-3 py-2">
+                    <SenderAvatar name={o.name || o.slug} email={o.email || `${o.slug}@local`} size={28} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-semibold text-slate-800 truncate">
+                        {o.name || o.slug} <span className="font-normal text-slate-400">— {o.host}</span>
+                      </span>
+                      <span className="block text-[10px] text-slate-500 truncate">{o.accounts.join(' · ')}</span>
+                    </span>
+                    <span className="text-[11px] text-slate-600 shrink-0 text-right">
+                      <strong>{nf(p?.sent || 0)}</strong> enviados | {nf(p?.replies || 0)} respostas | SLA:{' '}
+                      {p && p.slaN > 0 ? formatDuration(p.slaSum / p.slaN) : '—'}
+                      {p && p.proposals > 0 ? ` | Conv: ${pctLabel((p.closed / p.proposals) * 100)}` : ''}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="text-[10px] text-slate-400">
+              Contas compartilhadas configuradas em vários computadores entram uma vez nos números da caixa (pelo arquivo mais
+              recente); envios, respostas e SLA são de cada operador. Os e-mails dos colaboradores não ficam neste computador,
+              por isso os selos aqui não abrem a Caixa de Entrada.
+            </p>
+          </div>
+        )}
 
         {/* 4. Horários de pico + Resolução e backlog */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -862,9 +1117,9 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   {[
-                    { label: 'Resolvidos / Respondidos', n: resolvedN, ids: cur.resolvedIds, dot: 'bg-blue-500', text: 'text-blue-700' },
-                    { label: 'Aguardando resposta', n: waitingN, ids: cur.waitingIds, dot: 'bg-amber-400', text: 'text-amber-700' },
-                    { label: 'Pendentes > 48h', n: overdueN, ids: cur.overdueIds, dot: 'bg-rose-500', text: 'text-rose-700' },
+                    { label: 'Resolvidos / Respondidos', n: resolvedN, ids: cur.resolved, dot: 'bg-blue-500', text: 'text-blue-700' },
+                    { label: 'Aguardando resposta', n: waitingN, ids: cur.waiting, dot: 'bg-amber-400', text: 'text-amber-700' },
+                    { label: 'Pendentes > 48h', n: overdueN, ids: cur.overdue, dot: 'bg-rose-500', text: 'text-rose-700' },
                   ].map((s) => (
                     <button
                       key={s.label}
@@ -922,16 +1177,16 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
                 <div className="border-t border-slate-200 pt-2">
                   <button
                     type="button"
-                    disabled={cur.pingPongIds.length === 0}
-                    onClick={() => drill('Loops ping-pong (> 6 mensagens em 7 dias)', cur.pingPongIds)}
+                    disabled={cur.pingPong.n === 0}
+                    onClick={() => drill('Loops ping-pong (> 6 mensagens em 7 dias)', cur.pingPong)}
                     className="text-[11px] font-bold text-slate-700 flex items-center gap-1 disabled:cursor-default hover:text-brand-700 disabled:hover:text-slate-700 text-left"
                     title="Conversas com mais de 6 mensagens em 7 dias — sinal de que o assunto não está se resolvendo por e-mail"
                   >
                     <Repeat className="w-3 h-3" />
-                    Loops ping-pong: {nf(cur.pingPongIds.length)}
+                    Loops ping-pong: {nf(cur.pingPong.n)}
                   </button>
-                  <p className={`text-[10px] mt-0.5 ${cur.pingPongIds.length > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
-                    {cur.pingPongIds.length > 0 ? 'Vale uma ligação ou reunião' : 'Nenhuma conversa travada'}
+                  <p className={`text-[10px] mt-0.5 ${cur.pingPong.n > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                    {cur.pingPong.n > 0 ? 'Vale uma ligação ou reunião' : 'Nenhuma conversa travada'}
                   </p>
                 </div>
               </div>
@@ -939,6 +1194,32 @@ export const ProductivityDashboardView: React.FC<ProductivityDashboardViewProps>
           </div>
         </div>
       </div>
+      )}
+
+      {/* Barra da rede local (só com a sincronização ligada) */}
+      {netSync?.enabled && (
+        <div className="mt-auto px-6 py-2 bg-white border-t border-slate-200 text-[11px] text-slate-500 flex items-center gap-2 flex-wrap">
+          <FolderOpen className="w-3.5 h-3.5" />
+          <span>
+            Rede LAN: <span className="font-mono">{netSync.uncPath}</span>
+          </span>
+          {isManager && (
+            <>
+              <span>•</span>
+              <span>
+                {team.snapshots.filter((s) => Date.now() - s.generatedAt <= ONLINE_MS).length}/{team.snapshots.length} computadores
+                atualizados nas últimas 2h
+              </span>
+              <span>•</span>
+              <span>Última leitura da pasta: {agoLabel(team.readAt)}</span>
+              {team.error && <span className="text-rose-600">• {team.error}</span>}
+            </>
+          )}
+          <span>•</span>
+          <span className={netSync.lastWriteOk === false ? 'text-rose-600' : ''}>
+            Envio deste computador: {netSync.lastWriteOk === false ? netSync.lastError || 'falhou (tentando de novo)' : agoLabel(netSync.lastWriteAt)}
+          </span>
+        </div>
       )}
     </div>
   );

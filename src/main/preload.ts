@@ -554,6 +554,14 @@ const electronAPI = {
   /** Grava um erro da tela em renderer-errors.log (pasta de dados do app). */
   logRendererError: (payload: { where: string; message: string; stack?: string; componentStack?: string }) =>
     ipcRenderer.invoke('app:log-renderer-error', payload),
+  /** Dashboard de equipe: métricas por pasta compartilhada na rede local. */
+  netSyncGet: () => ipcRenderer.invoke('netsync:get'),
+  netSyncVerify: (password: string) => ipcRenderer.invoke('netsync:verify', password),
+  netSyncSetPassword: (p: { newPassword: string; currentPassword?: string }) => ipcRenderer.invoke('netsync:set-password', p),
+  netSyncSave: (p: { password: string; config: Record<string, unknown> }) => ipcRenderer.invoke('netsync:save', p),
+  netSyncTest: (dir: string) => ipcRenderer.invoke('netsync:test', dir),
+  netSyncPush: (content: string) => ipcRenderer.invoke('netsync:push', content),
+  netSyncReadTeam: () => ipcRenderer.invoke('netsync:read-team'),
   onPrepareClose: (callback: () => void) => {
     const listener = () => callback();
     ipcRenderer.on('app:prepare-close', listener);

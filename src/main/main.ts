@@ -53,6 +53,21 @@ import { computeThreadKey } from '../shared/astro/replyGuard';
 import { decideReply } from '../shared/astro/replyEngine';
 import { compareDraft } from '../shared/astro/feedback';
 import { EmlExporterService } from './services/emlExporterService';
+import {
+  MAX_SNAPSHOT_SIZE as MAX_NET_SNAPSHOT_SIZE,
+  checkPassword as checkNetSyncPassword,
+  friendlyFsError,
+  hashPassword as hashNetSyncPassword,
+  publicConfig as netSyncPublicConfig,
+  readConfig as readNetSyncConfig,
+  readTeam as readNetSyncTeam,
+  snapshotFileName,
+  testWrite as testNetSyncWrite,
+  writeAtomic,
+  writeConfig as writeNetSyncConfig,
+  type NetSyncConfig,
+  type NetSyncStatus,
+} from './services/networkSync';
 import { OAuthService, OAuthProvider } from './services/oauthService';
 import { CloudSyncService } from './services/cloudSyncService';
 import { PgpService } from './services/pgpService';
@@ -1377,6 +1392,117 @@ ipcMain.handle('app:log-renderer-error', (event, payload: any) => {
       .join('\n')
   );
   return true;
+});
+
+// ===== Dashboard de equipe: métricas por pasta compartilhada na rede local (sem servidor) =====
+const netSyncConfigFile = () => path.join(app.getPath('userData'), 'network-sync.json');
+const netSyncPendingFile = () => path.join(app.getPath('userData'), 'metrics-outbox.json');
+const netSyncStatus: NetSyncStatus = {};
+let netSyncRetryTimer: NodeJS.Timeout | null = null;
+let netSyncPushing: Promise<NetSyncStatus> | null = null;
+
+/** Grava na pasta da rede o último arquivo de métricas guardado; sem rede, tenta de novo em 1 minuto. */
+function pushPendingSnapshot(): Promise<NetSyncStatus> {
+  if (netSyncPushing) return netSyncPushing;
+  netSyncPushing = (async () => {
+    const cfg = readNetSyncConfig(netSyncConfigFile());
+    if (!cfg.enabled || !cfg.uncPath.trim()) return { ...netSyncStatus };
+    let content: string;
+    try {
+      content = await fs.promises.readFile(netSyncPendingFile(), 'utf8');
+    } catch {
+      return { ...netSyncStatus };
+    }
+    const fileName = snapshotFileName(cfg);
+    try {
+      await writeAtomic(cfg.uncPath.trim(), fileName, content);
+      Object.assign(netSyncStatus, { lastWriteAt: Date.now(), lastWriteOk: true, lastError: undefined, pending: false, fileName });
+    } catch (err) {
+      Object.assign(netSyncStatus, { lastWriteOk: false, lastError: friendlyFsError(err, cfg.uncPath), pending: true, fileName });
+      if (!netSyncRetryTimer) {
+        netSyncRetryTimer = setTimeout(() => {
+          netSyncRetryTimer = null;
+          void pushPendingSnapshot();
+        }, 60_000);
+      }
+    }
+    return { ...netSyncStatus };
+  })().finally(() => {
+    netSyncPushing = null;
+  });
+  return netSyncPushing;
+}
+
+const netSyncState = () => ({ config: netSyncPublicConfig(readNetSyncConfig(netSyncConfigFile())), status: { ...netSyncStatus } });
+
+ipcMain.handle('netsync:get', (event) => (isTrustedRendererSender(event) ? netSyncState() : null));
+
+ipcMain.handle('netsync:verify', async (event, password: string) => {
+  if (!isTrustedRendererSender(event)) return false;
+  const ok = checkNetSyncPassword(readNetSyncConfig(netSyncConfigFile()), String(password || ''));
+  if (!ok) await new Promise((r) => setTimeout(r, 600)); // freia tentativas
+  return ok;
+});
+
+ipcMain.handle('netsync:set-password', async (event, p: { newPassword: string; currentPassword?: string }) => {
+  if (!isTrustedRendererSender(event)) return { ok: false, error: 'Não autorizado.' };
+  const cfg = readNetSyncConfig(netSyncConfigFile());
+  if (cfg.adminHash && !checkNetSyncPassword(cfg, String(p?.currentPassword || ''))) {
+    await new Promise((r) => setTimeout(r, 600));
+    return { ok: false, error: 'Senha de TI atual incorreta.' };
+  }
+  const next = String(p?.newPassword || '');
+  if (next.length < 6) return { ok: false, error: 'A senha de TI precisa ter pelo menos 6 caracteres.' };
+  const { salt, hash } = hashNetSyncPassword(next);
+  writeNetSyncConfig(netSyncConfigFile(), { ...cfg, adminSalt: salt, adminHash: hash });
+  return { ok: true, ...netSyncState() };
+});
+
+ipcMain.handle('netsync:save', async (event, p: { password: string; config: Partial<NetSyncConfig> }) => {
+  if (!isTrustedRendererSender(event)) return { ok: false, error: 'Não autorizado.' };
+  const cfg = readNetSyncConfig(netSyncConfigFile());
+  if (!cfg.adminHash) return { ok: false, error: 'Crie a senha de TI antes de salvar.' };
+  if (!checkNetSyncPassword(cfg, String(p?.password || ''))) {
+    await new Promise((r) => setTimeout(r, 600));
+    return { ok: false, error: 'Senha de TI incorreta.' };
+  }
+  const c = p?.config || {};
+  const next: NetSyncConfig = {
+    ...cfg,
+    enabled: Boolean(c.enabled),
+    uncPath: String(c.uncPath ?? cfg.uncPath).trim().slice(0, 400),
+    profile: c.profile === 'gestor' ? 'gestor' : 'colaborador',
+    operatorName: String(c.operatorName ?? cfg.operatorName).trim().slice(0, 80),
+    operatorEmail: String(c.operatorEmail ?? cfg.operatorEmail).trim().slice(0, 120),
+    intervalMinutes: [1, 5, 10, 15, 30, 60].includes(Number(c.intervalMinutes)) ? Number(c.intervalMinutes) : cfg.intervalMinutes,
+  };
+  writeNetSyncConfig(netSyncConfigFile(), next);
+  return { ok: true, ...netSyncState() };
+});
+
+ipcMain.handle('netsync:test', async (event, dir: string) => {
+  if (!isTrustedRendererSender(event)) return { ok: false, error: 'Não autorizado.' };
+  return testNetSyncWrite(String(dir || '').trim());
+});
+
+ipcMain.handle('netsync:push', async (event, content: string) => {
+  if (!isTrustedRendererSender(event)) return null;
+  const cfg = readNetSyncConfig(netSyncConfigFile());
+  if (!cfg.enabled) return { ...netSyncStatus };
+  const text = String(content || '');
+  if (!text || text.length > MAX_NET_SNAPSHOT_SIZE) return { ...netSyncStatus, lastError: 'Arquivo de métricas grande demais.' };
+  // Guarda primeiro no computador (vale offline); depois tenta a pasta da rede
+  await fs.promises.writeFile(netSyncPendingFile(), text, 'utf8').catch(() => {});
+  return pushPendingSnapshot();
+});
+
+ipcMain.handle('netsync:read-team', async (event) => {
+  if (!isTrustedRendererSender(event)) return { ok: false, error: 'Não autorizado.', files: [] };
+  const cfg = readNetSyncConfig(netSyncConfigFile());
+  if (!cfg.enabled || cfg.profile !== 'gestor' || !cfg.uncPath.trim()) {
+    return { ok: false, error: 'Disponível só no perfil Gestor com a sincronização ligada.', files: [] };
+  }
+  return readNetSyncTeam(cfg.uncPath.trim());
 });
 
 // Chamadas síncronas usadas pelo renderer para proteger/revelar credenciais no localStorage

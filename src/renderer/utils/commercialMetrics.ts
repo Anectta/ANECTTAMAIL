@@ -137,6 +137,11 @@ export interface CommercialPeriod {
   closed: number;
   closedPortal: number;
   closedDirect: number;
+  /** Fechados que tiveram proposta (base da conversão). */
+  closedWithProposal: number;
+  /** Speed-to-lead: soma e quantidade (para somar caixas e computadores). */
+  speedSum: number;
+  speedN: number;
   /** Pedidos fechados ÷ propostas enviadas. */
   conversionPct: number | null;
   coolingIds: string[];
@@ -192,6 +197,9 @@ export function computeCommercial(
     closed,
     closedPortal,
     closedDirect: closed - closedPortal,
+    closedWithProposal,
+    speedSum: speedTotal,
+    speedN,
     conversionPct: pct(closedWithProposal, proposals),
     coolingIds,
     vacuumIds,
@@ -267,9 +275,13 @@ export function computeRadar(
       }
     }
   }
-  // Alterna os tipos (atrasado, fechado, follow-up) para nenhum ocupar o radar inteiro
+  return pickRadar(out, limit);
+}
+
+/** Alterna os tipos (atrasado, fechado, follow-up) para nenhum ocupar o radar inteiro. */
+export function pickRadar(events: RadarEvent[], limit = 8): RadarEvent[] {
   const byKind: Record<RadarKind, RadarEvent[]> = { late: [], closed: [], followup: [] };
-  for (const ev of out.sort((a, b) => b.ts - a.ts)) byKind[ev.kind].push(ev);
+  for (const ev of [...events].sort((a, b) => b.ts - a.ts)) byKind[ev.kind].push(ev);
   const picked: RadarEvent[] = [];
   while (picked.length < limit && (byKind.late.length || byKind.closed.length || byKind.followup.length)) {
     for (const k of ['late', 'closed', 'followup'] as RadarKind[]) {
@@ -289,6 +301,9 @@ export interface SellerStats {
   name: string;
   email: string;
   proposals: number;
+  closed: number;
+  speedSum: number;
+  speedN: number;
   speedAvgMs: number | null;
   conversionPct: number | null;
 }
@@ -326,6 +341,9 @@ export function sellerRanking(leads: Lead[], win: { from: number; to: number }, 
       name: s.name,
       email: [...s.emails].join(' · '),
       proposals: s.proposals,
+      closed: s.closed,
+      speedSum: s.speed,
+      speedN: s.speedN,
       speedAvgMs: s.speedN > 0 ? s.speed / s.speedN : null,
       conversionPct: s.proposals > 0 ? (s.closed / s.proposals) * 100 : null,
     }))

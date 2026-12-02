@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   AlertTriangle,
   Briefcase,
@@ -12,33 +12,22 @@ import {
   Trophy,
   Zap,
 } from 'lucide-react';
-import type { EmailItem } from '@/types/email';
 import type { AccountSettings } from '@/types/settings';
+import { formatDuration, trendPct, type DashRange } from '../utils/dashboardMetrics';
+import type { RadarKind } from '../utils/commercialMetrics';
 import {
-  buildThreads,
-  formatDuration,
-  periodWindow,
-  trendPct,
-  type BusinessHours,
-  type DashContext,
-  type DashRange,
-} from '../utils/dashboardMetrics';
-import {
-  boxStats,
-  buildLeads,
-  computeCommercial,
-  computeRadar,
-  detectCommercialAccounts,
-  loadCommercialAccounts,
-  portalStats,
-  saveCommercialAccounts,
-  sellerRanking,
-  type RadarKind,
-} from '../utils/commercialMetrics';
-import { card, loadNumber, nf, pctLabel, saveNumber, TargetSelect, Trend } from './dashboardUi';
+  mergeCommercial,
+  mergeOperatorPeriods,
+  mergeRadar,
+  rangeKeyOf,
+  type AccountModel,
+  type Cnt,
+  type CommercialPeriodM,
+  type OperatorModel,
+} from '../utils/dashboardModel';
+import { card, nf, pctLabel, TargetSelect, Trend } from './dashboardUi';
 
-const SPEED_KEY = 'anectta_dashboard_speed_target_min';
-const SPEED_TARGETS = [15, 30, 60, 120, 240];
+export const SPEED_TARGETS = [15, 30, 60, 120, 240];
 
 const RADAR_STYLE: Record<RadarKind, { label: string; dot: string; badge: string }> = {
   closed: { label: 'Fechado', dot: 'bg-blue-500', badge: 'bg-blue-50 text-blue-700 border-blue-200' },
@@ -55,62 +44,64 @@ const timeLabel = (ts: number, now: number) => {
 };
 
 interface Props {
-  emails: EmailItem[];
-  accounts: AccountSettings[];
-  defaultAccountId: string;
+  /** Contas a mostrar (deste computador, de um colaborador ou da equipe). */
+  models: AccountModel[];
+  /** Operadores (visão da equipe: ranking por operador). */
+  operators: OperatorModel[];
+  teamView: boolean;
   rangeDays: DashRange;
-  businessHours: BusinessHours;
-  wonIds: Set<string>;
-  onDrillDown: (label: string, ids: string[]) => void;
+  /** Dados deste computador: dá para escolher as caixas e abrir os e-mails. */
+  local: boolean;
+  allAccounts: AccountSettings[];
+  boxes: string[];
+  onToggleBox: (id: string) => void;
+  speedTargetMin: number;
+  onSpeedTargetChange: (v: number) => void;
+  onDrillDown: (label: string, c: Cnt) => void;
 }
 
 /** Aba Comercial do Dashboard: funil de cotações, speed-to-lead, radar, vendedores e caixas. */
 export const CommercialDashboard: React.FC<Props> = ({
-  emails,
-  accounts,
-  defaultAccountId,
+  models,
+  operators,
+  teamView,
   rangeDays,
-  businessHours,
-  wonIds,
+  local,
+  allAccounts,
+  boxes,
+  onToggleBox,
+  speedTargetMin,
+  onSpeedTargetChange,
   onDrillDown,
 }) => {
-  const [boxes, setBoxes] = useState<string[]>(() => {
-    const saved = loadCommercialAccounts();
-    if (saved) return saved;
-    const detected = detectCommercialAccounts(accounts);
-    return detected.length > 0 ? detected : accounts.map((a) => a.id);
-  });
-  const [speedTargetMin, setSpeedTargetMin] = useState(() => loadNumber(SPEED_KEY, SPEED_TARGETS, 15));
-  const toggleBox = (id: string) => {
-    const next = boxes.includes(id) ? boxes.filter((b) => b !== id) : [...boxes, id];
-    setBoxes(next);
-    saveCommercialAccounts(next);
-  };
-
+  const rk = rangeKeyOf(rangeDays);
   const c = useMemo(() => {
-    const now = Date.now();
-    const ctx: DashContext = {
-      now,
-      myAddresses: new Set(accounts.map((a) => (a.email || '').trim().toLowerCase()).filter(Boolean)),
-    };
-    const boxSet = new Set(boxes);
-    const leads = buildLeads(buildThreads(emails, ctx, defaultAccountId), boxSet, wonIds);
-    const win = periodWindow(rangeDays, now);
-    const prevWin = rangeDays === 0 ? null : periodWindow(rangeDays, now, 1);
+    const comm = models.filter((a) => a.commercial);
+    const pick = (w: 'cur' | 'prev') =>
+      comm.map((a) => a.commercial!.ranges[rk]?.[w]).filter((x): x is CommercialPeriodM => Boolean(x));
+    const prevList = pick('prev');
+    const ops = operators
+      .map((o) => ({ o, p: mergeOperatorPeriods([o.ranges[rk]?.cur].filter((x): x is NonNullable<typeof x> => Boolean(x))) }))
+      .filter((x) => x.p.proposals > 0)
+      .sort((a, b) => b.p.proposals - a.p.proposals);
     return {
-      now,
-      cur: computeCommercial(leads, win, now, businessHours),
-      prev: prevWin ? computeCommercial(leads, prevWin, now, businessHours) : null,
-      radar: computeRadar(leads, now, businessHours, speedTargetMin * 60_000, formatDuration),
-      sellers: sellerRanking(leads, win, businessHours).slice(0, 8),
-      boxes: boxStats(leads, boxes, win, now),
-      portals: portalStats(leads, win),
+      cur: mergeCommercial(pick('cur')),
+      prev: rangeDays === 0 || prevList.length === 0 ? null : mergeCommercial(prevList),
+      radar: mergeRadar(comm.map((a) => a.commercial!.radar)),
+      boxes: comm.map((a) => ({ key: a.key, email: a.email, p: a.commercial!.ranges[rk]?.cur })),
+      ops,
     };
-  }, [emails, accounts, defaultAccountId, rangeDays, businessHours, wonIds, boxes, speedTargetMin]);
+  }, [models, operators, rk, rangeDays]);
 
   const { cur, prev } = c;
-  const speedOk = cur.speedAvgMs !== null && cur.speedAvgMs <= speedTargetMin * 60_000;
-  const coolingTotal = cur.coolingIds.length + cur.vacuumIds.length;
+  const now = Date.now();
+  const speedAvg = cur.speedN > 0 ? cur.speedSum / cur.speedN : null;
+  const prevSpeed = prev && prev.speedN > 0 ? prev.speedSum / prev.speedN : null;
+  const conversion = cur.proposals > 0 ? (cur.closedWithProposal / cur.proposals) * 100 : null;
+  const prevConversion = prev && prev.proposals > 0 ? (prev.closedWithProposal / prev.proposals) * 100 : null;
+  const served = cur.leads > 0 ? (cur.proposals / cur.leads) * 100 : null;
+  const speedOk = speedAvg !== null && speedAvg <= speedTargetMin * 60_000;
+  const coolingTotal = cur.cooling.n + cur.vacuum.n;
   const funnel = [
     { label: 'Leads / Cotações Recebidas', n: cur.leads, color: 'bg-blue-600' },
     { label: 'Propostas Enviadas (c/ anexo ou termos)', n: cur.proposals, color: 'bg-sky-600' },
@@ -118,33 +109,36 @@ export const CommercialDashboard: React.FC<Props> = ({
     { label: 'Pedidos Fechados (PO / Aprovado)', n: cur.closed, color: 'bg-emerald-500' },
   ];
   const funnelMax = Math.max(1, cur.leads);
-  const accName = (id: string) => {
-    const a = accounts.find((x) => x.id === id);
-    return a ? a.email : id;
-  };
+  const linkCls = local ? 'hover:underline' : 'cursor-default';
 
   return (
     <div className="space-y-5">
-      {/* Caixas comerciais consideradas */}
-      <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
-        <span className="font-semibold text-slate-500 mr-1">Caixas comerciais:</span>
-        {accounts.map((a) => {
-          const on = boxes.includes(a.id);
-          return (
-            <button
-              key={a.id}
-              type="button"
-              onClick={() => toggleBox(a.id)}
-              className={`px-2 py-0.5 rounded-md border font-semibold transition-colors ${
-                on ? 'bg-brand-50 border-brand-300 text-brand-700' : 'bg-white border-slate-200 text-slate-400 hover:text-slate-600'
-              }`}
-              title={on ? 'Tirar das caixas comerciais' : 'Incluir nas caixas comerciais'}
-            >
-              {a.email}
-            </button>
-          );
-        })}
-      </div>
+      {/* Caixas comerciais consideradas (só nos dados deste computador) */}
+      {local ? (
+        <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+          <span className="font-semibold text-slate-500 mr-1">Caixas comerciais:</span>
+          {allAccounts.map((a) => {
+            const on = boxes.includes(a.id);
+            return (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => onToggleBox(a.id)}
+                className={`px-2 py-0.5 rounded-md border font-semibold transition-colors ${
+                  on ? 'bg-brand-50 border-brand-300 text-brand-700' : 'bg-white border-slate-200 text-slate-400 hover:text-slate-600'
+                }`}
+                title={on ? 'Tirar das caixas comerciais' : 'Incluir nas caixas comerciais'}
+              >
+                {a.email}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="text-[11px] text-slate-500">
+          Caixas comerciais: {c.boxes.length > 0 ? c.boxes.map((b) => b.email).join(' · ') : 'nenhuma marcada nos computadores'}
+        </p>
+      )}
 
       {/* 2.1 Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4">
@@ -161,11 +155,11 @@ export const CommercialDashboard: React.FC<Props> = ({
           </div>
           <button
             type="button"
-            disabled={cur.awaitingQuote === 0}
-            onClick={() => onDrillDown('Cotações aguardando orçamento', cur.awaitingQuoteIds)}
+            disabled={cur.awaitingQuote.n === 0 || !local}
+            onClick={() => onDrillDown('Cotações aguardando orçamento', cur.awaitingQuote)}
             className="text-[11px] text-slate-400 hover:text-brand-600 disabled:hover:text-slate-400 disabled:cursor-default text-left"
           >
-            {nf(cur.awaitingQuote)} aguardando orçamento
+            {nf(cur.awaitingQuote.n)} aguardando orçamento
           </button>
         </div>
 
@@ -179,21 +173,13 @@ export const CommercialDashboard: React.FC<Props> = ({
             </div>
           </div>
           <div className="flex items-baseline gap-2 flex-wrap">
-            <span className="text-2xl font-bold text-slate-900">{cur.speedAvgMs === null ? '—' : formatDuration(cur.speedAvgMs)}</span>
-            <Trend pct={trendPct(cur.speedAvgMs, prev?.speedAvgMs ?? null)} goodWhenUp={false} />
+            <span className="text-2xl font-bold text-slate-900">{speedAvg === null ? '—' : formatDuration(speedAvg)}</span>
+            <Trend pct={trendPct(speedAvg, prevSpeed)} goodWhenUp={false} />
           </div>
           <p className="text-[11px] text-slate-400 flex items-center gap-1 flex-wrap">
             Meta: &lt;
-            <TargetSelect
-              value={speedTargetMin}
-              options={SPEED_TARGETS}
-              title="Mudar a meta de speed-to-lead"
-              onChange={(v) => {
-                setSpeedTargetMin(v);
-                saveNumber(SPEED_KEY, v);
-              }}
-            />
-            {cur.speedAvgMs !== null && (
+            <TargetSelect value={speedTargetMin} options={SPEED_TARGETS} title="Mudar a meta de speed-to-lead" onChange={onSpeedTargetChange} />
+            {speedAvg !== null && (
               <span className={speedOk ? 'text-emerald-600' : 'text-rose-600'}>| {speedOk ? 'Dentro da meta' : 'Acima da meta'}</span>
             )}
           </p>
@@ -212,7 +198,7 @@ export const CommercialDashboard: React.FC<Props> = ({
             <span className="text-2xl font-bold text-slate-900">{nf(cur.proposals)}</span>
             <Trend pct={trendPct(cur.proposals, prev?.proposals ?? null)} goodWhenUp />
           </div>
-          <p className="text-[11px] text-slate-400">{pctLabel(cur.servedPct)} das cotações atendidas</p>
+          <p className="text-[11px] text-slate-400">{pctLabel(served)} das cotações atendidas</p>
         </div>
 
         <div className={`${card} p-4 space-y-2`}>
@@ -225,17 +211,14 @@ export const CommercialDashboard: React.FC<Props> = ({
             </div>
           </div>
           <div className="flex items-baseline gap-2 flex-wrap">
-            <span className="text-2xl font-bold text-slate-900">{pctLabel(cur.conversionPct, 1)}</span>
+            <span className="text-2xl font-bold text-slate-900">{pctLabel(conversion, 1)}</span>
             <Trend
-              pct={trendPct(
-                cur.conversionPct === null ? null : Math.round(cur.conversionPct * 10),
-                prev?.conversionPct == null ? null : Math.round(prev.conversionPct * 10)
-              )}
+              pct={trendPct(conversion === null ? null : Math.round(conversion * 10), prevConversion === null ? null : Math.round(prevConversion * 10))}
               goodWhenUp
             />
           </div>
           <p className="text-[11px] text-slate-400">
-            {nf(cur.closed)} pedidos fechados ({nf(cur.closedPortal)} portal · {nf(cur.closedDirect)} direto)
+            {nf(cur.closed)} pedidos fechados ({nf(cur.closedPortal)} portal · {nf(cur.closed - cur.closedPortal)} direto)
           </p>
         </div>
 
@@ -259,19 +242,19 @@ export const CommercialDashboard: React.FC<Props> = ({
           <p className="text-[11px] text-slate-400 flex gap-2 flex-wrap">
             <button
               type="button"
-              disabled={cur.coolingIds.length === 0}
-              onClick={() => onDrillDown('Orçamentos esfriando (48–72h)', cur.coolingIds)}
-              className="text-amber-600 disabled:text-slate-400 disabled:cursor-default hover:underline"
+              disabled={cur.cooling.n === 0 || !local}
+              onClick={() => onDrillDown('Orçamentos esfriando (48–72h)', cur.cooling)}
+              className={`text-amber-600 disabled:text-slate-400 disabled:cursor-default ${linkCls}`}
             >
-              {nf(cur.coolingIds.length)} esfriando (48–72h)
+              {nf(cur.cooling.n)} esfriando (48–72h)
             </button>
             <button
               type="button"
-              disabled={cur.vacuumIds.length === 0}
-              onClick={() => onDrillDown('Vácuo comercial (> 72h)', cur.vacuumIds)}
-              className="text-rose-600 disabled:text-slate-400 disabled:cursor-default hover:underline"
+              disabled={cur.vacuum.n === 0 || !local}
+              onClick={() => onDrillDown('Vácuo comercial (> 72h)', cur.vacuum)}
+              className={`text-rose-600 disabled:text-slate-400 disabled:cursor-default ${linkCls}`}
             >
-              {nf(cur.vacuumIds.length)} em vácuo (&gt; 72h)
+              {nf(cur.vacuum.n)} em vácuo (&gt; 72h)
             </button>
           </p>
         </div>
@@ -322,14 +305,15 @@ export const CommercialDashboard: React.FC<Props> = ({
             <p className="text-[11px] text-slate-400 py-6 text-center">Nenhuma oportunidade pedindo ação agora.</p>
           ) : (
             <ul className="divide-y divide-slate-100">
-              {c.radar.map((ev) => {
+              {c.radar.map((ev, i) => {
                 const s = RADAR_STYLE[ev.kind];
                 return (
-                  <li key={`${ev.kind}-${ev.emailId}`}>
+                  <li key={`${ev.kind}-${ev.emailId || i}-${ev.ts}`}>
                     <button
                       type="button"
-                      onClick={() => onDrillDown(`Radar: ${ev.name}`, [ev.emailId])}
-                      className="w-full flex items-start gap-2 py-2 text-left hover:bg-slate-50 rounded-lg px-1"
+                      disabled={!local || !ev.emailId}
+                      onClick={() => onDrillDown(`Radar: ${ev.name}`, { n: 1, ids: [ev.emailId] })}
+                      className="w-full flex items-start gap-2 py-2 text-left hover:bg-slate-50 disabled:hover:bg-transparent disabled:cursor-default rounded-lg px-1"
                     >
                       <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${s.dot}`} />
                       <span className="min-w-0 flex-1">
@@ -339,7 +323,7 @@ export const CommercialDashboard: React.FC<Props> = ({
                         </span>
                       </span>
                       <span className={`px-1.5 py-0.5 rounded-md border text-[10px] font-semibold shrink-0 ${s.badge}`}>{s.label}</span>
-                      <span className="text-[10px] text-slate-400 shrink-0 w-10 text-right">{timeLabel(ev.ts, c.now)}</span>
+                      <span className="text-[10px] text-slate-400 shrink-0 w-10 text-right">{timeLabel(ev.ts, now)}</span>
                     </button>
                   </li>
                 );
@@ -352,18 +336,41 @@ export const CommercialDashboard: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* 2.3 Vendedores + Caixas */}
+      {/* 2.3 Vendedores / operadores + Caixas */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className={`${card} p-5 space-y-3`}>
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
             <Trophy className="w-4 h-4 text-brand-600" />
             Ranking Comercial por Vendedor / Operador
           </h2>
-          {c.sellers.length === 0 ? (
+          {teamView ? (
+            c.ops.length === 0 ? (
+              <p className="text-[11px] text-slate-400 py-4 text-center">Nenhuma proposta enviada pelos computadores no período.</p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {c.ops.slice(0, 10).map(({ o, p }, i) => (
+                  <li key={`${o.slug}__${o.host}`} className="flex items-center gap-2 py-2">
+                    <span className="w-5 text-[11px] font-bold text-slate-400">{i + 1}º</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-semibold text-slate-800 truncate">{o.name || o.slug}</span>
+                      <span className="block text-[10px] text-slate-500 truncate">
+                        {o.host}
+                        {o.accounts.length > 0 ? ` · ${o.accounts.join(' · ')}` : ''}
+                      </span>
+                    </span>
+                    <span className="text-[11px] text-slate-600 shrink-0 text-right">
+                      <strong>{nf(p.proposals)}</strong> propostas | SLA: {p.slaN > 0 ? formatDuration(p.slaSum / p.slaN) : '—'} | Conv:{' '}
+                      {pctLabel(p.proposals > 0 ? (p.closed / p.proposals) * 100 : null)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )
+          ) : cur.sellers.length === 0 ? (
             <p className="text-[11px] text-slate-400 py-4 text-center">Nenhuma proposta enviada no período.</p>
           ) : (
             <ul className="divide-y divide-slate-100">
-              {c.sellers.map((s, i) => (
+              {cur.sellers.slice(0, 8).map((s, i) => (
                 <li key={s.key} className="flex items-center gap-2 py-2">
                   <span className="w-5 text-[11px] font-bold text-slate-400">{i + 1}º</span>
                   <span className="min-w-0 flex-1">
@@ -371,15 +378,17 @@ export const CommercialDashboard: React.FC<Props> = ({
                     <span className="block text-[10px] text-slate-500 truncate">{s.email}</span>
                   </span>
                   <span className="text-[11px] text-slate-600 shrink-0 text-right">
-                    <strong>{nf(s.proposals)}</strong> propostas | SLA: {s.speedAvgMs === null ? '—' : formatDuration(s.speedAvgMs)} | Conv:{' '}
-                    {pctLabel(s.conversionPct)}
+                    <strong>{nf(s.proposals)}</strong> propostas | SLA: {s.speedN > 0 ? formatDuration(s.speedSum / s.speedN) : '—'} | Conv:{' '}
+                    {pctLabel(s.proposals > 0 ? (s.closed / s.proposals) * 100 : null)}
                   </span>
                 </li>
               ))}
             </ul>
           )}
           <p className="text-[10px] text-slate-400">
-            Vendedor = nome e endereço de quem enviou a proposta. Numa caixa compartilhada com um só nome, todos aparecem juntos.
+            {teamView
+              ? 'Operador = quem estava no computador que enviou a proposta (configurado em Sincronização & Rede).'
+              : 'Vendedor = nome de quem enviou a proposta. Numa caixa compartilhada com um só nome, todos aparecem juntos.'}
           </p>
         </div>
 
@@ -388,31 +397,34 @@ export const CommercialDashboard: React.FC<Props> = ({
             <Clock className="w-4 h-4 text-brand-600" />
             Volume & Gargalos por Caixa Comercial
           </h2>
-          {c.boxes.length === 0 && c.portals.length === 0 ? (
-            <p className="text-[11px] text-slate-400 py-4 text-center">Marque acima quais caixas são comerciais.</p>
+          {c.boxes.length === 0 && cur.portals.length === 0 ? (
+            <p className="text-[11px] text-slate-400 py-4 text-center">
+              {local ? 'Marque acima quais caixas são comerciais.' : 'Nenhuma caixa comercial nos dados escolhidos.'}
+            </p>
           ) : (
             <ul className="divide-y divide-slate-100">
               {c.boxes.map((b) => (
-                <li key={b.accountId} className="flex items-center gap-2 py-2">
+                <li key={b.key} className="flex items-center gap-2 py-2">
                   <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-xs font-semibold text-slate-800 truncate">{accName(b.accountId)}</span>
+                    <span className="block text-xs font-semibold text-slate-800 truncate">{b.email}</span>
                     <span className="block text-[10px] text-slate-500">
-                      {nf(b.leads)} cotações | {nf(b.unansweredIds.length)} sem resposta | {nf(b.agingIds.length)} &gt; 48h
+                      {nf(b.p?.leads || 0)} cotações | {nf(b.p?.unanswered.n || 0)} sem resposta | {nf(b.p?.aging.n || 0)} &gt; 48h
                     </span>
                   </span>
-                  {b.agingIds.length > 0 && (
+                  {(b.p?.aging.n || 0) > 0 && (
                     <button
                       type="button"
-                      onClick={() => onDrillDown(`Cotações sem resposta > 48h · ${accName(b.accountId)}`, b.agingIds)}
-                      className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-700 hover:bg-rose-100 shrink-0"
+                      disabled={!local}
+                      onClick={() => b.p && onDrillDown(`Cotações sem resposta > 48h · ${b.email}`, b.p.aging)}
+                      className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-700 hover:bg-rose-100 disabled:hover:bg-rose-50 disabled:cursor-default shrink-0"
                     >
-                      {nf(b.agingIds.length)} &gt; 48h
+                      {nf(b.p?.aging.n || 0)} &gt; 48h
                     </button>
                   )}
                 </li>
               ))}
-              {c.portals.map((p) => (
+              {cur.portals.map((p) => (
                 <li key={p.portal} className="flex items-center gap-2 py-2">
                   <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />
                   <span className="min-w-0 flex-1">
