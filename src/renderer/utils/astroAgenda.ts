@@ -106,6 +106,8 @@ export function findAgendaCandidates(emails: EmailItem[], opts: AgendaOptions): 
   // Aguardando sua resposta
   for (const { e, ts } of received) {
     if (dismissed.has(e.id) || ts > now || now - ts > NEEDS_REPLY_WINDOW_DAYS * DAY) continue;
+    // Só o que está na Caixa de Entrada: arquivado, movido ou adiado já foi tratado (adiado volta quando reaparecer)
+    if (e.folder !== 'inbox') continue;
     const from = (e.senderEmail || '').trim().toLowerCase();
     if (!from || mine.has(from) || AUTOMATED_SENDER_RE.test(from)) continue;
     const id = normId(e.messageIdHeader);

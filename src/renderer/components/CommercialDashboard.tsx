@@ -260,8 +260,8 @@ export const CommercialDashboard: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* 2.2 Funil (compacto) + Ranking + Volume & Gargalos + Radar, lado a lado */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-4 gap-4 items-start">
+      {/* 2.2 Funil + Ranking em cima, Volume & Gargalos embaixo deles; Radar à direita na altura dos dois */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 2xl:grid-rows-[auto_1fr] gap-4 items-start 2xl:items-stretch">
         <div className={`${card} p-5 space-y-3`}>
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
             <Briefcase className="w-4 h-4 text-brand-600" />
@@ -350,7 +350,7 @@ export const CommercialDashboard: React.FC<Props> = ({
           </p>
         </div>
 
-        <div className={`${card} p-5 space-y-3`}>
+        <div className={`${card} p-5 space-y-3 2xl:col-span-2 2xl:col-start-1 2xl:row-start-2`}>
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
             <Clock className="w-4 h-4 text-brand-600" />
             Volume & Gargalos por Caixa Comercial
@@ -399,7 +399,7 @@ export const CommercialDashboard: React.FC<Props> = ({
             </ul>
           )}
         </div>
-        <div className={`${card} p-5 space-y-3`}>
+        <div className={`${card} p-5 space-y-3 2xl:col-start-3 2xl:row-start-1 2xl:row-span-2`}>
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
             <Radar className="w-4 h-4 text-brand-600" />
             Radar de Oportunidades

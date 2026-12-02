@@ -69,7 +69,7 @@ import {
   VIP_EVENT,
 } from './utils/vipContacts';
 import { useAstroAgenda } from './hooks/useAstroAgenda';
-import { AstroAgendaPanel, type CleanupRuleTarget } from './components/AstroAgendaPanel';
+import { AstroAgendaPanel, type CleanupRuleTarget, type PendingActionHandlers } from './components/AstroAgendaPanel';
 import { loadLeftInboxAt, saveLeftInboxAt } from './utils/dashboardMetrics';
 import { detectCommercialAccounts, loadCommercialAccounts, loadWonIds, saveWonIds } from './utils/commercialMetrics';
 import { loadSentHere, recordSentHere } from './utils/sentHere';
@@ -4340,6 +4340,44 @@ export const App: React.FC = () => {
     handleMoveSelectedToFolder(ids, 'archive');
   };
 
+  // ===== Astro → "Aguardando sua resposta": os mesmos ícones das Sugestões de limpeza =====
+  /** O remetente da pendência no formato da limpeza (para reaproveitar regra, bloqueio e descadastro). */
+  const astroSuggestionFromEmail = (e: EmailItem): CleanupSuggestion => {
+    const from = (e.senderEmail || '').trim().toLowerCase();
+    const inbox = emailsRef.current.filter((m) => m.folder === 'inbox' && (m.senderEmail || '').trim().toLowerCase() === from);
+    return {
+      senderEmail: from,
+      senderName: e.sender || from,
+      count: inbox.length,
+      opened: 0,
+      inboxIds: inbox.map((m) => m.id),
+      unreadIds: inbox.filter((m) => !m.isRead).map((m) => m.id),
+      latest: e,
+      canUnsubscribe: Boolean(e.listUnsubscribe),
+    };
+  };
+  const astroPendingActions: PendingActionHandlers = {
+    // Este e-mail
+    onArchive: (e) => handleMoveSelectedToFolder([e.id], 'archive'),
+    onDelete: (e) => handleDelete(e.id),
+    onMarkRead: (e) => {
+      setEmails((prev) => prev.map((m) => (m.id === e.id && !m.isRead ? { ...m, isRead: true } : m)));
+      soundService.play('click');
+      showToast('✓ Marcado como lido.');
+    },
+    onMove: (e, folder) => handleMoveSelectedToFolder([e.id], folder.id),
+    onSnooze: (e) => {
+      const at = new Date();
+      at.setDate(at.getDate() + 1);
+      at.setHours(9, 0, 0, 0);
+      handleSnoozeWithTime(e.id, at.getTime(), 'amanhã às 9h');
+    },
+    // O remetente (com confirmação, como na limpeza)
+    onUnsubscribe: (e) => void handleAstroUnsubscribeSender(astroSuggestionFromEmail(e)),
+    onRule: (e, target) => handleAstroRuleForSender(astroSuggestionFromEmail(e), target),
+    onBlock: (e) => handleAstroBlockSender(astroSuggestionFromEmail(e)),
+  };
+
   /** Remetentes confiáveis: adiciona a partir do e-mail aberto ("Sempre exibir deste remetente"). */
   const handleTrustSender = (senderEmail: string) => {
     const entry = normalizeSenderEntry(senderEmail);
@@ -6415,6 +6453,7 @@ export const App: React.FC = () => {
           onSnoozeSender={handleAstroSnoozeSender}
           onKeepSender={(s) => keepAstroSender(s.senderEmail)}
           onArchiveSenders={handleAstroArchiveSenders}
+          pendingActions={astroPendingActions}
           onClose={() => setIsAstroPanelOpen(false)}
           onOpen={(e) => {
             setIsAstroPanelOpen(false);

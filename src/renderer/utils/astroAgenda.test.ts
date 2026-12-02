@@ -50,6 +50,15 @@ describe('Aguardando sua resposta', () => {
     const old = mail({ body: 'Pode me ligar?', dateStr: daysAgo(20) });
     expect(agenda([auto, plain, old]).needsReply).toEqual([]);
   });
+
+  it('sai quando o e-mail foi arquivado, adiado ou movido (só conta o que está na Caixa de Entrada)', () => {
+    const body = 'Você consegue me enviar a proposta até sexta?';
+    const archived = mail({ folder: 'archive', body, dateStr: daysAgo(1) });
+    const snoozed = mail({ folder: 'snooze', senderEmail: 'b@x.com', body, dateStr: daysAgo(1) });
+    const moved = mail({ folder: 'pasta-clientes' as EmailItem['folder'], senderEmail: 'c@x.com', body, dateStr: daysAgo(1) });
+    const inbox = mail({ senderEmail: 'd@x.com', body, dateStr: daysAgo(1) });
+    expect(agenda([archived, snoozed, moved, inbox]).needsReply.map((i) => i.email.id)).toEqual([inbox.id]);
+  });
 });
 
 describe('Sem resposta (follow-up)', () => {
