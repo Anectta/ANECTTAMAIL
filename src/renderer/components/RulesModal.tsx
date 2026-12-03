@@ -32,6 +32,7 @@ interface RulesModalProps {
   onRunRulesNow: () => void;
   customFolders: CustomFolder[];
   accounts: AccountSettings[];
+  askBeforeDeleteRule?: boolean;
 }
 
 const CATEGORIES: Array<NonNullable<EmailItem['category']>> = [
@@ -86,6 +87,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
   onRunRulesNow,
   customFolders,
   accounts,
+  askBeforeDeleteRule = true,
 }) => {
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -216,7 +218,10 @@ export const RulesModal: React.FC<RulesModalProps> = ({
 
   const handleDeleteRule = (id: string) => {
     const rule = rules.find((r) => r.id === id);
-    if (!window.confirm(`Deseja realmente apagar a regra "${rule?.name || id}"?`)) {
+    if (
+      askBeforeDeleteRule &&
+      !window.confirm(`Deseja realmente apagar a regra "${rule?.name || id}"?`)
+    ) {
       return;
     }
     onSaveRules(rules.filter((r) => r.id !== id));

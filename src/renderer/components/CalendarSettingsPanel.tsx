@@ -99,10 +99,10 @@ export const CalendarSettingsPanel: React.FC<CalendarSettingsPanelProps> = ({
       <div>
         <h3 className="text-sm font-bold text-white mb-1 flex items-center space-x-2">
           <Calendar className="w-4 h-4 text-brand-400" />
-          <span>Calendário</span>
+          <span>Calendário &amp; Contatos</span>
         </h3>
         <p className="text-xs text-slate-400">
-          Gerencie contas conectadas, formato de horário, início da semana e duração padrão de eventos no alloM@il.
+          Gerencie contas conectadas, formato de horário, eventos e sincronização em nuvem (CalDAV / CardDAV) de calendário e contatos.
         </p>
       </div>
 

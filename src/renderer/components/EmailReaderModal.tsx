@@ -27,6 +27,7 @@ interface EmailReaderModalProps {
   blockBlockedSenders?: boolean;
   phishingProtection?: boolean;
   confirmExternalLinks?: boolean;
+  warnOnForwardOrReplyDecryptedText?: boolean;
   trustedSenders?: string[];
   onTrustSender?: (senderEmail: string) => void;
   onChangePrivacySetting?: (
@@ -64,6 +65,7 @@ export const EmailReaderModal: React.FC<EmailReaderModalProps> = ({
   blockBlockedSenders = true,
   phishingProtection = true,
   confirmExternalLinks = true,
+  warnOnForwardOrReplyDecryptedText = true,
   trustedSenders,
   onTrustSender,
   onChangePrivacySetting,
@@ -126,6 +128,7 @@ export const EmailReaderModal: React.FC<EmailReaderModalProps> = ({
           blockBlockedSenders={blockBlockedSenders}
           phishingProtection={phishingProtection}
           confirmExternalLinks={confirmExternalLinks}
+          warnOnForwardOrReplyDecryptedText={warnOnForwardOrReplyDecryptedText}
           trustedSenders={trustedSenders}
           onTrustSender={onTrustSender}
           onChangePrivacySetting={onChangePrivacySetting}

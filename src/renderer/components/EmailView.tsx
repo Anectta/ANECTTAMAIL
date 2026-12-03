@@ -230,6 +230,8 @@ interface EmailViewProps {
   phishingProtection?: boolean;
   /** Confirmar antes de abrir links do e-mail (padrão: ligado). */
   confirmExternalLinks?: boolean;
+  /** Avisar ao responder ou encaminhar mensagem descriptografada (padrão: ligado). */
+  warnOnForwardOrReplyDecryptedText?: boolean;
   /** Remetentes confiáveis: imagens sempre visíveis e sem aviso de golpe. */
   trustedSenders?: string[];
   onTrustSender?: (senderEmail: string) => void;
@@ -301,6 +303,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
   blockBlockedSenders = true,
   phishingProtection = true,
   confirmExternalLinks = true,
+  warnOnForwardOrReplyDecryptedText = true,
   trustedSenders,
   onTrustSender,
   onChangePrivacySetting,
@@ -436,6 +439,24 @@ export const EmailView: React.FC<EmailViewProps> = ({
     validTo?: string;
     error?: string;
   } | null>(null);
+
+  const confirmIfDecrypted = (
+    target: EmailItem,
+    actionLabel: 'responder' | 'encaminhar'
+  ): boolean => {
+    if (!warnOnForwardOrReplyDecryptedText) return true;
+    const wasPgpDecrypted =
+      pgpResult?.emailId === target.id && Boolean(pgpResult.plainText) && !pgpResult.error;
+    const wasSmimeDecrypted =
+      smimeResult?.emailId === target.id &&
+      smimeResult.mode === 'decrypted' &&
+      Boolean(smimeResult.plainText) &&
+      !smimeResult.error;
+    if (!wasPgpDecrypted && !wasSmimeDecrypted) return true;
+    return window.confirm(
+      `Esta mensagem teve o conteúdo descriptografado (PGP / S/MIME).\n\nDeseja realmente ${actionLabel} esta mensagem? Ative a criptografia no envio caso o conteúdo seja confidencial.`
+    );
+  };
   const [translateTargetLang, setTranslateTargetLang] = useState<string>(() => {
     try {
       return localStorage.getItem('anectta_translate_target_lang') || 'pt';
@@ -1154,7 +1175,9 @@ export const EmailView: React.FC<EmailViewProps> = ({
 
           <button
             type="button"
-            onClick={() => onReply(email)}
+            onClick={() => {
+              if (confirmIfDecrypted(email, 'responder')) onReply(email);
+            }}
             {...actionTile('teal')}
             title={email.folder === 'drafts' ? 'Continuar editando' : 'Responder'}
             aria-label={email.folder === 'drafts' ? 'Continuar editando' : 'Responder'}
@@ -1166,7 +1189,9 @@ export const EmailView: React.FC<EmailViewProps> = ({
           {onReplyAll && (
             <button
               type="button"
-              onClick={() => onReplyAll(email)}
+              onClick={() => {
+                if (confirmIfDecrypted(email, 'responder')) onReplyAll(email);
+              }}
               {...actionTile('blue')}
               title="Responder a Todos"
               aria-label="Responder a Todos"
@@ -1179,7 +1204,9 @@ export const EmailView: React.FC<EmailViewProps> = ({
           {onForward && (
             <button
               type="button"
-              onClick={() => onForward(email)}
+              onClick={() => {
+                if (confirmIfDecrypted(email, 'encaminhar')) onForward(email);
+              }}
               {...actionTile('violet')}
               title="Encaminhar"
               aria-label="Encaminhar"
@@ -2815,7 +2842,9 @@ export const EmailView: React.FC<EmailViewProps> = ({
                           <div className="flex items-center space-x-1.5 shrink-0">
                             <button
                               type="button"
-                              onClick={() => onReply(msg)}
+                              onClick={() => {
+                                if (confirmIfDecrypted(msg, 'responder')) onReply(msg);
+                              }}
                               className="inline-flex items-center space-x-1 px-2 py-1 rounded-md text-[11px] font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors"
                             >
                               <Reply className="w-3 h-3 text-brand-400" />
@@ -2824,7 +2853,9 @@ export const EmailView: React.FC<EmailViewProps> = ({
                             {onReplyAll && (
                               <button
                                 type="button"
-                                onClick={() => onReplyAll(msg)}
+                                onClick={() => {
+                                  if (confirmIfDecrypted(msg, 'responder')) onReplyAll(msg);
+                                }}
                                 className="inline-flex items-center space-x-1 px-2 py-1 rounded-md text-[11px] font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors"
                               >
                                 <ReplyAll className="w-3 h-3 text-sky-400" />
@@ -2834,7 +2865,9 @@ export const EmailView: React.FC<EmailViewProps> = ({
                             {onForward && (
                               <button
                                 type="button"
-                                onClick={() => onForward(msg)}
+                                onClick={() => {
+                                  if (confirmIfDecrypted(msg, 'encaminhar')) onForward(msg);
+                                }}
                                 className="inline-flex items-center space-x-1 px-2 py-1 rounded-md text-[11px] font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors"
                               >
                                 <Forward className="w-3 h-3 text-indigo-400" />

@@ -43,6 +43,11 @@ import { isBodyStripped } from './utils/emailBodyStrip';
 import { quickReplyText, type DateMention } from './utils/assistantInsights';
 import { followUpText } from './utils/astroAgenda';
 import { replyToRisk } from './utils/phishingDetector';
+import {
+  formatGmailRateLimitNotice,
+  isGmailAccount,
+  isGmailRateLimitError,
+} from './utils/gmailRateLimit';
 import { normalizeOutgoingAnimation } from './services/stationeryCompiler';
 import { APP_LOCK_EVENT, loadAppLock, type AppLockConfig } from './utils/appLock';
 import { LockScreen } from './components/LockScreen';
@@ -2095,10 +2100,22 @@ export const App: React.FC = () => {
     setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...updates } : t)));
   }, []);
 
-  const handleDeleteTask = useCallback((id: string) => {
-    setTasks((prev) => prev.filter((t) => t.id !== id));
-    showToast('Tarefa removida.');
-  }, []);
+  const handleDeleteTask = useCallback(
+    (id: string) => {
+      const conf = {
+        ...DEFAULT_CONFIRMATION_SETTINGS,
+        ...(settings.notifications?.confirmations || {}),
+      };
+      if (conf.askBeforeDeleteTask) {
+        if (!window.confirm('Deseja realmente apagar esta tarefa?')) {
+          return;
+        }
+      }
+      setTasks((prev) => prev.filter((t) => t.id !== id));
+      showToast('Tarefa removida.');
+    },
+    [settings.notifications?.confirmations]
+  );
 
   const handleCreateTaskFromEmail = useCallback((email: EmailItem) => {
     const today = new Date();
@@ -2354,6 +2371,31 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  const gmailRateLimitNotifiedRef = useRef<Record<string, number>>({});
+  const maybeNotifyGmailRateLimit = useCallback(
+    (
+      account: AccountSettings | undefined,
+      errorText: string | undefined,
+      direction: 'sync' | 'send'
+    ): boolean => {
+      const notifyEnabled =
+        settings.notifications?.confirmations?.notifyOnGmailRateLimit ?? true;
+      if (!notifyEnabled || !account || !isGmailAccount(account) || !isGmailRateLimitError(errorText)) {
+        return false;
+      }
+      const throttleKey = `${account.id}:${direction}`;
+      const now = Date.now();
+      const last = gmailRateLimitNotifiedRef.current[throttleKey] || 0;
+      if (direction === 'sync' && now - last < 5 * 60 * 1000) {
+        return true;
+      }
+      gmailRateLimitNotifiedRef.current[throttleKey] = now;
+      showToast(formatGmailRateLimitNotice(account.email, direction));
+      return true;
+    },
+    [settings.notifications?.confirmations?.notifyOnGmailRateLimit]
+  );
+
   // Sync with real IMAP server (multi-folder) or POP3 across all configured accounts
   const handleSyncAll = useCallback(async (opts?: { silent?: boolean; background?: boolean }) => {
     const silent = opts?.silent === true;
@@ -2581,6 +2623,7 @@ export const App: React.FC = () => {
           }
 
           if (!res.success && res.error) {
+            maybeNotifyGmailRateLimit(acc, res.error, 'sync');
             syncErrors.push(`${acc.email}: ${res.error}`);
           }
 
@@ -2726,6 +2769,7 @@ export const App: React.FC = () => {
           }
 
           if (!res.success && res.error) {
+            maybeNotifyGmailRateLimit(acc, res.error, 'sync');
             syncErrors.push(`${acc.email}: ${res.error}`);
           }
 
@@ -4845,7 +4889,9 @@ export const App: React.FC = () => {
             enqueueOfflineOutbox(emailData, result.error);
             return;
           }
-          showToast(`❌ Falha no envio SMTP: ${result.error}`);
+          if (!maybeNotifyGmailRateLimit(sendingAccount, result.error, 'send')) {
+            showToast(`❌ Falha no envio SMTP: ${result.error}`);
+          }
           soundService.play('error');
           throw new Error(result.error || 'Falha ao despachar e-mail via SMTP');
         }
@@ -4865,7 +4911,9 @@ export const App: React.FC = () => {
           return;
         }
         soundService.play('error');
-        showToast(`❌ Erro no envio SMTP: ${err.message || 'Verifique as credenciais da conta'}`);
+        if (!maybeNotifyGmailRateLimit(sendingAccount, err?.message, 'send')) {
+          showToast(`❌ Erro no envio SMTP: ${err.message || 'Verifique as credenciais da conta'}`);
+        }
         throw err;
       }
     } else {
@@ -6366,6 +6414,9 @@ export const App: React.FC = () => {
                   blockBlockedSenders={settings.security.blockBlockedSenders ?? true}
                   phishingProtection={settings.security.phishingProtection ?? true}
                   confirmExternalLinks={settings.security.confirmExternalLinks ?? true}
+                  warnOnForwardOrReplyDecryptedText={
+                    settings.notifications?.confirmations?.warnOnForwardOrReplyDecryptedText ?? true
+                  }
                   trustedSenders={settings.security.trustedSenders}
                   onTrustSender={handleTrustSender}
                   onChangePrivacySetting={handleQuickPrivacyChange}
@@ -6451,6 +6502,9 @@ export const App: React.FC = () => {
               onPushEventToCloud={handlePushCalendarEventToCloud}
               onUpdateEventInCloud={handleUpdateCalendarEventInCloud}
               onDeleteEventInCloud={handleDeleteCalendarEventInCloud}
+              askBeforeDeleteAppointment={
+                settings.notifications?.confirmations?.askBeforeDeleteAppointment ?? true
+              }
             />
           </Suspense>
         )}
@@ -6576,6 +6630,9 @@ export const App: React.FC = () => {
             blockBlockedSenders={settings.security.blockBlockedSenders ?? true}
                   phishingProtection={settings.security.phishingProtection ?? true}
                   confirmExternalLinks={settings.security.confirmExternalLinks ?? true}
+                  warnOnForwardOrReplyDecryptedText={
+                    settings.notifications?.confirmations?.warnOnForwardOrReplyDecryptedText ?? true
+                  }
                   trustedSenders={settings.security.trustedSenders}
                   onTrustSender={handleTrustSender}
             onChangePrivacySetting={handleQuickPrivacyChange}
@@ -6846,6 +6903,9 @@ export const App: React.FC = () => {
             onRunRulesNow={handleRunRulesNow}
             customFolders={customFolders}
             accounts={settings.accounts}
+            askBeforeDeleteRule={
+              settings.notifications?.confirmations?.askBeforeDeleteRule ?? true
+            }
           />
         </Suspense>
       )}

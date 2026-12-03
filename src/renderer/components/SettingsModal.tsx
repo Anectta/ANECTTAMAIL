@@ -20,16 +20,12 @@ import {
   RotateCcw,
   FolderTree,
   Star,
-  ArrowLeftRight,
-  Download,
-  Upload,
-  FileJson,
   LifeBuoy,
   Bell,
   Calendar,
   LayoutGrid,
   SlidersHorizontal,
-  SpellCheck2,
+  HardDrive,
   HardDriveDownload,
   Network,
   Check,
@@ -37,8 +33,8 @@ import {
   DownloadCloud,
   Globe,
   Pencil,
-  UsersRound,
   Archive,
+  Send,
 } from 'lucide-react';
 import {
   isArchiveAccount,
@@ -46,9 +42,8 @@ import {
   convertAccountToArchive,
 } from '../utils/accountProtocolUtils';
 import { EmailItem } from '@/types/email';
-import { AccountSettings, AppSettings, EmailSignature, SendingSettings } from '@/types/settings';
-import { MASS_SEND_LIMITS, massSendConfig } from '../utils/massSend';
-import { accountLimits, type SendUsageInfo } from '../utils/sendLimits';
+import { AccountSettings, AppSettings, EmailSignature } from '@/types/settings';
+import type { SendUsageInfo } from '../utils/sendLimits';
 import { OUTGOING_ANIMATIONS, normalizeOutgoingAnimation } from '../services/stationeryCompiler';
 import { QuickRepliesService, QuickSnippetItem } from '../services/quickRepliesService';
 import { EmailProviderNotice } from './EmailProviderNotice';
@@ -63,6 +58,7 @@ import { AppsSettingsPanel } from './AppsSettingsPanel';
 import { SkinGalleryPanel } from './SkinGalleryPanel';
 import { AstroRepliesSettings } from './AstroRepliesSettings';
 import { SpellcheckSettingsPanel } from './SpellcheckSettingsPanel';
+import { ComposeSendingSettingsPanel } from './ComposeSendingSettingsPanel';
 import { BackupSettingsPanel } from './BackupSettingsPanel';
 import { StorageSettingsPanel } from './StorageSettingsPanel';
 import { VersionSettingsPanel } from './VersionSettingsPanel';
@@ -70,6 +66,32 @@ import { NetworkSyncPanel } from './NetworkSyncPanel';
 import { ProxySettingsPanel } from './ProxySettingsPanel';
 import logoImg from '../assets/logo.png';
 import { BrandWordmark } from './BrandLogo';
+
+type SettingsTabId =
+  | 'account'
+  | 'composeSending'
+  | 'appearance'
+  | 'backup'
+  | 'storage'
+  | 'signature'
+  | 'quickReplies'
+  | 'notifications'
+  | 'calendar'
+  | 'apps'
+  | 'security'
+  | 'support'
+  | 'version'
+  | 'proxy'
+  | 'motivational'
+  | 'network';
+
+function normalizeInitialTab(
+  tab?: SettingsTabId | 'importExport' | 'spellcheck'
+): SettingsTabId {
+  if (tab === 'importExport') return 'backup';
+  if (tab === 'spellcheck') return 'composeSending';
+  return tab || 'appearance';
+}
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -91,23 +113,7 @@ interface SettingsModalProps {
   ) => Promise<{ started: boolean; canceled?: boolean; error?: string }>;
   /** A conta já tem uma importação em andamento? */
   isAccountImporting?: (accountId: string) => boolean;
-  initialTab?:
-    | 'account'
-    | 'appearance'
-    | 'spellcheck'
-    | 'backup'
-    | 'storage'
-    | 'signature'
-    | 'quickReplies'
-    | 'notifications'
-    | 'calendar'
-    | 'apps'
-    | 'security'
-    | 'importExport'
-    | 'support'
-    | 'version'
-    | 'proxy'
-    | 'network';
+  initialTab?: SettingsTabId | 'importExport' | 'spellcheck';
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -126,13 +132,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isAccountImporting,
   initialTab,
 }) => {
-  const [activeTab, setActiveTab] = useState<
-    'account' | 'appearance' | 'spellcheck' | 'backup' | 'storage' | 'signature' | 'quickReplies' | 'notifications' | 'calendar' | 'apps' | 'security' | 'importExport' | 'support' | 'version' | 'proxy' | 'motivational' | 'network'
-  >(initialTab || 'appearance'); // padrão: 1º item da ordem alfabética ("Aparência & Sons")
+  const [activeTab, setActiveTab] = useState<SettingsTabId>(() => normalizeInitialTab(initialTab));
   const [formData, setFormData] = useState<AppSettings>(settings);
   const [quickSnippetsList, setQuickSnippetsList] = useState<QuickSnippetItem[]>(() =>
     QuickRepliesService.getSnippets()
   );
+  const initialQuickSnippetsRef = useRef<string>('');
   const [editingQuickReplyIdx, setEditingQuickReplyIdx] = useState<number | null>(null);
   const quickReplyInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
   const [newQuickReplyTitle, setNewQuickReplyTitle] = useState('');
@@ -142,11 +147,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [connectionMessage, setConnectionMessage] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
-  const [importExportBusy, setImportExportBusy] = useState(false);
-  const [importExportStatus, setImportExportStatus] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
   const [draggingAccountId, setDraggingAccountId] = useState<string | null>(null);
   const accountBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const accountDragRef = useRef<{
@@ -266,7 +266,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       }
 
       setFormData({ ...settings, signatures: initialSignatures });
-      setQuickSnippetsList(QuickRepliesService.getSnippets());
+      const loadedSnippets = QuickRepliesService.getSnippets();
+      setQuickSnippetsList(loadedSnippets);
+      initialQuickSnippetsRef.current = JSON.stringify(loadedSnippets);
       setEditingQuickReplyIdx(null);
       setNewQuickReplyTitle('');
       setNewQuickReplyInput('');
@@ -274,7 +276,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setConnectionMessage('');
       setSavedSuccess(false);
       if (initialTab) {
-        setActiveTab(initialTab);
+        setActiveTab(normalizeInitialTab(initialTab));
       }
     }
   }, [isOpen, settings, initialTab]);
@@ -318,6 +320,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleSave = () => {
+    if (JSON.stringify(quickSnippetsList) !== initialQuickSnippetsRef.current) {
+      const saved = QuickRepliesService.saveSnippets(quickSnippetsList);
+      setQuickSnippetsList(saved);
+      initialQuickSnippetsRef.current = JSON.stringify(saved);
+      setEditingQuickReplyIdx(null);
+    }
     const signaturesList = formData.signatures || [];
     const baseAccounts = formData.accounts || [formData.account];
     const updatedAccounts = baseAccounts.map((acc) => {
@@ -343,6 +351,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       onClose();
     }, 900);
   };
+
+  const quickRepliesSpellCheck = Boolean(
+    (formData.spellcheck?.enabled ?? true) &&
+      (formData.spellcheck?.checkQuickRepliesAndSignatures ?? true)
+  );
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-150">
@@ -372,190 +385,213 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Modal Body: Left Tabs + Right Content */}
         <div className="flex-1 flex overflow-hidden">
-          {/* Navigation Tabs (Sidebar) - Sempre classificado em ordem alfabética */}
-          <div className="w-64 bg-slate-950/60 border-r border-slate-800/80 p-3 space-y-1 shrink-0 overflow-y-auto custom-scroll">
+          {/* Navigation Tabs (Sidebar) - Organizado por categorias */}
+          <div className="w-64 bg-slate-950/60 border-r border-slate-800/80 p-3 space-y-3 shrink-0 overflow-y-auto custom-scroll">
             {[
               {
-                key: 'appearance',
-                label: 'Aparência e Assistente',
-                icon: <Palette className="w-4 h-4" />,
-                isActive: activeTab === 'appearance',
-                activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
-                onClick: () => setActiveTab('appearance'),
+                title: 'E-mail & Contas',
+                items: [
+                  {
+                    key: 'account',
+                    label: 'Conta & Servidores',
+                    icon: <Mail className="w-4 h-4" />,
+                    isActive: activeTab === 'account',
+                    activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
+                    onClick: () => setActiveTab('account'),
+                  },
+                  {
+                    key: 'composeSending',
+                    label: 'Redação & Envio',
+                    icon: <Send className="w-4 h-4" />,
+                    isActive: activeTab === 'composeSending',
+                    activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
+                    onClick: () => setActiveTab('composeSending'),
+                  },
+                  {
+                    key: 'signature',
+                    label: 'Assinatura de E-mail',
+                    icon: <FileSignature className="w-4 h-4" />,
+                    isActive: activeTab === 'signature',
+                    activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
+                    onClick: () => setActiveTab('signature'),
+                  },
+                  {
+                    key: 'quickReplies',
+                    label: 'Respostas Rápidas',
+                    icon: <Sparkles className="w-4 h-4" />,
+                    isActive: activeTab === 'quickReplies',
+                    activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
+                    onClick: () => setActiveTab('quickReplies'),
+                  },
+                  ...(onOpenRules
+                    ? [
+                        {
+                          key: 'rules',
+                          label: 'Regras de e-mails',
+                          icon: <SlidersHorizontal className="w-4 h-4" />,
+                          isActive: false,
+                          activeClass: '',
+                          onClick: onOpenRules,
+                          title: 'Configurar Motor de Regras Automáticas',
+                          badge: activeRulesCount > 0 ? activeRulesCount : undefined,
+                        },
+                      ]
+                    : []),
+                ],
               },
               {
-                key: 'apps',
-                label: 'Aplicativos',
-                icon: <LayoutGrid className="w-4 h-4 text-brand-400" />,
-                isActive: activeTab === 'apps',
-                activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
-                onClick: () => setActiveTab('apps'),
+                title: 'Aparência & Experiência',
+                items: [
+                  {
+                    key: 'appearance',
+                    label: 'Aparência e Assistente',
+                    icon: <Palette className="w-4 h-4" />,
+                    isActive: activeTab === 'appearance',
+                    activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
+                    onClick: () => setActiveTab('appearance'),
+                  },
+                  {
+                    key: 'notifications',
+                    label: 'Notificações & Avisos',
+                    icon: <Bell className="w-4 h-4" />,
+                    isActive: activeTab === 'notifications',
+                    activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
+                    onClick: () => setActiveTab('notifications'),
+                  },
+                  {
+                    key: 'motivational',
+                    label: 'Mensagens Motivacionais',
+                    icon: <Quote className="w-4 h-4" />,
+                    isActive: activeTab === 'motivational',
+                    activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
+                    onClick: () => setActiveTab('motivational'),
+                  },
+                  {
+                    key: 'calendar',
+                    label: 'Calendário & Contatos',
+                    icon: <Calendar className="w-4 h-4" />,
+                    isActive: activeTab === 'calendar',
+                    activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
+                    onClick: () => setActiveTab('calendar'),
+                  },
+                  {
+                    key: 'apps',
+                    label: 'Aplicativos',
+                    icon: <LayoutGrid className="w-4 h-4" />,
+                    isActive: activeTab === 'apps',
+                    activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
+                    onClick: () => setActiveTab('apps'),
+                  },
+                ],
               },
               {
-                key: 'storage',
-                label: 'Armazenamento',
-                icon: <Network className="w-4 h-4" />,
-                isActive: activeTab === 'storage',
-                activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
-                onClick: () => setActiveTab('storage'),
+                title: 'Privacidade & Segurança',
+                items: [
+                  {
+                    key: 'security',
+                    label: 'Segurança',
+                    icon: <Shield className="w-4 h-4" />,
+                    isActive: activeTab === 'security',
+                    activeClass: 'bg-emerald-600/20 text-emerald-400 font-semibold border border-emerald-500/30',
+                    onClick: () => setActiveTab('security'),
+                  },
+                ],
               },
               {
-                key: 'signature',
-                label: 'Assinatura de E-mail',
-                icon: <FileSignature className="w-4 h-4" />,
-                isActive: activeTab === 'signature',
-                activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
-                onClick: () => setActiveTab('signature'),
+                title: 'Dados & Rede',
+                items: [
+                  {
+                    key: 'backup',
+                    label: 'Backup & Migração',
+                    icon: <HardDriveDownload className="w-4 h-4" />,
+                    isActive: activeTab === 'backup',
+                    activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
+                    onClick: () => setActiveTab('backup'),
+                  },
+                  {
+                    key: 'storage',
+                    label: 'Armazenamento',
+                    icon: <HardDrive className="w-4 h-4" />,
+                    isActive: activeTab === 'storage',
+                    activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
+                    onClick: () => setActiveTab('storage'),
+                  },
+                  {
+                    key: 'network',
+                    label: 'Dashboard de Equipe (TI)',
+                    icon: <Network className="w-4 h-4" />,
+                    isActive: activeTab === 'network',
+                    activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
+                    onClick: () => setActiveTab('network'),
+                  },
+                  {
+                    key: 'proxy',
+                    label: 'Servidor Proxy',
+                    icon: <Globe className="w-4 h-4" />,
+                    isActive: activeTab === 'proxy',
+                    activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
+                    onClick: () => setActiveTab('proxy'),
+                  },
+                ],
               },
               {
-                key: 'backup',
-                label: 'Backup',
-                icon: <HardDriveDownload className="w-4 h-4" />,
-                isActive: activeTab === 'backup',
-                activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
-                onClick: () => setActiveTab('backup'),
+                title: 'Sistema',
+                items: [
+                  {
+                    key: 'support',
+                    label: 'Suporte & Ajuda',
+                    icon: <LifeBuoy className="w-4 h-4" />,
+                    isActive: activeTab === 'support',
+                    activeClass: 'bg-sky-600/20 text-sky-400 font-semibold border border-sky-500/30',
+                    onClick: () => setActiveTab('support'),
+                  },
+                  {
+                    key: 'version',
+                    label: 'Versão',
+                    icon: <DownloadCloud className="w-4 h-4" />,
+                    isActive: activeTab === 'version',
+                    activeClass: 'bg-sky-600/20 text-sky-400 font-semibold border border-sky-500/30',
+                    onClick: () => setActiveTab('version'),
+                  },
+                ],
               },
-              {
-                key: 'calendar',
-                label: 'Calendário',
-                icon: <Calendar className="w-4 h-4 text-brand-400" />,
-                isActive: activeTab === 'calendar',
-                activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
-                onClick: () => setActiveTab('calendar'),
-              },
-              {
-                key: 'account',
-                label: 'Conta & Servidores',
-                icon: <Mail className="w-4 h-4" />,
-                isActive: activeTab === 'account',
-                activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
-                onClick: () => setActiveTab('account'),
-              },
-              {
-                key: 'spellcheck',
-                label: 'Corretor Ortográfico',
-                icon: <SpellCheck2 className="w-4 h-4" />,
-                isActive: activeTab === 'spellcheck',
-                activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
-                onClick: () => setActiveTab('spellcheck'),
-              },
-              {
-                key: 'importExport',
-                label: 'Importar / Exportar',
-                icon: <ArrowLeftRight className="w-4 h-4 text-sky-400" />,
-                isActive: activeTab === 'importExport',
-                activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
-                onClick: () => {
-                  setActiveTab('importExport');
-                  setImportExportStatus(null);
-                },
-              },
-              {
-                key: 'motivational',
-                label: 'Mensagens Motivacionais',
-                icon: <Quote className="w-4 h-4 text-amber-400" />,
-                isActive: activeTab === 'motivational',
-                activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
-                onClick: () => setActiveTab('motivational'),
-              },
-              {
-                key: 'notifications',
-                label: 'Notificações & Avisos',
-                icon: <Bell className="w-4 h-4 text-brand-400" />,
-                isActive: activeTab === 'notifications',
-                activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
-                onClick: () => setActiveTab('notifications'),
-              },
-              ...(onOpenRules
-                ? [
-                    {
-                      key: 'rules',
-                      label: 'Regras de e-mails',
-                      icon: <SlidersHorizontal className="w-4 h-4 text-brand-400" />,
-                      isActive: false,
-                      activeClass: '',
-                      onClick: onOpenRules,
-                      title: 'Configurar Motor de Regras Automáticas',
-                      badge: activeRulesCount > 0 ? activeRulesCount : undefined,
-                    },
-                  ]
-                : []),
-              {
-                key: 'quickReplies',
-                label: 'Respostas Rápidas',
-                icon: <Sparkles className="w-4 h-4 text-amber-400" />,
-                isActive: activeTab === 'quickReplies',
-                activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
-                onClick: () => setActiveTab('quickReplies'),
-              },
-              {
-                key: 'security',
-                label: 'Segurança',
-                icon: <Shield className="w-4 h-4" />,
-                isActive: activeTab === 'security',
-                activeClass: 'bg-emerald-600/20 text-emerald-400 font-semibold border border-emerald-500/30',
-                onClick: () => setActiveTab('security'),
-              },
-              {
-                key: 'proxy',
-                label: 'Servidor Proxy',
-                icon: <Globe className="w-4 h-4 text-sky-400" />,
-                isActive: activeTab === 'proxy',
-                activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
-                onClick: () => setActiveTab('proxy'),
-              },
-              {
-                key: 'network',
-                label: 'Sincronização & Rede',
-                icon: <Network className="w-4 h-4 text-teal-400" />,
-                isActive: activeTab === 'network',
-                activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
-                onClick: () => setActiveTab('network'),
-              },
-              {
-                key: 'support',
-                label: 'Suporte & Ajuda',
-                icon: <LifeBuoy className="w-4 h-4 text-sky-400" />,
-                isActive: activeTab === 'support',
-                activeClass: 'bg-sky-600/20 text-sky-400 font-semibold border border-sky-500/30',
-                onClick: () => setActiveTab('support'),
-              },
-              {
-                key: 'version',
-                label: 'Versão',
-                icon: <DownloadCloud className="w-4 h-4 text-sky-400" />,
-                isActive: activeTab === 'version',
-                activeClass: 'bg-sky-600/20 text-sky-400 font-semibold border border-sky-500/30',
-                onClick: () => setActiveTab('version'),
-              },
-            ]
-              .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR', { sensitivity: 'base' }))
-              .map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={item.onClick}
-                  title={item.title}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all ${
-                    item.isActive
-                      ? item.activeClass
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
+            ].map((group, groupIdx) => (
+              <div key={group.title} className="space-y-1">
+                <div
+                  className={`text-[10px] font-bold uppercase tracking-wider text-slate-500 px-3 pb-1 ${
+                    groupIdx === 0 ? 'pt-0' : 'pt-2'
                   }`}
                 >
-                  <div className="flex items-center space-x-2.5 min-w-0">
-                    {/* Todos os ícones do menu com a mesma cor e o mesmo tamanho (os do "Importar / Exportar") */}
-                    <span className="shrink-0 w-4 h-4 flex items-center justify-center text-sky-400 [&_svg]:!text-sky-400 [&_svg]:!w-4 [&_svg]:!h-4">
-                      {item.icon}
-                    </span>
-                    <span className="text-left whitespace-nowrap truncate">{item.label}</span>
-                  </div>
-                  {item.badge !== undefined && (
-                    <span className="px-1.5 py-0.5 bg-brand-600/30 text-brand-300 border border-brand-500/30 rounded-full text-[10px] font-bold">
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              ))}
+                  {group.title}
+                </div>
+                {group.items.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={item.onClick}
+                    title={'title' in item ? item.title : undefined}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all ${
+                      item.isActive
+                        ? item.activeClass
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
+                    }`}
+                  >
+                    <div className="flex items-center space-x-2.5 min-w-0">
+                      {/* Todos os ícones do menu com a mesma cor e o mesmo tamanho (os do "Importar / Exportar") */}
+                      <span className="shrink-0 w-4 h-4 flex items-center justify-center text-sky-400 [&_svg]:!text-sky-400 [&_svg]:!w-4 [&_svg]:!h-4">
+                        {item.icon}
+                      </span>
+                      <span className="text-left whitespace-nowrap truncate">{item.label}</span>
+                    </div>
+                    {'badge' in item && item.badge !== undefined && (
+                      <span className="px-1.5 py-0.5 bg-brand-600/30 text-brand-300 border border-brand-500/30 rounded-full text-[10px] font-bold">
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            ))}
           </div>
 
           {/* Tab Content Panel */}
@@ -1427,10 +1463,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <span className="text-slate-300 text-[11px]">Deixar uma cópia das mensagens no servidor</span>
                       </label>
 
-                      <div className="flex items-center space-x-2 pl-5 text-[11px] text-slate-400">
+                      <div
+                        className={`flex items-center space-x-2 pl-5 text-[11px] text-slate-400 ${
+                          !(formData.account.incomingServer.leaveOnServer ?? true) ? 'opacity-50' : ''
+                        }`}
+                      >
                         <span>Remover do servidor após:</span>
                         <input
                           type="number"
+                          disabled={!(formData.account.incomingServer.leaveOnServer ?? true)}
                           value={formData.account.incomingServer.deleteAfterDays ?? 14}
                           onChange={(e) =>
                             setFormData({
@@ -1444,7 +1485,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               },
                             })
                           }
-                          className="w-14 bg-slate-950 border border-slate-800 rounded px-1.5 py-0.5 text-center text-slate-200"
+                          className="w-14 bg-slate-950 border border-slate-800 rounded px-1.5 py-0.5 text-center text-slate-200 disabled:cursor-not-allowed"
                         />
                         <span>dias</span>
                       </div>
@@ -1755,13 +1796,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <FolderTree className="w-3.5 h-3.5 text-cyan-400" />
                       <span>Sincronização, Pastas & Arquivo Local (.pst)</span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => window.electronAPI?.openLocalStorageFolder?.(formData.account.email)}
-                      className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 rounded-lg text-[11px] font-semibold transition-colors"
-                    >
-                      Abrir Pasta do Arquivo .PST
-                    </button>
                   </div>
 
                   <div className="grid grid-cols-2 gap-4 items-center text-[11px] text-slate-300">
@@ -1811,268 +1845,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center space-x-2 text-[11px] text-slate-300">
-                    <span>Tempo para desfazer o envio:</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={30}
-                      value={formData.sending?.undoSendSeconds ?? 8}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          sending: {
-                            ...formData.sending,
-                            undoSendSeconds: Math.min(30, Math.max(0, Number(e.target.value) || 0)),
-                          },
-                        })
-                      }
-                      className="w-14 bg-slate-900 border border-slate-800 rounded px-2 py-1 text-center text-slate-200 font-mono"
-                    />
-                    <span>segundos (0 = enviar imediatamente) · Enviar/Receber: F9</span>
-                  </div>
-
-                  {/* Envio em massa: aviso e lotes */}
-                  {(() => {
-                    const mass = massSendConfig(formData.sending);
-                    const setMass = (patch: Partial<SendingSettings>) =>
-                      setFormData({
-                        ...formData,
-                        sending: { undoSendSeconds: formData.sending?.undoSendSeconds ?? 8, ...formData.sending, ...patch },
-                      });
-                    const numberInput = 'w-16 bg-slate-900 border border-slate-800 rounded px-2 py-1 text-center text-slate-200 font-mono';
-                    // Mostra o que foi digitado; ao sair do campo, ajusta para dentro dos limites
-                    const raw = (v: number | undefined, fallback: number) => (v === undefined || Number.isNaN(v) ? fallback : v);
-                    const normalize = () =>
-                      setMass({
-                        massWarnThreshold: mass.warnThreshold,
-                        massBatchSize: mass.batchSize,
-                        massBatchIntervalSeconds: mass.intervalSeconds,
-                      });
-                    return (
-                      <div className="space-y-2 pt-1">
-                        <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-slate-300">
-                          <UsersRound className="w-3.5 h-3.5 text-sky-400" />
-                          <span>Envio em massa</span>
-                        </div>
-                        <label className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={mass.warnEnabled}
-                            onChange={(e) => setMass({ massWarnEnabled: e.target.checked })}
-                            className="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 bg-slate-900 border-slate-700"
-                          />
-                          <span>Avisar antes de enviar para mais de</span>
-                          <input
-                            type="number"
-                            min={MASS_SEND_LIMITS.warnThreshold.min}
-                            max={MASS_SEND_LIMITS.warnThreshold.max}
-                            value={raw(formData.sending?.massWarnThreshold, mass.warnThreshold)}
-                            onBlur={normalize}
-                            disabled={!mass.warnEnabled}
-                            onChange={(e) => setMass({ massWarnThreshold: Number(e.target.value) })}
-                            className={`${numberInput} disabled:opacity-50`}
-                          />
-                          <span>destinatários</span>
-                        </label>
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
-                          <span>Ao enviar em lotes:</span>
-                          <input
-                            type="number"
-                            min={MASS_SEND_LIMITS.batchSize.min}
-                            max={MASS_SEND_LIMITS.batchSize.max}
-                            value={raw(formData.sending?.massBatchSize, mass.batchSize)}
-                            onBlur={normalize}
-                            onChange={(e) => setMass({ massBatchSize: Number(e.target.value) })}
-                            className={numberInput}
-                          />
-                          <span>destinatários por lote, um lote a cada</span>
-                          <input
-                            type="number"
-                            min={MASS_SEND_LIMITS.intervalSeconds.min}
-                            max={MASS_SEND_LIMITS.intervalSeconds.max}
-                            value={raw(formData.sending?.massBatchIntervalSeconds, mass.intervalSeconds)}
-                            onBlur={normalize}
-                            onChange={(e) => setMass({ massBatchIntervalSeconds: Number(e.target.value) })}
-                            className={numberInput}
-                          />
-                          <span>segundos</span>
-                        </div>
-                        <p className="text-[10px] text-slate-500 leading-snug">
-                          Os provedores limitam quantos destinatários uma mensagem pode ter e quantos e-mails a conta envia por dia.
-                          O aviso aparece antes do envio e deixa escolher enviar em lotes: cada lote é uma mensagem separada, que
-                          fica na Caixa de Saída até sair (excluir o lote cancela). Use CCO para ninguém ver os endereços dos outros.
-                        </p>
-
-                        {/* Limite de envio de cada conta (por dia e por hora) */}
-                        <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer pt-1">
-                          <input
-                            type="checkbox"
-                            checked={formData.sending?.limitsEnabled ?? true}
-                            onChange={(e) => setMass({ limitsEnabled: e.target.checked })}
-                            className="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 bg-slate-900 border-slate-700"
-                          />
-                          <span>Respeitar o limite de envio de cada conta (os lotes que passarem do limite esperam a vez)</span>
-                        </label>
-                        {(formData.sending?.limitsEnabled ?? true) && (
-                          <div className="space-y-1.5">
-                            {(formData.accounts && formData.accounts.length > 0 ? formData.accounts : [formData.account])
-                              .filter((acc) => acc?.email)
-                              .map((acc) => {
-                                const lim = accountLimits(acc, formData.sending);
-                                const usage = getSendUsage?.(acc.id);
-                                const override = formData.sending?.accountLimits?.[acc.id] || {};
-                                const setLimit = (key: 'perDay' | 'perHour', raw: string) => {
-                                  const next = { ...override };
-                                  if (raw.trim() === '') delete next[key];
-                                  else next[key] = Math.max(0, Math.round(Number(raw) || 0));
-                                  const all = { ...(formData.sending?.accountLimits || {}) };
-                                  if (Object.keys(next).length === 0) delete all[acc.id];
-                                  else all[acc.id] = next;
-                                  setMass({ accountLimits: all });
-                                };
-                                return (
-                                  <div key={acc.id} className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2 space-y-1">
-                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-300">
-                                      <span className="font-semibold text-slate-200 truncate max-w-[220px]" title={acc.email}>
-                                        {(acc.accountName || '').trim() || acc.email}
-                                      </span>
-                                      <span className="text-slate-500">· {lim.providerLabel}</span>
-                                      {usage && (
-                                        <span className="text-slate-400">
-                                          · últimas 24 h: {usage.lastDay} destinatário{usage.lastDay === 1 ? '' : 's'}
-                                          {lim.perHour ? ` · última hora: ${usage.lastHour}` : ''}
-                                        </span>
-                                      )}
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
-                                      <span>Por dia:</span>
-                                      <input
-                                        type="number"
-                                        min={1}
-                                        value={override.perDay ?? ''}
-                                        placeholder={String(accountLimits(acc).perDay)}
-                                        onChange={(e) => setLimit('perDay', e.target.value)}
-                                        className={`${numberInput} w-20`}
-                                        aria-label={`Limite por dia de ${acc.email}`}
-                                      />
-                                      <span>Por hora:</span>
-                                      <input
-                                        type="number"
-                                        min={0}
-                                        value={override.perHour ?? ''}
-                                        placeholder={accountLimits(acc).perHour ? String(accountLimits(acc).perHour) : 'sem'}
-                                        onChange={(e) => setLimit('perHour', e.target.value)}
-                                        className={`${numberInput} w-20`}
-                                        aria-label={`Limite por hora de ${acc.email}`}
-                                      />
-                                      <span className="text-slate-500">destinatários</span>
-                                      {lim.custom && (
-                                        <button
-                                          type="button"
-                                          onClick={() => { setLimit('perDay', ''); setLimit('perHour', ''); }}
-                                          className="text-[10px] font-semibold text-brand-300 hover:underline"
-                                        >
-                                          Usar a sugestão
-                                        </button>
-                                      )}
-                                    </div>
-                                    <p className="text-[10px] text-slate-500 leading-snug">
-                                      {lim.note}{' '}
-                                      {usage?.includesServer
-                                        ? 'Conta IMAP: a contagem inclui o que saiu pelo webmail, celular ou outro computador (pasta Enviados do servidor).'
-                                        : 'Conta POP3: a contagem só inclui o que foi enviado por este app, neste computador.'}
-                                    </p>
-                                  </div>
-                                );
-                              })}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-
-                  {/* Animação de Despacho */}
-                  <div className="space-y-2 pt-1">
-                    <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-slate-300">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                      <span>Animação de Despacho</span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {OUTGOING_ANIMATIONS.map((opt) => {
-                        const selectedAnimation = normalizeOutgoingAnimation(formData.sending?.outgoingAnimation);
-                        const isSelected = selectedAnimation === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() =>
-                              setFormData({
-                                ...formData,
-                                sending: {
-                                  ...formData.sending,
-                                  undoSendSeconds: formData.sending?.undoSendSeconds ?? 8,
-                                  outgoingAnimation: opt.id,
-                                },
-                              })
-                            }
-                            className={`text-left px-3 py-2 rounded-xl border text-xs flex items-start justify-between gap-2 transition-colors ${
-                              isSelected
-                                ? 'bg-brand-600/20 text-brand-200 border-brand-500/50'
-                                : 'bg-slate-900/70 hover:bg-slate-800/80 text-slate-300 border-slate-800'
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <span className="font-semibold block">{opt.name}</span>
-                              <span className="text-[10px] text-slate-400 block mt-0.5 leading-snug">
-                                {opt.description}
-                              </span>
-                            </div>
-                            {isSelected && <Check className="w-3.5 h-3.5 text-brand-400 shrink-0 mt-0.5" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center space-x-3 text-[11px] text-slate-300">
-                    <label className="flex items-center space-x-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={formData.drafts?.autoSaveEnabled ?? true}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            drafts: {
-                              autoSaveMinutes: formData.drafts?.autoSaveMinutes ?? 3,
-                              autoSaveEnabled: e.target.checked,
-                            },
-                          })
-                        }
-                        className="rounded bg-slate-950 border-slate-700 text-brand-600 focus:ring-brand-500"
-                      />
-                      <span>Guardar rascunho da mensagem em edição a cada</span>
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={60}
-                      disabled={!(formData.drafts?.autoSaveEnabled ?? true)}
-                      value={formData.drafts?.autoSaveMinutes ?? 3}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          drafts: {
-                            autoSaveEnabled: formData.drafts?.autoSaveEnabled ?? true,
-                            autoSaveMinutes: Math.min(60, Math.max(1, Number(e.target.value) || 1)),
-                          },
-                        })
-                      }
-                      className="w-14 bg-slate-900 border border-slate-800 rounded px-2 py-1 text-center text-slate-200 font-mono disabled:opacity-50"
-                    />
-                    <span>minutos</span>
-                  </div>
-
                   <div className="p-3 bg-slate-900/70 border border-slate-800/80 rounded-xl space-y-1.5 text-[11px] text-slate-400">
                     <div className="font-semibold text-slate-200">Cópias e Pastas ({(formData.account.incomingServer.protocol || 'imap').toUpperCase()})</div>
                     <div>
@@ -2101,15 +1873,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     : [{ id: 'sig-default', name: 'Sem título', defaultAccountId: '', html: '' }]
                 }
                 accounts={formData.accounts?.length ? formData.accounts : [formData.account]}
-                attachVCard={Boolean(formData.account.attachVCard)}
+                askBeforeDeleteSignature={
+                  formData.notifications?.confirmations?.askBeforeDeleteSignature ?? true
+                }
+                spellCheckEnabled={quickRepliesSpellCheck}
                 onChangeSignatures={(nextSignatures) =>
                   setFormData({ ...formData, signatures: nextSignatures })
-                }
-                onToggleAttachVCard={(checked) =>
-                  setFormData({
-                    ...formData,
-                    account: { ...formData.account, attachVCard: checked },
-                  })
                 }
               />
             )}
@@ -2146,6 +1915,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               quickReplyInputRefs.current[idx] = el;
                             }}
                             type="text"
+                            spellCheck={quickRepliesSpellCheck}
                             readOnly={!isEditing}
                             value={snip.content}
                             onChange={(e) => {
@@ -2216,6 +1986,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <div className="pl-7 pr-2 pt-1.5 border-t border-slate-800/70 grid grid-cols-1 sm:grid-cols-3 gap-2">
                             <input
                               type="text"
+                              spellCheck={quickRepliesSpellCheck}
                               value={snip.title}
                               onChange={(e) => {
                                 const updated = [...quickSnippetsList];
@@ -2238,6 +2009,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             />
                             <input
                               type="text"
+                              spellCheck={quickRepliesSpellCheck}
                               value={snip.subject || ''}
                               onChange={(e) => {
                                 const updated = [...quickSnippetsList];
@@ -2269,6 +2041,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                     <input
                       type="text"
+                      spellCheck={quickRepliesSpellCheck}
                       value={newQuickReplyTitle}
                       onChange={(e) => setNewQuickReplyTitle(e.target.value)}
                       placeholder="Título (opcional, ex: Aprovação)"
@@ -2276,6 +2049,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     />
                     <input
                       type="text"
+                      spellCheck={quickRepliesSpellCheck}
                       value={newQuickReplyInput}
                       onChange={(e) => setNewQuickReplyInput(e.target.value)}
                       onKeyDown={(e) => {
@@ -2321,21 +2095,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end pt-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const saved = QuickRepliesService.saveSnippets(quickSnippetsList);
-                      setQuickSnippetsList(saved);
-                      setEditingQuickReplyIdx(null);
-                      setSavedSuccess(true);
-                      setTimeout(() => setSavedSuccess(false), 3000);
-                    }}
-                    className="flex items-center space-x-1.5 px-4 py-2 bg-brand-600 hover:bg-brand-500 text-white rounded-xl text-xs font-semibold shadow-md shadow-brand-600/20 transition-all"
-                  >
-                    <Save className="w-3.5 h-3.5" />
-                    <span>Salvar Respostas</span>
-                  </button>
+                <div className="text-[11px] text-slate-400 pt-1 text-right">
+                  Clique em &quot;Salvar Alterações&quot; no rodapé para gravar suas respostas rápidas.
                 </div>
               </div>
             )}
@@ -2400,7 +2161,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="space-y-4">
                 <div>
                   <h3 className="text-sm font-bold text-white mb-1">
-                    Aparência, Sons & Assistente Virtual
+                    Aparência &amp; Assistente Virtual
                   </h3>
                   <p className="text-xs text-slate-400">
                     Faça ajuste ou escolha um tema para aplicar instantaneamente em toda a interface do gerenciador.
@@ -2475,6 +2236,49 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       }`}
                     />
                   </button>
+                </div>
+
+                {/* Animação de Despacho */}
+                <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2.5">
+                  <div className="flex items-center space-x-1.5 text-xs font-semibold text-white">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Animação de Despacho</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {OUTGOING_ANIMATIONS.map((opt) => {
+                      const selectedAnimation = normalizeOutgoingAnimation(formData.sending?.outgoingAnimation);
+                      const isSelected = selectedAnimation === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            setFormData({
+                              ...formData,
+                              sending: {
+                                ...formData.sending,
+                                undoSendSeconds: formData.sending?.undoSendSeconds ?? 8,
+                                outgoingAnimation: opt.id,
+                              },
+                            })
+                          }
+                          className={`text-left px-3 py-2 rounded-xl border text-xs flex items-start justify-between gap-2 transition-colors ${
+                            isSelected
+                              ? 'bg-brand-600/20 text-brand-200 border-brand-500/50'
+                              : 'bg-slate-900/70 hover:bg-slate-800/80 text-slate-300 border-slate-800'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <span className="font-semibold block">{opt.name}</span>
+                            <span className="text-[10px] text-slate-400 block mt-0.5 leading-snug">
+                              {opt.description}
+                            </span>
+                          </div>
+                          {isSelected && <Check className="w-3.5 h-3.5 text-brand-400 shrink-0 mt-0.5" />}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* Astro — Assistente Virtual: mostrar nos e-mails, pendências, limpeza, VIP e resumo do dia (um só cartão) */}
@@ -2669,17 +2473,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             )}
 
-            {/* ================= TAB: CORRETOR ORTOGRÁFICO ================= */}
-            {activeTab === 'spellcheck' && (
-              <SpellcheckSettingsPanel
-                spellcheck={formData.spellcheck}
-                onChangeSpellcheck={(nextSpellcheck) =>
-                  setFormData({ ...formData, spellcheck: nextSpellcheck })
-                }
-              />
+            {/* ================= TAB: REDAÇÃO & ENVIO ================= */}
+            {activeTab === 'composeSending' && (
+              <div className="space-y-6">
+                <ComposeSendingSettingsPanel
+                  sending={formData.sending}
+                  drafts={formData.drafts}
+                  accounts={formData.accounts || [formData.account]}
+                  activeAccount={formData.account}
+                  getSendUsage={getSendUsage}
+                  onChangeSending={(nextSending) =>
+                    setFormData({ ...formData, sending: nextSending })
+                  }
+                  onChangeDrafts={(nextDrafts) =>
+                    setFormData({ ...formData, drafts: nextDrafts })
+                  }
+                />
+                <div className="pt-4 border-t border-slate-800/80">
+                  <SpellcheckSettingsPanel
+                    spellcheck={formData.spellcheck}
+                    onChangeSpellcheck={(nextSpellcheck) =>
+                      setFormData({ ...formData, spellcheck: nextSpellcheck })
+                    }
+                  />
+                </div>
+              </div>
             )}
 
-            {/* ================= TAB: BACKUP ================= */}
+            {/* ================= TAB: BACKUP & MIGRAÇÃO ================= */}
             {activeTab === 'backup' && (
               <BackupSettingsPanel
                 backup={formData.backup}
@@ -2690,6 +2511,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 activeAccountId={formData.activeAccountId}
                 onStartBackgroundImport={onStartBackgroundImport}
                 isAccountImporting={isAccountImporting}
+                emails={emails}
+                settingsSnapshot={formData}
+                onImportSettingsData={(imported) => {
+                  setFormData(imported);
+                  onSaveSettings(imported);
+                }}
                 onRestoredData={({ settings: restoredSettings, emails: restoredEmails }) => {
                   if (restoredSettings) {
                     setFormData(restoredSettings);
@@ -2741,283 +2568,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* ================= TAB: SINCRONIZAÇÃO & REDE (dashboard de equipe) ================= */}
             {activeTab === 'network' && <NetworkSyncPanel />}
-
-            {/* ================= TAB: IMPORTAR / EXPORTAR ================= */}
-            {activeTab === 'importExport' && (() => {
-              const accountEmails = emails.filter(
-                (e) => !e.accountId || e.accountId === formData.account.id
-              );
-              const exportList = accountEmails.length > 0 ? accountEmails : emails;
-
-              const handleExportArchive = async () => {
-                if (!window.electronAPI?.exportMailArchive) return;
-                setImportExportBusy(true);
-                setImportExportStatus(null);
-                try {
-                  const res = await window.electronAPI.exportMailArchive(
-                    exportList,
-                    formData.account.email
-                  );
-                  if (res.canceled) return;
-                  if (res.success) {
-                    setImportExportStatus({
-                      type: 'success',
-                      text: `Backup de ${res.count ?? exportList.length} mensagem(ns) exportado para: ${res.filePath}`,
-                    });
-                  } else {
-                    setImportExportStatus({
-                      type: 'error',
-                      text: res.error || 'Falha ao exportar arquivo de e-mails.',
-                    });
-                  }
-                } catch (err: any) {
-                  setImportExportStatus({
-                    type: 'error',
-                    text: err?.message || 'Erro inesperado ao exportar.',
-                  });
-                } finally {
-                  setImportExportBusy(false);
-                }
-              };
-
-              const handleExportBatchEml = async () => {
-                if (!window.electronAPI?.exportBatchToEml) return;
-                setImportExportBusy(true);
-                setImportExportStatus(null);
-                try {
-                  const res = await window.electronAPI.exportBatchToEml(exportList);
-                  if (res.success) {
-                    setImportExportStatus({
-                      type: 'success',
-                      text: `${res.count} mensagem(ns) exportada(s) em formato .EML para: ${res.directory}`,
-                    });
-                  } else if (res.error && !res.error.toLowerCase().includes('cancel')) {
-                    setImportExportStatus({
-                      type: 'error',
-                      text: res.error,
-                    });
-                  }
-                } catch (err: any) {
-                  setImportExportStatus({
-                    type: 'error',
-                    text: err?.message || 'Erro ao exportar lote .EML.',
-                  });
-                } finally {
-                  setImportExportBusy(false);
-                }
-              };
-
-              const handleImportEmails = async () => {
-                if (!window.electronAPI?.importEmailsFromFile) return;
-                setImportExportBusy(true);
-                setImportExportStatus(null);
-                try {
-                  const res = await window.electronAPI.importEmailsFromFile(formData.account.id);
-                  if (res.canceled) return;
-                  if (res.success && res.emails.length > 0) {
-                    onImportEmails?.(res.emails);
-                    setImportExportStatus({
-                      type: 'success',
-                      text: `${res.count} mensagem(ns) importada(s) para a conta ${formData.account.email}.`,
-                    });
-                  } else if (res.success) {
-                    setImportExportStatus({
-                      type: 'error',
-                      text: 'Nenhuma mensagem válida encontrada no arquivo selecionado.',
-                    });
-                  } else {
-                    setImportExportStatus({
-                      type: 'error',
-                      text: res.error || 'Falha ao importar mensagens.',
-                    });
-                  }
-                } catch (err: any) {
-                  setImportExportStatus({
-                    type: 'error',
-                    text: err?.message || 'Erro ao importar e-mails.',
-                  });
-                } finally {
-                  setImportExportBusy(false);
-                }
-              };
-
-              const handleExportSettings = async () => {
-                if (!window.electronAPI?.exportSettingsFile) return;
-                setImportExportBusy(true);
-                setImportExportStatus(null);
-                try {
-                  const res = await window.electronAPI.exportSettingsFile(formData);
-                  if (res.canceled) return;
-                  if (res.success) {
-                    setImportExportStatus({
-                      type: 'success',
-                      text: `Configurações exportadas com sucesso para: ${res.filePath}`,
-                    });
-                  } else {
-                    setImportExportStatus({
-                      type: 'error',
-                      text: res.error || 'Falha ao exportar configurações.',
-                    });
-                  }
-                } catch (err: any) {
-                  setImportExportStatus({
-                    type: 'error',
-                    text: err?.message || 'Erro ao exportar configurações.',
-                  });
-                } finally {
-                  setImportExportBusy(false);
-                }
-              };
-
-              const handleImportSettings = async () => {
-                if (!window.electronAPI?.importSettingsFile) return;
-                setImportExportBusy(true);
-                setImportExportStatus(null);
-                try {
-                  const res = await window.electronAPI.importSettingsFile();
-                  if (res.canceled) return;
-                  if (res.success && res.settings) {
-                    const imported = res.settings as AppSettings;
-                    setFormData(imported);
-                    onSaveSettings(imported);
-                    setImportExportStatus({
-                      type: 'success',
-                      text: `Configurações restauradas de: ${res.filePath}`,
-                    });
-                  } else {
-                    setImportExportStatus({
-                      type: 'error',
-                      text: res.error || 'Arquivo de configurações inválido.',
-                    });
-                  }
-                } catch (err: any) {
-                  setImportExportStatus({
-                    type: 'error',
-                    text: err?.message || 'Erro ao importar configurações.',
-                  });
-                } finally {
-                  setImportExportBusy(false);
-                }
-              };
-
-              return (
-                <div className="space-y-5">
-                  <div className="flex items-start space-x-3">
-                    <div className="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center shrink-0">
-                      <ArrowLeftRight className="w-5 h-5 text-sky-400" />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-white mb-0.5">
-                        Importar / Exportar
-                      </h3>
-                      <p className="text-xs text-slate-400">
-                        Importar ou exportar arquivos de e-mails (.MBOX, .PST, .EML) e configurações de contas.
-                      </p>
-                    </div>
-                  </div>
-
-                  {importExportStatus && (
-                    <div
-                      className={`p-3 rounded-xl text-xs border ${
-                        importExportStatus.type === 'success'
-                          ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
-                          : 'bg-rose-500/10 text-rose-300 border-rose-500/30'
-                      }`}
-                    >
-                      {importExportStatus.text}
-                    </div>
-                  )}
-
-                  {/* Seção 1: Mensagens & Backup */}
-                  <div className="p-4 bg-slate-950/70 border border-slate-800/80 rounded-xl space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="text-xs font-bold text-white">Arquivos de E-mail e Backup</div>
-                        <div className="text-[11px] text-slate-400">
-                          Conta selecionada:{' '}
-                          <span className="font-mono text-slate-200">{formData.account.email}</span> (
-                          {exportList.length} mensagem(ns) carregada(s))
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => window.electronAPI?.openLocalStorageFolder?.(formData.account.email)}
-                        className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 rounded-lg text-[11px] font-semibold transition-colors"
-                      >
-                        Abrir Pasta .PST
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-                      <button
-                        type="button"
-                        disabled={importExportBusy}
-                        onClick={handleExportArchive}
-                        className="flex items-center justify-center space-x-2 px-3 py-2.5 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition-colors"
-                      >
-                        <Download className="w-4 h-4 shrink-0" />
-                        <span>Exportar .MBOX / .PST</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={importExportBusy}
-                        onClick={handleExportBatchEml}
-                        className="flex items-center justify-center space-x-2 px-3 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold transition-colors"
-                      >
-                        <Download className="w-4 h-4 text-brand-400 shrink-0" />
-                        <span>Exportar Lote .EML</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={importExportBusy}
-                        onClick={handleImportEmails}
-                        className="flex items-center justify-center space-x-2 px-3 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold transition-colors"
-                      >
-                        <Upload className="w-4 h-4 text-emerald-400 shrink-0" />
-                        <span>Importar E-mails</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Seção 2: Configurações */}
-                  <div className="p-4 bg-slate-950/70 border border-slate-800/80 rounded-xl space-y-3">
-                    <div className="flex items-center space-x-2">
-                      <FileJson className="w-4 h-4 text-amber-400" />
-                      <div>
-                        <div className="text-xs font-bold text-white">Configurações de Contas & Preferências</div>
-                        <div className="text-[11px] text-slate-400">
-                          Exporte ou restaure todas as contas, assinaturas e ajustes em arquivo .JSON.
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                      <button
-                        type="button"
-                        disabled={importExportBusy}
-                        onClick={handleExportSettings}
-                        className="flex items-center justify-center space-x-2 px-3 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold transition-colors"
-                      >
-                        <Download className="w-4 h-4 text-amber-400 shrink-0" />
-                        <span>Exportar Configurações (.JSON)</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={importExportBusy}
-                        onClick={handleImportSettings}
-                        className="flex items-center justify-center space-x-2 px-3 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold transition-colors"
-                      >
-                        <Upload className="w-4 h-4 text-sky-400 shrink-0" />
-                        <span>Importar Configurações (.JSON)</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
           </div>
         </div>
 
@@ -3025,7 +2575,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="px-6 py-3.5 bg-slate-950 border-t border-slate-800 flex items-center justify-between shrink-0">
           <div className="flex items-center space-x-2 text-[11px] text-slate-500">
             <Lock className="w-3.5 h-3.5 text-slate-500" />
-            <span>Configurações salvas localmente com criptografia segura.</span>
+            <span>
+              {(['motivational', 'storage', 'network', 'version', 'support'] as const).includes(
+                activeTab as 'motivational' | 'storage' | 'network' | 'version' | 'support'
+              )
+                ? 'Alterações desta aba são aplicadas automaticamente.'
+                : 'Configurações salvas localmente com criptografia segura.'}
+            </span>
           </div>
 
           <div className="flex items-center space-x-3">

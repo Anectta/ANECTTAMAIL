@@ -79,7 +79,7 @@ export const NetworkSyncPanel: React.FC = () => {
         <div>
           <h3 className="text-sm font-bold text-white mb-1 flex items-center space-x-2">
             <Network className="w-4 h-4 text-brand-400" />
-            <span>Sincronização &amp; Rede (Dashboard de equipe)</span>
+            <span>Dashboard de Equipe (TI / Rede Local)</span>
           </h3>
           <p className="text-xs text-slate-400">
             Recurso opcional para empresas que querem que o gestor acompanhe os números da equipe. Desligado, o Dashboard é só
@@ -199,7 +199,7 @@ export const NetworkSyncPanel: React.FC = () => {
       <div>
         <h3 className="text-sm font-bold text-white mb-1 flex items-center space-x-2">
           <Network className="w-4 h-4 text-brand-400" />
-          <span>Sincronização &amp; Rede (Dashboard de equipe)</span>
+          <span>Dashboard de Equipe (TI / Rede Local)</span>
         </h3>
         <p className="text-xs text-slate-400">
           Envia os números do Dashboard deste computador para uma pasta compartilhada na rede da empresa, para o gestor ver a

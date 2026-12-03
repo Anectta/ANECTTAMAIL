@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Volume2, VolumeX } from 'lucide-react';
+import { Check } from 'lucide-react';
 import {
   AVAILABLE_SKINS,
   SkinDefinition,
   SkinSection,
   themeService,
 } from '../services/themeService';
-import { soundService } from '../services/soundService';
 
 export const SkinGalleryPanel: React.FC = () => {
   const [activeSkin, setActiveSkin] = useState<SkinDefinition>(() =>
@@ -15,10 +14,6 @@ export const SkinGalleryPanel: React.FC = () => {
   const [activeTab, setActiveTab] = useState<SkinSection>(() =>
     themeService.getActiveSkin().section
   );
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
-    soundService.isEnabled()
-  );
-  const [volume, setVolume] = useState<number>(() => soundService.getVolume());
 
   useEffect(() => {
     const handleSkinChange = (e: Event) => {
@@ -36,19 +31,6 @@ export const SkinGalleryPanel: React.FC = () => {
   const handleSelectSkin = (skin: SkinDefinition) => {
     themeService.setSkin(skin.id, true);
     setActiveSkin(skin);
-  };
-
-  const handleToggleSound = () => {
-    const next = !soundEnabled;
-    setSoundEnabled(next);
-    soundService.setEnabled(next);
-    if (next) soundService.play('pop');
-  };
-
-  const handleVolumeChange = (newVol: number) => {
-    setVolume(newVol);
-    soundService.setVolume(newVol);
-    soundService.play('click');
   };
 
   const lightSkins = AVAILABLE_SKINS.filter((s) => s.section === 'light');
@@ -279,57 +261,6 @@ export const SkinGalleryPanel: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      {/* Audio Synthesizer Controls */}
-      <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-900/50 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center space-x-3">
-          <button
-            type="button"
-            onClick={handleToggleSound}
-            className={`p-2 rounded-xl border transition-all ${
-              soundEnabled
-                ? 'border-brand-500/40 bg-brand-500/10 text-brand-400 shadow-sm'
-                : 'border-slate-800 bg-slate-950/60 text-slate-500'
-            }`}
-            title={soundEnabled ? 'Silenciar efeitos' : 'Ativar efeitos sonoros'}
-          >
-            {soundEnabled ? (
-              <Volume2 className="w-4 h-4" />
-            ) : (
-              <VolumeX className="w-4 h-4" />
-            )}
-          </button>
-          <div>
-            <h4 className="text-xs font-bold text-white flex items-center space-x-1.5">
-              <span>Efeitos Sonoros dos Temas</span>
-            </h4>
-            <p className="text-[11px] text-slate-400">
-              Cliques, envios e alertas sincronizados com o tema ativo
-            </p>
-          </div>
-        </div>
-
-        {soundEnabled && (
-          <div className="flex items-center space-x-2">
-            <input
-              type="range"
-              min="0.05"
-              max="1"
-              step="0.05"
-              value={volume}
-              onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
-              className="w-24 accent-brand-500 cursor-pointer"
-            />
-            <button
-              type="button"
-              onClick={() => soundService.play('receive')}
-              className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-[10px] font-semibold"
-            >
-              Ouvir
-            </button>
-          </div>
-        )}
-      </div>
-
       {/* Abas de Temas: Claros e Escuros */}
       <div className="space-y-3">
         <div className="flex items-center space-x-1 bg-slate-900/60 p-1 rounded-xl border border-slate-800 w-fit">

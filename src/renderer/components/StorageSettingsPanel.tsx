@@ -5,7 +5,6 @@ import {
   FolderOpen,
   HardDrive,
   Loader2,
-  Network,
   RefreshCw,
   RotateCcw,
 } from 'lucide-react';
@@ -79,8 +78,8 @@ export const StorageSettingsPanel: React.FC = () => {
     <div className="space-y-5">
       <div>
         <h3 className="text-sm font-bold text-white mb-1 flex items-center space-x-2">
-          <Network className="w-4 h-4 text-brand-400" />
-          <span>Armazenamento em Rede & Banco de Dados</span>
+          <HardDrive className="w-4 h-4 text-brand-400" />
+          <span>Armazenamento &amp; Banco de Dados</span>
         </h3>
         <p className="text-xs text-slate-400">
           Defina onde o cache de mensagens, anexos e modelos serão armazenados (pasta local, unidade mapeada ou caminho de rede UNC).

@@ -4,9 +4,7 @@ import {
   ShieldCheck,
   EyeOff,
   UserX,
-  Send,
   ImageOff,
-  Activity,
   UserCircle2,
   Plus,
   Trash2,
@@ -300,11 +298,15 @@ export const PrivacyCenterPanel: React.FC<PrivacyCenterPanelProps> = ({
     }
   };
 
-  const privacyMode = security.privacyMode ?? true;
   const blockTrackingPixels = security.blockTrackingPixels ?? true;
   const blockBlockedSenders = security.blockBlockedSenders ?? true;
-  const trackSentEmails = security.trackSentEmails ?? false;
-  const shareDiagnostics = security.shareDiagnostics ?? false;
+  const phishingProtection = security.phishingProtection ?? true;
+  const confirmExternalLinks = security.confirmExternalLinks ?? true;
+  const shieldActive =
+    blockTrackingPixels &&
+    blockBlockedSenders &&
+    phishingProtection &&
+    confirmExternalLinks;
   const downloadExternalAvatars = security.downloadExternalAvatars ?? true;
   const blockedSenders = security.blockedSenders ?? [];
 
@@ -312,18 +314,26 @@ export const PrivacyCenterPanel: React.FC<PrivacyCenterPanelProps> = ({
     key: K,
     value: SecuritySettings[K]
   ) => {
-    onChangeSecurity({
+    const nextSec: SecuritySettings = {
       ...security,
       [key]: value,
-    });
+    };
+    nextSec.privacyMode =
+      (nextSec.blockTrackingPixels ?? true) &&
+      (nextSec.blockBlockedSenders ?? true) &&
+      (nextSec.phishingProtection ?? true) &&
+      (nextSec.confirmExternalLinks ?? true);
+    onChangeSecurity(nextSec);
   };
 
   const handleTogglePrivacyMode = (enabled: boolean) => {
     onChangeSecurity({
       ...security,
       privacyMode: enabled,
-      blockTrackingPixels: enabled ? true : security.blockTrackingPixels,
-      blockBlockedSenders: enabled ? true : security.blockBlockedSenders,
+      blockTrackingPixels: enabled,
+      blockBlockedSenders: enabled,
+      phishingProtection: enabled,
+      confirmExternalLinks: enabled,
     });
   };
 
@@ -413,7 +423,7 @@ export const PrivacyCenterPanel: React.FC<PrivacyCenterPanelProps> = ({
             </div>
           </div>
           <ToggleSwitch
-            checked={privacyMode}
+            checked={shieldActive}
             onChange={(next) => handleTogglePrivacyMode(next)}
             activeColor="bg-emerald-500"
           />
@@ -471,7 +481,7 @@ export const PrivacyCenterPanel: React.FC<PrivacyCenterPanelProps> = ({
               </div>
             </div>
             <ToggleSwitch
-              checked={security.phishingProtection ?? true}
+              checked={phishingProtection}
               onChange={(next) => updateField('phishingProtection', next)}
               activeColor="bg-brand-600"
             />
@@ -488,27 +498,8 @@ export const PrivacyCenterPanel: React.FC<PrivacyCenterPanelProps> = ({
               </div>
             </div>
             <ToggleSwitch
-              checked={security.confirmExternalLinks ?? true}
+              checked={confirmExternalLinks}
               onChange={(next) => updateField('confirmExternalLinks', next)}
-              activeColor="bg-brand-600"
-            />
-          </div>
-
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-start space-x-2.5">
-              <Send className="w-3.5 h-3.5 text-indigo-400 mt-0.5 shrink-0" />
-              <div>
-                <span className="text-xs text-slate-200 block font-medium">
-                  Solicitar confirmação de leitura ao enviar
-                </span>
-                <span className="text-[10px] text-slate-500">
-                  Inclui cabeçalho de notificação de leitura nos e-mails enviados quando suportado pelo servidor.
-                </span>
-              </div>
-            </div>
-            <ToggleSwitch
-              checked={trackSentEmails}
-              onChange={(next) => updateField('trackSentEmails', next)}
               activeColor="bg-brand-600"
             />
           </div>
@@ -536,29 +527,10 @@ export const PrivacyCenterPanel: React.FC<PrivacyCenterPanelProps> = ({
         </div>
       </div>
 
-      {/* Card 2: Compartilhamento de Dados & Avatares */}
+      {/* Card 2: Avatares de Remetentes */}
       <div className="p-4 bg-slate-950/80 border border-slate-800 rounded-xl space-y-3">
         <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-          Compartilhamento de Dados & Avatares
-        </div>
-
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-start space-x-2.5">
-            <Activity className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
-            <div>
-              <span className="text-xs text-slate-200 block font-medium">
-                Diagnóstico local de desempenho e falhas
-              </span>
-              <span className="text-[10px] text-slate-500">
-                Registra métricas técnicas locais para diagnóstico sem coletar conteúdo de e-mails.
-              </span>
-            </div>
-          </div>
-          <ToggleSwitch
-            checked={shareDiagnostics}
-            onChange={(next) => updateField('shareDiagnostics', next)}
-            activeColor="bg-brand-600"
-          />
+          Avatares de Remetentes
         </div>
 
         <div className="flex items-center justify-between gap-3">
@@ -983,6 +955,42 @@ export const PrivacyCenterPanel: React.FC<PrivacyCenterPanelProps> = ({
           >
             Importar Certificado Público
           </button>
+
+          {smimeStore.contactCerts.length > 0 && (
+            <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
+              {smimeStore.contactCerts.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-950/90 border border-slate-800 text-[11px]"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-200 truncate">
+                      {c.commonName}{' '}
+                      <span className="text-slate-400 font-normal">&lt;{c.email}&gt;</span>
+                    </div>
+                    <div className="text-[10px] font-mono text-violet-400 truncate">
+                      FP: {c.fingerprint.slice(-16)} · Emissor: {c.issuer}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = {
+                        ...smimeStore,
+                        contactCerts: smimeStore.contactCerts.filter((x) => x.id !== c.id),
+                      };
+                      setSmimeStore(next);
+                      saveSmimeStore(next);
+                    }}
+                    className="p-1.5 rounded bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 shrink-0"
+                    title="Remover certificado público"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -1030,9 +1038,6 @@ export const PrivacyCenterPanel: React.FC<PrivacyCenterPanelProps> = ({
         />
       </div>
 
-      {/* Bloqueio do Anectta com PIN (desligado por padrão) */}
-      <AppLockSettings />
-
       {/* Remetentes confiáveis */}
       <div className="p-4 bg-slate-950/80 border border-slate-800 rounded-xl space-y-3">
         <div>
@@ -1073,6 +1078,9 @@ export const PrivacyCenterPanel: React.FC<PrivacyCenterPanelProps> = ({
           onOpen={() => setOpenSenderList('trusted')}
         />
       </div>
+
+      {/* Bloqueio do Anectta com PIN (desligado por padrão) */}
+      <AppLockSettings />
 
       <SenderListManager
         open={openSenderList === 'blocked'}

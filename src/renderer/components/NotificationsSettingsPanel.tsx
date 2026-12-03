@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Bell,
   Volume2,
+  VolumeX,
   CircleDot,
   ExternalLink,
   CheckCircle2,
@@ -14,11 +15,7 @@ import {
   NotificationSoundPreset,
   ConfirmationSettings,
   DEFAULT_CONFIRMATION_SETTINGS,
-  ConversationDeleteArchiveAction,
   JunkMoveAction,
-  DefaultFilterRulesApplyTarget,
-  DefaultRuleCreationMode,
-  RecipientVariableSubstitutionMode,
 } from '@/types/settings';
 import { soundService } from '../services/soundService';
 import { DEFAULT_QUIET_HOURS, isQuietNow } from '../utils/mailHygiene';
@@ -41,40 +38,25 @@ const ASK_BEFORE_ITEMS: Array<{
   key: keyof ConfirmationSettings;
   label: string;
 }> = [
-  { key: 'askBeforeDeleteFolder', label: 'Perguntar antes de excluir uma pasta' },
-  { key: 'askBeforeDragDropFolder', label: 'Perguntar antes de Arrastar & Soltar pasta' },
-  { key: 'askBeforeDeleteMessage', label: 'Perguntar antes de apagar uma mensagem' },
+  { key: 'askBeforeDeleteFolder', label: 'Apagar uma pasta' },
+  { key: 'askBeforeDragDropFolder', label: 'Mover uma pasta ao arrastar e soltar' },
+  { key: 'askBeforeDeleteMessage', label: 'Apagar uma mensagem' },
   {
     key: 'askBeforePermanentDeleteMessages',
-    label: 'Perguntar antes de apagar mensagens de uma vez por todas',
+    label: 'Apagar mensagens para sempre (sem passar pela Lixeira)',
   },
-  { key: 'askBeforeDeleteAppointment', label: 'Perguntar antes de excluir um compromisso' },
-  { key: 'askBeforeDeleteContact', label: 'Perguntar antes de excluir um contato' },
-  { key: 'askBeforeDeleteTask', label: 'Perguntar antes de excluir uma tarefa' },
-  { key: 'askBeforeDeleteNote', label: 'Perguntar antes de apagar nota' },
-  { key: 'askBeforeDeleteAttachment', label: 'Perguntar antes de apagar anexo' },
-  { key: 'askBeforeDeleteRule', label: 'Perguntar antes de apagar regra' },
-  { key: 'askBeforeDeleteQuickActions', label: 'Perguntar antes de apagar Comandos Rápidos' },
-  { key: 'askBeforeDeleteTextTemplate', label: 'Perguntar antes de apagar Modelo de Texto' },
-  { key: 'askBeforeDeleteSignature', label: 'Perguntar antes de apagar assinatura' },
-  { key: 'askBeforeDeleteTemplates', label: 'Perguntar antes de apagar modelos' },
-  { key: 'askBeforeEmptyTrash', label: 'Perguntar antes de esvaziar a Lixeira' },
-  { key: 'askBeforeApplyRuleOnMessages', label: 'Perguntar antes de aplicar uma regra em mensagens' },
-  {
-    key: 'askBeforeModifyMessageProperties',
-    label: 'Perguntar antes de modificar propriedades de mensagens',
-  },
-  {
-    key: 'askBeforeChangeMessageCategory',
-    label: 'Perguntar antes de mudar a categoria de mensagens',
-  },
+  { key: 'askBeforeDeleteAppointment', label: 'Apagar um compromisso' },
+  { key: 'askBeforeDeleteContact', label: 'Apagar um contato' },
+  { key: 'askBeforeDeleteTask', label: 'Apagar uma tarefa' },
+  { key: 'askBeforeDeleteAttachment', label: 'Apagar um anexo' },
+  { key: 'askBeforeDeleteRule', label: 'Apagar uma regra' },
+  { key: 'askBeforeDeleteQuickActions', label: 'Apagar comandos rápidos' },
+  { key: 'askBeforeDeleteSignature', label: 'Apagar uma assinatura' },
+  { key: 'askBeforeEmptyTrash', label: 'Esvaziar a Lixeira' },
+  { key: 'askBeforeApplyRuleOnMessages', label: 'Aplicar regras nas mensagens' },
   {
     key: 'askBeforeSendOnCtrlEnter',
-    label: 'Perguntar antes de enviar uma mensagem se Ctrl+Enter estiverem premidos',
-  },
-  {
-    key: 'askBeforeDeleteOperationalLogFile',
-    label: 'Perguntar antes de apagar arquivo de registros operacionais',
+    label: 'Enviar uma mensagem quando eu apertar Ctrl+Enter',
   },
 ];
 
@@ -83,6 +65,21 @@ export const NotificationsSettingsPanel: React.FC<NotificationsSettingsPanelProp
   onChangeNotifications,
 }) => {
   const [systemStatus, setSystemStatus] = useState<string | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => soundService.isEnabled());
+  const [soundVolume, setSoundVolume] = useState<number>(() => soundService.getVolume());
+
+  const handleToggleAppSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    soundService.setEnabled(next);
+    if (next) soundService.play('pop');
+  };
+
+  const handleSoundVolumeChange = (newVol: number) => {
+    setSoundVolume(newVol);
+    soundService.setVolume(newVol);
+    soundService.play('click');
+  };
 
   const confirmations: ConfirmationSettings = {
     ...DEFAULT_CONFIRMATION_SETTINGS,
@@ -163,6 +160,58 @@ export const NotificationsSettingsPanel: React.FC<NotificationsSettingsPanelProp
           />
         </label>
 
+        <div className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center space-x-3">
+            <button
+              type="button"
+              onClick={handleToggleAppSound}
+              className={`p-2 rounded-xl border transition-all ${
+                soundEnabled
+                  ? 'border-brand-500/40 bg-brand-500/10 text-brand-400 shadow-sm'
+                  : 'border-slate-800 bg-slate-900 text-slate-500'
+              }`}
+              title={soundEnabled ? 'Silenciar efeitos sonoros' : 'Ativar efeitos sonoros'}
+            >
+              {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+            <div>
+              <span className="text-xs font-semibold text-slate-200 block">
+                Efeitos sonoros e volume do aplicativo
+              </span>
+              <span className="text-[11px] text-slate-400">
+                Cliques, envios e alertas sincronizados com o tema ativo.
+              </span>
+            </div>
+          </div>
+
+          {soundEnabled ? (
+            <div className="flex items-center space-x-2">
+              <input
+                type="range"
+                min="0.05"
+                max="1"
+                step="0.05"
+                value={soundVolume}
+                onChange={(e) => handleSoundVolumeChange(parseFloat(e.target.value))}
+                className="w-24 accent-brand-500 cursor-pointer"
+                aria-label="Volume dos efeitos sonoros"
+              />
+              <span className="text-[10px] font-mono text-slate-400 w-8 text-right">
+                {Math.round(soundVolume * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => soundService.play('receive')}
+                className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-[10px] font-semibold"
+              >
+                Ouvir
+              </button>
+            </div>
+          ) : (
+            <span className="text-[11px] text-slate-500 font-medium">Silenciado</span>
+          )}
+        </div>
+
         <div className="pt-3 border-t border-slate-800/80 space-y-2">
           <div>
             <span className="text-xs font-semibold text-slate-200 block">
@@ -200,6 +249,11 @@ export const NotificationsSettingsPanel: React.FC<NotificationsSettingsPanelProp
               <span>Testar</span>
             </button>
           </div>
+          {!soundEnabled && notifications.notificationSound !== 'none' && (
+            <p className="text-[11px] text-amber-400">
+              Os efeitos sonoros do aplicativo estão silenciados acima.
+            </p>
+          )}
         </div>
       </div>
 
@@ -319,7 +373,7 @@ export const NotificationsSettingsPanel: React.FC<NotificationsSettingsPanelProp
           <div className="flex items-center space-x-2">
             <ShieldQuestion className="w-4 h-4 text-brand-400 shrink-0" />
             <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
-              Confirmações de Ações
+              Avisar antes de:
             </span>
           </div>
           <div className="flex items-center space-x-2">
@@ -379,7 +433,7 @@ export const NotificationsSettingsPanel: React.FC<NotificationsSettingsPanelProp
         <div className="flex items-center space-x-2 pb-1 border-b border-slate-800/80">
           <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
           <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
-            Avisos e Alertas Inteligentes
+            Me avise quando:
           </span>
         </div>
 
@@ -391,21 +445,7 @@ export const NotificationsSettingsPanel: React.FC<NotificationsSettingsPanelProp
               onChange={(e) => updateConfirmation('warnIfBlankSubjectOnSend', e.target.checked)}
               className="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 bg-slate-900 border-slate-700 shrink-0"
             />
-            <span>Avisar-me se o assunto estiver em branco antes de enviar uma mensagem</span>
-          </label>
-
-          <label className="flex items-center space-x-2.5 text-xs text-slate-200 hover:text-white cursor-pointer">
-            <input
-              type="checkbox"
-              checked={confirmations.warnOnGroupHeaderSelectedForProcessing}
-              onChange={(e) =>
-                updateConfirmation('warnOnGroupHeaderSelectedForProcessing', e.target.checked)
-              }
-              className="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 bg-slate-900 border-slate-700 shrink-0"
-            />
-            <span>
-              Avisar quando cabeçalho de grupo for selecionado em listas de dados para processamento específico
-            </span>
+            <span>Eu tentar enviar uma mensagem sem assunto</span>
           </label>
 
           <label className="flex items-center space-x-2.5 text-xs text-slate-200 hover:text-white cursor-pointer">
@@ -418,7 +458,7 @@ export const NotificationsSettingsPanel: React.FC<NotificationsSettingsPanelProp
               className="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 bg-slate-900 border-slate-700 shrink-0"
             />
             <span>
-              Avisar quando encaminhar ou responder uma mensagem que contenha texto descriptografado
+              Eu responder ou encaminhar uma mensagem que teve o conteúdo descriptografado
             </span>
           </label>
 
@@ -432,7 +472,7 @@ export const NotificationsSettingsPanel: React.FC<NotificationsSettingsPanelProp
                 }
                 className="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 bg-slate-900 border-slate-700 shrink-0"
               />
-              <span>Avisar em tentativa de enviar mensagem maior que</span>
+              <span>A mensagem passar de</span>
             </label>
             <input
               type="number"
@@ -461,7 +501,7 @@ export const NotificationsSettingsPanel: React.FC<NotificationsSettingsPanelProp
               className="w-4 h-4 mt-0.5 rounded text-brand-600 focus:ring-brand-500 bg-slate-900 border-slate-700 shrink-0"
             />
             <span>
-              Avisar antes de se enviar mensagem sem anexo e se houver palavras semelhantes a "anexo" no conteúdo da mensagem
+              Eu escrever a palavra "anexo" (ou parecida), mas esquecer de anexar um arquivo
             </span>
           </label>
 
@@ -472,44 +512,24 @@ export const NotificationsSettingsPanel: React.FC<NotificationsSettingsPanelProp
               onChange={(e) => updateConfirmation('notifyOnGmailRateLimit', e.target.checked)}
               className="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 bg-slate-900 border-slate-700 shrink-0"
             />
-            <span>Notificar quando for detectada limitação de taxa nas contas do Gmail</span>
+            <span>O Gmail limitar temporariamente o envio ou recebimento de mensagens</span>
           </label>
         </div>
       </div>
 
-      {/* Card 6: Comportamento Padrão em Ações (Dropdowns) */}
+      {/* Card 6: Como agir por padrão: (Dropdowns) */}
       <div className="p-4 bg-slate-950/80 border border-slate-800 rounded-xl space-y-3">
         <div className="flex items-center space-x-2 pb-1 border-b border-slate-800/80">
           <SlidersHorizontal className="w-4 h-4 text-brand-400 shrink-0" />
           <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
-            Comportamento Padrão em Ações
+            Como agir por padrão:
           </span>
         </div>
 
         <div className="space-y-3 pt-1">
           <div className="grid grid-cols-1 sm:grid-cols-2 items-center gap-2">
             <label className="text-xs text-slate-200">
-              Exclusão e arquivamento de mensagens em uma conversa:
-            </label>
-            <select
-              value={confirmations.conversationDeleteArchiveAction}
-              onChange={(e) =>
-                updateConfirmation(
-                  'conversationDeleteArchiveAction',
-                  e.target.value as ConversationDeleteArchiveAction
-                )
-              }
-              className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-brand-500"
-            >
-              <option value="always_ask">Sempre perguntar</option>
-              <option value="current_folder_only">Excluir apenas as mensagens da pasta atual</option>
-              <option value="all_messages">Excluir todas as mensagens</option>
-            </select>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 items-center gap-2">
-            <label className="text-xs text-slate-200">
-              Ação de mover para o Lixo eletrônico:
+              Ao marcar uma mensagem como Spam:
             </label>
             <select
               value={confirmations.junkMoveAction}
@@ -519,73 +539,13 @@ export const NotificationsSettingsPanel: React.FC<NotificationsSettingsPanelProp
               className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-brand-500"
             >
               <option value="always_ask">Sempre perguntar</option>
-              <option value="move_to_spam">Mover para Spam</option>
+              <option value="move_to_spam">Apenas mover para Spam</option>
               <option value="move_and_blacklist_email">
-                Mover sem perguntar e incluir na lista negra de e-mails
+                Mover para Spam e bloquear este remetente
               </option>
               <option value="move_and_blacklist_domain">
-                Mover para lá e incluir o domínio na lista negra
+                Mover para Spam e bloquear todo o domínio
               </option>
-            </select>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 items-center gap-2">
-            <label className="text-xs text-slate-200">
-              Aplicar as regras de filtro padrão:
-            </label>
-            <select
-              value={confirmations.defaultFilterRulesApplyTarget}
-              onChange={(e) =>
-                updateConfirmation(
-                  'defaultFilterRulesApplyTarget',
-                  e.target.value as DefaultFilterRulesApplyTarget
-                )
-              }
-              className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-brand-500"
-            >
-              <option value="always_ask">Sempre perguntar</option>
-              <option value="local_accounts">Em contas locais</option>
-              <option value="server">No servidor</option>
-            </select>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 items-center gap-2">
-            <label className="text-xs text-slate-200">
-              Criação de regra padrão:
-            </label>
-            <select
-              value={confirmations.defaultRuleCreationMode}
-              onChange={(e) =>
-                updateConfirmation(
-                  'defaultRuleCreationMode',
-                  e.target.value as DefaultRuleCreationMode
-                )
-              }
-              className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-brand-500"
-            >
-              <option value="always_ask">Sempre perguntar</option>
-              <option value="from_library">A partir da biblioteca de regras</option>
-              <option value="custom_rule">Regra personalizada</option>
-            </select>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 items-center gap-2">
-            <label className="text-xs text-slate-200">
-              Substituição das variáveis de destinatário antes do envio:
-            </label>
-            <select
-              value={confirmations.recipientVariableSubstitutionMode}
-              onChange={(e) =>
-                updateConfirmation(
-                  'recipientVariableSubstitutionMode',
-                  e.target.value as RecipientVariableSubstitutionMode
-                )
-              }
-              className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-brand-500"
-            >
-              <option value="always_ask">Sempre perguntar</option>
-              <option value="replace">Substituir</option>
-              <option value="do_not_replace">Não substituir</option>
             </select>
           </div>
         </div>

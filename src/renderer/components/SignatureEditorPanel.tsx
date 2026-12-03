@@ -28,9 +28,9 @@ import { shrinkImageDataUrl } from '@/utils/imageShrink';
 interface SignatureEditorPanelProps {
   signatures: EmailSignature[];
   accounts: AccountSettings[];
-  attachVCard: boolean;
   onChangeSignatures: (signatures: EmailSignature[]) => void;
-  onToggleAttachVCard: (checked: boolean) => void;
+  askBeforeDeleteSignature?: boolean;
+  spellCheckEnabled?: boolean;
 }
 
 const FONT_FAMILIES = [
@@ -120,9 +120,9 @@ function buildSignatureTemplateHtml(
 export const SignatureEditorPanel: React.FC<SignatureEditorPanelProps> = ({
   signatures,
   accounts,
-  attachVCard,
   onChangeSignatures,
-  onToggleAttachVCard,
+  askBeforeDeleteSignature = true,
+  spellCheckEnabled = true,
 }) => {
   const [selectedId, setSelectedId] = useState<string>(signatures[0]?.id || '');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -296,7 +296,10 @@ export const SignatureEditorPanel: React.FC<SignatureEditorPanelProps> = ({
   const handleDeleteSignature = (id: string) => {
     setOpenMenuId(null);
     const sig = signatures.find((s) => s.id === id);
-    if (!window.confirm(`Deseja realmente apagar a assinatura "${sig?.name || 'Sem título'}"?`)) {
+    if (
+      askBeforeDeleteSignature &&
+      !window.confirm(`Deseja realmente apagar a assinatura "${sig?.name || 'Sem título'}"?`)
+    ) {
       return;
     }
     if (signatures.length <= 1) {
@@ -749,6 +752,7 @@ export const SignatureEditorPanel: React.FC<SignatureEditorPanelProps> = ({
                   <div
                     ref={editorRef}
                     contentEditable
+                    spellCheck={spellCheckEnabled}
                     suppressContentEditableWarning
                     onInput={syncEditorToState}
                     onMouseUp={saveEditorSelection}
@@ -1173,16 +1177,6 @@ export const SignatureEditorPanel: React.FC<SignatureEditorPanelProps> = ({
                 </button>
               </div>
             </div>
-
-            <label className="flex items-center space-x-2 text-xs text-slate-300 cursor-pointer pt-1">
-              <input
-                type="checkbox"
-                checked={attachVCard}
-                onChange={(e) => onToggleAttachVCard(e.target.checked)}
-                className="rounded bg-slate-900 border-slate-700 text-brand-600 focus:ring-brand-500"
-              />
-              <span>Anexar meu vCard às mensagens enviadas</span>
-            </label>
           </div>
         )}
       </div>

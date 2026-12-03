@@ -131,6 +131,7 @@ interface CalendarViewProps {
   onPushEventToCloud?: (event: CalendarEvent) => Promise<void>;
   onUpdateEventInCloud?: (event: CalendarEvent) => Promise<void>;
   onDeleteEventInCloud?: (event: CalendarEvent) => Promise<void>;
+  askBeforeDeleteAppointment?: boolean;
 }
 
 export const CalendarView: React.FC<CalendarViewProps> = ({
@@ -141,6 +142,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   onPushEventToCloud,
   onUpdateEventInCloud,
   onDeleteEventInCloud,
+  askBeforeDeleteAppointment = true,
 }) => {
   const use24HourFormat = calendarSettings?.use24HourFormat ?? true;
   const showWeekNumbers = calendarSettings?.showWeekNumbers ?? false;
@@ -480,7 +482,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   const handleDeleteEvent = (id: string) => {
     const ev = events.find((item) => item.id === id);
-    if (!window.confirm(`Deseja realmente excluir o compromisso "${ev?.title || ''}"?`)) {
+    if (
+      askBeforeDeleteAppointment &&
+      !window.confirm(`Deseja realmente excluir o compromisso "${ev?.title || ''}"?`)
+    ) {
       return;
     }
     const nextEvents = events.filter((item) => item.id !== id);

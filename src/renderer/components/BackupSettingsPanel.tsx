@@ -2,12 +2,15 @@ import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
+  Download,
+  FileJson,
   FolderOpen,
   HardDriveDownload,
   History,
   Loader2,
   RotateCcw,
   FolderInput,
+  Upload,
 } from 'lucide-react';
 import { AccountSettings, AppSettings, BackupSettings } from '../types/settings';
 import type { MailImportMode } from '../../types/electron';
@@ -28,6 +31,12 @@ interface BackupSettingsPanelProps {
   ) => Promise<{ started: boolean; canceled?: boolean; error?: string }>;
   /** A conta já tem uma importação em andamento? */
   isAccountImporting?: (accountId: string) => boolean;
+  /** E-mails carregados para exportação .MBOX/.PST e .EML. */
+  emails?: EmailItem[];
+  /** Snapshot atual das configurações para exportar .JSON. */
+  settingsSnapshot?: AppSettings;
+  /** Callback ao importar configurações .JSON. */
+  onImportSettingsData?: (imported: AppSettings) => void;
 }
 
 const DEFAULT_BACKUP: BackupSettings = {
@@ -62,6 +71,9 @@ export const BackupSettingsPanel: React.FC<BackupSettingsPanelProps> = ({
   activeAccountId,
   onStartBackgroundImport,
   isAccountImporting,
+  emails = [],
+  settingsSnapshot,
+  onImportSettingsData,
 }) => {
   const [defaultDir, setDefaultDir] = useState<string>('');
   const [isRunning, setIsRunning] = useState(false);
@@ -70,7 +82,105 @@ export const BackupSettingsPanel: React.FC<BackupSettingsPanelProps> = ({
   const importAccounts = (accounts || []).filter((a) => a?.email && a.id !== 'acc-1');
   const [importAccountId, setImportAccountId] = useState<string>(activeAccountId || '');
   const importAccount = importAccounts.find((a) => a.id === importAccountId) || importAccounts[0];
+  const exportAccounts = (accounts || []).filter((a) => a?.email);
+  const [exportAccountId, setExportAccountId] = useState<string>(activeAccountId || '');
+  const exportAccount = exportAccounts.find((a) => a.id === exportAccountId) || exportAccounts[0];
+  const [migrationBusy, setMigrationBusy] = useState(false);
+  const [migrationStatus, setMigrationStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const accountEmails = (emails || []).filter(
+    (e) => !e.accountId || !exportAccount?.id || e.accountId === exportAccount.id
+  );
+  const exportList = accountEmails.length > 0 ? accountEmails : emails || [];
+
+  const handleExportArchive = async () => {
+    if (!window.electronAPI?.exportMailArchive || !exportAccount?.email) return;
+    setMigrationBusy(true);
+    setMigrationStatus(null);
+    try {
+      const res = await window.electronAPI.exportMailArchive(exportList, exportAccount.email);
+      if (res.canceled) return;
+      if (res.success) {
+        setMigrationStatus({
+          ok: true,
+          text: `Backup de ${res.count ?? exportList.length} mensagem(ns) exportado para: ${res.filePath}`,
+        });
+      } else {
+        setMigrationStatus({ ok: false, text: res.error || 'Falha ao exportar arquivo de e-mails.' });
+      }
+    } catch (err: any) {
+      setMigrationStatus({ ok: false, text: err?.message || 'Erro inesperado ao exportar.' });
+    } finally {
+      setMigrationBusy(false);
+    }
+  };
+
+  const handleExportBatchEml = async () => {
+    if (!window.electronAPI?.exportBatchToEml) return;
+    setMigrationBusy(true);
+    setMigrationStatus(null);
+    try {
+      const res = await window.electronAPI.exportBatchToEml(exportList);
+      if (res.success) {
+        setMigrationStatus({
+          ok: true,
+          text: `${res.count} mensagem(ns) exportada(s) em formato .EML para: ${res.directory}`,
+        });
+      } else if (res.error && !res.error.toLowerCase().includes('cancel')) {
+        setMigrationStatus({ ok: false, text: res.error });
+      }
+    } catch (err: any) {
+      setMigrationStatus({ ok: false, text: err?.message || 'Erro ao exportar lote .EML.' });
+    } finally {
+      setMigrationBusy(false);
+    }
+  };
+
+  const handleExportSettings = async () => {
+    if (!window.electronAPI?.exportSettingsFile || !settingsSnapshot) return;
+    setMigrationBusy(true);
+    setMigrationStatus(null);
+    try {
+      const res = await window.electronAPI.exportSettingsFile(settingsSnapshot);
+      if (res.canceled) return;
+      if (res.success) {
+        setMigrationStatus({
+          ok: true,
+          text: `Configurações exportadas com sucesso para: ${res.filePath}`,
+        });
+      } else {
+        setMigrationStatus({ ok: false, text: res.error || 'Falha ao exportar configurações.' });
+      }
+    } catch (err: any) {
+      setMigrationStatus({ ok: false, text: err?.message || 'Erro ao exportar configurações.' });
+    } finally {
+      setMigrationBusy(false);
+    }
+  };
+
+  const handleImportSettings = async () => {
+    if (!window.electronAPI?.importSettingsFile) return;
+    setMigrationBusy(true);
+    setMigrationStatus(null);
+    try {
+      const res = await window.electronAPI.importSettingsFile();
+      if (res.canceled) return;
+      if (res.success && res.settings) {
+        onImportSettingsData?.(res.settings as AppSettings);
+        setMigrationStatus({
+          ok: true,
+          text: `Configurações restauradas de: ${res.filePath}`,
+        });
+      } else {
+        setMigrationStatus({ ok: false, text: res.error || 'Arquivo de configurações inválido.' });
+      }
+    } catch (err: any) {
+      setMigrationStatus({ ok: false, text: err?.message || 'Erro ao importar configurações.' });
+    } finally {
+      setMigrationBusy(false);
+    }
+  };
 
   const current: BackupSettings = {
     ...DEFAULT_BACKUP,
@@ -168,10 +278,10 @@ export const BackupSettingsPanel: React.FC<BackupSettingsPanelProps> = ({
       <div>
         <h3 className="text-sm font-bold text-white mb-1 flex items-center space-x-2">
           <HardDriveDownload className="w-4 h-4 text-brand-400" />
-          <span>Backup & Restauração Local</span>
+          <span>Backup &amp; Migração</span>
         </h3>
         <p className="text-xs text-slate-400">
-          Proteja suas contas, configurações e mensagens em arquivos compactados locais com retenção automática.
+          Backup automático local, importação de outros programas, exportação de e-mails (.MBOX/.PST/.EML) e cópia de configurações (.JSON).
         </p>
       </div>
 
@@ -401,6 +511,115 @@ export const BackupSettingsPanel: React.FC<BackupSettingsPanelProps> = ({
             )}
           </>
         )}
+      </div>
+
+      {migrationStatus && (
+        <div
+          className={`p-3 rounded-xl text-xs border ${
+            migrationStatus.ok
+              ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+              : 'bg-rose-500/10 text-rose-300 border-rose-500/30'
+          }`}
+        >
+          {migrationStatus.text}
+        </div>
+      )}
+
+      {/* Card 5: Exportar e-mails da conta */}
+      <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-bold text-white">Exportar e-mails da conta</div>
+            <div className="text-[11px] text-slate-400">
+              {exportAccount?.email
+                ? `${exportList.length} mensagem(ns) carregada(s) em ${exportAccount.email}`
+                : 'Selecione uma conta configurada para exportar.'}
+            </div>
+          </div>
+          {exportAccount?.email && (
+            <button
+              type="button"
+              onClick={() => window.electronAPI?.openLocalStorageFolder?.(exportAccount.email)}
+              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 rounded-lg text-[11px] font-semibold transition-colors"
+            >
+              Abrir Pasta .PST
+            </button>
+          )}
+        </div>
+
+        {exportAccounts.length > 0 && (
+          <label className="flex items-center gap-2 text-[11px] text-slate-300">
+            <span className="shrink-0 font-semibold">Da conta</span>
+            <select
+              value={exportAccount?.id || ''}
+              onChange={(e) => setExportAccountId(e.target.value)}
+              className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-200"
+            >
+              {exportAccounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.email} ({(a.incomingServer?.protocol || 'imap').toUpperCase()})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+          <button
+            type="button"
+            disabled={migrationBusy || !exportAccount?.email}
+            onClick={handleExportArchive}
+            className="flex items-center justify-center space-x-2 px-3 py-2.5 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition-colors"
+          >
+            <Download className="w-4 h-4 shrink-0" />
+            <span>Exportar .MBOX / .PST</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={migrationBusy || !exportAccount?.email}
+            onClick={handleExportBatchEml}
+            className="flex items-center justify-center space-x-2 px-3 py-2.5 bg-slate-950 hover:bg-slate-800 disabled:opacity-50 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold transition-colors"
+          >
+            <Download className="w-4 h-4 text-brand-400 shrink-0" />
+            <span>Exportar Lote .EML</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Card 6: Configurações de Contas & Preferências (.JSON) */}
+      <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-3">
+        <div className="flex items-center space-x-2">
+          <FileJson className="w-4 h-4 text-amber-400 shrink-0" />
+          <div>
+            <div className="text-xs font-bold text-white">Configurações de Contas &amp; Preferências (.JSON)</div>
+            <div className="text-[11px] text-slate-400">
+              Exporte ou restaure suas contas, assinaturas e preferências em arquivo .JSON.
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+          <button
+            type="button"
+            disabled={migrationBusy || !settingsSnapshot}
+            onClick={handleExportSettings}
+            className="flex items-center justify-center space-x-2 px-3 py-2.5 bg-slate-950 hover:bg-slate-800 disabled:opacity-50 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold transition-colors"
+          >
+            <Download className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>Exportar Configurações (.JSON)</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={migrationBusy}
+            onClick={handleImportSettings}
+            className="flex items-center justify-center space-x-2 px-3 py-2.5 bg-slate-950 hover:bg-slate-800 disabled:opacity-50 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold transition-colors"
+          >
+            <Upload className="w-4 h-4 text-sky-400 shrink-0" />
+            <span>Importar Configurações (.JSON)</span>
+          </button>
+        </div>
       </div>
     </div>
   );
