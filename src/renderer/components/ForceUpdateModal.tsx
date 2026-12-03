@@ -62,7 +62,7 @@ export const ForceUpdateModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4">
-      <div className="splash-screen relative w-full max-w-[560px] min-h-[380px] overflow-hidden rounded-2xl bg-gradient-to-br from-[#091322] via-[#102036] to-[#08101d] text-slate-100 flex flex-col items-center justify-between p-8 border border-sky-500/25 shadow-2xl">
+      <div className="splash-screen relative w-full max-w-[560px] min-h-[380px] overflow-hidden rounded-2xl bg-gradient-to-br from-[#091322] via-[#102036] to-[#08101d] text-slate-100 flex flex-col items-center justify-between px-6 py-8 border border-sky-500/25 shadow-2xl">
         {/* Ambient glow */}
         <div
           className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-80 rounded-full opacity-25 blur-3xl"
@@ -89,15 +89,10 @@ export const ForceUpdateModal: React.FC = () => {
         {/* Center Logo & Branding */}
         <div className="flex flex-col items-center text-center z-10 my-5">
           <div className="relative mb-3">
-            <div
-              className="absolute inset-0 rounded-full blur-xl opacity-45"
-              style={{ backgroundColor: '#00a8ff' }}
-              aria-hidden="true"
-            />
             <img
               src={logoImg}
               alt="alloM@il"
-              className="relative w-20 h-20 object-contain anectta-logo-spin drop-shadow-[0_0_16px_rgba(0,168,255,0.55)]"
+              className="relative w-20 h-20 object-contain anectta-logo-spin"
             />
           </div>
 
@@ -121,7 +116,7 @@ export const ForceUpdateModal: React.FC = () => {
             <span>Conectado</span>
           </div>
 
-          <p className="mt-4 text-[13px] font-medium text-sky-200/95 tracking-wide max-w-md leading-relaxed">
+          <p className="mt-4 text-[11px] font-medium text-sky-200/95 tracking-normal whitespace-nowrap leading-relaxed">
             {isDownloading
               ? progress >= 100
                 ? 'Atualização concluída! Reiniciando o alloM@il...'

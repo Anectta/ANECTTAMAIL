@@ -18,7 +18,7 @@ export const SplashScreenView: React.FC<{ mode?: 'opening' | 'closing' }> = ({ m
   }, []);
 
   return (
-    <div className="splash-screen h-screen w-screen overflow-hidden bg-gradient-to-br from-[#091322] via-[#102036] to-[#08101d] text-slate-100 flex flex-col items-center justify-between p-8 border border-sky-500/20 relative">
+    <div className="splash-screen h-screen w-screen overflow-hidden bg-gradient-to-br from-[#091322] via-[#102036] to-[#08101d] text-slate-100 flex flex-col items-center justify-between px-6 py-8 border border-sky-500/20 relative">
       {/* Ambient glow */}
       <div
         className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-80 rounded-full opacity-25 blur-3xl"
@@ -40,15 +40,10 @@ export const SplashScreenView: React.FC<{ mode?: 'opening' | 'closing' }> = ({ m
       {/* Center Logo & Branding */}
       <div className="flex flex-col items-center text-center z-10 my-auto">
         <div className="relative mb-3">
-          <div
-            className="absolute inset-0 rounded-full blur-xl opacity-45"
-            style={{ backgroundColor: '#00a8ff' }}
-            aria-hidden="true"
-          />
           <img
             src={logoImg}
             alt="alloM@il"
-            className="relative w-20 h-20 object-contain anectta-logo-spin drop-shadow-[0_0_16px_rgba(0,168,255,0.55)]"
+            className="relative w-20 h-20 object-contain anectta-logo-spin"
           />
         </div>
 
@@ -72,7 +67,7 @@ export const SplashScreenView: React.FC<{ mode?: 'opening' | 'closing' }> = ({ m
           <span>Conectado</span>
         </div>
 
-        <p className="mt-5 text-[13px] font-medium text-sky-200/95 tracking-wide max-w-md leading-relaxed">
+        <p className="mt-5 text-[11px] font-medium text-sky-200/95 tracking-normal whitespace-nowrap leading-relaxed">
           {closing
             ? 'Encerrando o alloM@il — enviando e recebendo seus e-mails antes de fechar...'
             : 'Iniciando Gerenciador Cliente de E-mail Corporativo de Alta Performance'}

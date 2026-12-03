@@ -174,18 +174,10 @@ $xaml = @"
         <!-- Centro: icone girando, logo, "Agil - Seguro - Conectado" e a frase -->
         <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center">
           <Grid Width="80" Height="80" HorizontalAlignment="Center" Margin="0,0,0,12">
-            <Ellipse Fill="#00A8FF" Opacity="0.45" IsHitTestVisible="False">
-              <Ellipse.Effect>
-                <BlurEffect Radius="22"/>
-              </Ellipse.Effect>
-            </Ellipse>
             <Image x:Name="LogoImage" Width="80" Height="80" RenderOptions.BitmapScalingMode="HighQuality" RenderTransformOrigin="0.5,0.5">
               <Image.RenderTransform>
                 <ScaleTransform x:Name="LogoScale" ScaleX="1" ScaleY="1"/>
               </Image.RenderTransform>
-              <Image.Effect>
-                <DropShadowEffect Color="#00A8FF" BlurRadius="16" ShadowDepth="0" Opacity="0.55"/>
-              </Image.Effect>
               <Image.Triggers>
                 <EventTrigger RoutedEvent="Loaded">
                   <BeginStoryboard>
@@ -243,17 +235,17 @@ $xaml = @"
             <TextBlock Text="Conectado" FontFamily="Segoe UI" FontSize="12" Foreground="#E2E8F0" VerticalAlignment="Center"/>
           </StackPanel>
 
-          <TextBlock x:Name="TitleText"
-                     Text="$headingText"
-                     FontFamily="Segoe UI"
-                     FontSize="13"
-                     FontWeight="Medium"
-                     Foreground="#F2BAE6FD"
-                     HorizontalAlignment="Center"
-                     TextAlignment="Center"
-                     TextWrapping="Wrap"
-                     MaxWidth="440"
-                     Margin="0,18,0,0"/>
+          <Viewbox StretchDirection="DownOnly" MaxWidth="492" HorizontalAlignment="Center" Margin="0,18,0,0">
+            <TextBlock x:Name="TitleText"
+                       Text="$headingText"
+                       FontFamily="Segoe UI"
+                       FontSize="11.5"
+                       FontWeight="Medium"
+                       Foreground="#F2BAE6FD"
+                       HorizontalAlignment="Center"
+                       TextAlignment="Center"
+                       TextWrapping="NoWrap"/>
+          </Viewbox>
         </StackPanel>
 
         <!-- Base: barra de progresso fina (como na abertura) e a porcentagem -->
