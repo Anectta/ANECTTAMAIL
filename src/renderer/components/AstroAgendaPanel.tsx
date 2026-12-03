@@ -20,6 +20,7 @@ import {
 } from './ActionIcons';
 import { NotifierMascot } from './NotifierMascot';
 import { soundService } from '@/services/soundService';
+import { useDraggableDialog } from '../hooks/useDraggableDialog';
 import type { CustomFolder, EmailItem } from '@/types/email';
 import { ageLabel, type AgendaItem, type AstroAgenda } from '../utils/astroAgenda';
 import type { CleanupSuggestion } from '../utils/astroCleanup';
@@ -588,6 +589,10 @@ export const AstroAgendaPanel: React.FC<Props> = ({
   accounts = [],
   defaultAccountId = '',
 }) => {
+  const { dialogRef, position, isDragging, headerProps, getBackdropProps } = useDraggableDialog({
+    defaultWidth: 672,
+    initialTop: 64,
+  });
   const multiAccount = accounts.length > 1;
   const accountsById = new Map(accounts.map((a) => [a.id, a]));
   const [accountFilter, setAccountFilter] = useAstroAccountFilter(accounts);
@@ -692,34 +697,47 @@ export const AstroAgendaPanel: React.FC<Props> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[70] flex items-start justify-center p-4 pt-16"
-      style={{ backgroundColor: 'rgba(2, 6, 23, 0.55)' }}
-      onClick={onClose}
-    >
+    <>
+      {isDragging && (
+        <div
+          className="fixed inset-0 z-[9999] cursor-grabbing select-none"
+          aria-hidden="true"
+        />
+      )}
       <div
-        className="assistant-card w-full max-w-2xl max-h-[80vh] flex flex-col rounded-2xl bg-slate-950 border border-sky-500/30 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-label="Astro: pendências"
+        className="fixed inset-0 z-[70]"
+        style={{ backgroundColor: 'rgba(2, 6, 23, 0.55)' }}
+        {...getBackdropProps(onClose)}
       >
-        <header className="flex items-center gap-3 px-4 pt-3 pb-2 border-b border-slate-800">
-          <div className="-my-1 shrink-0">
-            <NotifierMascot size={48} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-extrabold text-sky-200">Astro</p>
-            <p className="text-[10px] text-slate-400">Assistente Virtual · Pendências</p>
-          </div>
-          {onOpenDaily && (
-            <button type="button" onClick={onOpenDaily} className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-sky-200 border border-sky-500/40 hover:bg-sky-500/10">
-              Resumo do dia
+        <div
+          ref={dialogRef}
+          style={{ left: position.x, top: position.y }}
+          className={`assistant-card fixed w-[min(42rem,calc(100vw-2rem))] max-h-[80vh] flex flex-col rounded-2xl bg-slate-950 border border-sky-500/30 shadow-2xl ${isDragging ? 'select-none' : ''}`}
+          onClick={(e) => e.stopPropagation()}
+          role="dialog"
+          aria-label="Astro: pendências"
+        >
+          <header
+            {...headerProps}
+            title="Arraste para mover (duplo clique para centralizar)"
+            className={`flex items-center gap-3 px-4 pt-3 pb-2 border-b border-slate-800 select-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+          >
+            <div className="-my-1 shrink-0">
+              <NotifierMascot size={48} />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-extrabold text-sky-200">Astro</p>
+              <p className="text-[10px] text-slate-400">Assistente Virtual · Pendências</p>
+            </div>
+            {onOpenDaily && (
+              <button type="button" onClick={onOpenDaily} className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-sky-200 border border-sky-500/40 hover:bg-sky-500/10 cursor-pointer">
+                Resumo do dia
+              </button>
+            )}
+            <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer" aria-label="Fechar">
+              <X className="w-4 h-4" />
             </button>
-          )}
-          <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" aria-label="Fechar">
-            <X className="w-4 h-4" />
-          </button>
-        </header>
+          </header>
 
         <div className="flex-1 overflow-y-auto custom-scroll p-4 space-y-5">
           {multiAccount && accountCounts.size > 0 && (
@@ -869,5 +887,6 @@ export const AstroAgendaPanel: React.FC<Props> = ({
         </div>
       </div>
     </div>
+    </>
   );
 };

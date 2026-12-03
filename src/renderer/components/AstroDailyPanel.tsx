@@ -10,6 +10,7 @@ import {
   FilledStar,
 } from './ActionIcons';
 import { NotifierMascot } from './NotifierMascot';
+import { useDraggableDialog } from '../hooks/useDraggableDialog';
 import type { EmailItem } from '@/types/email';
 import type { DailyDigest } from '../utils/astroDaily';
 import {
@@ -57,6 +58,10 @@ export const AstroDailyPanel: React.FC<Props> = ({
   onOpenPending,
 }) => {
   const today = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
+  const { dialogRef, position, isDragging, headerProps, getBackdropProps } = useDraggableDialog({
+    defaultWidth: 576,
+    initialTop: 56,
+  });
 
   // Filtro por conta (o mesmo do painel de pendências)
   const multiAccount = accounts.length > 1;
@@ -119,25 +124,38 @@ export const AstroDailyPanel: React.FC<Props> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-start justify-center p-4 pt-14" style={{ backgroundColor: 'rgba(2, 6, 23, 0.55)' }} onClick={onClose}>
-      <div
-        className="assistant-card w-full max-w-xl max-h-[82vh] flex flex-col rounded-2xl bg-slate-950 border border-sky-500/30 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-label="Resumo do dia do Astro"
-      >
-        <header className="flex items-center gap-3 px-4 pt-3 pb-2 border-b border-slate-800">
-          <div className="-my-1 shrink-0">
-            <NotifierMascot size={52} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-extrabold text-sky-200">{greeting()} Aqui está o seu dia.</p>
-            <p className="text-[11px] text-slate-400 first-letter:uppercase">Astro · Resumo do dia · {today}</p>
-          </div>
-          <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" aria-label="Fechar">
-            <X className="w-4 h-4" />
-          </button>
-        </header>
+    <>
+      {isDragging && (
+        <div
+          className="fixed inset-0 z-[9999] cursor-grabbing select-none"
+          aria-hidden="true"
+        />
+      )}
+      <div className="fixed inset-0 z-[70]" style={{ backgroundColor: 'rgba(2, 6, 23, 0.55)' }} {...getBackdropProps(onClose)}>
+        <div
+          ref={dialogRef}
+          style={{ left: position.x, top: position.y }}
+          className={`assistant-card fixed w-[min(36rem,calc(100vw-2rem))] max-h-[82vh] flex flex-col rounded-2xl bg-slate-950 border border-sky-500/30 shadow-2xl ${isDragging ? 'select-none' : ''}`}
+          onClick={(e) => e.stopPropagation()}
+          role="dialog"
+          aria-label="Resumo do dia do Astro"
+        >
+          <header
+            {...headerProps}
+            title="Arraste para mover (duplo clique para centralizar)"
+            className={`flex items-center gap-3 px-4 pt-3 pb-2 border-b border-slate-800 select-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+          >
+            <div className="-my-1 shrink-0">
+              <NotifierMascot size={52} />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-extrabold text-sky-200">{greeting()} Aqui está o seu dia.</p>
+              <p className="text-[11px] text-slate-400 first-letter:uppercase">Astro · Resumo do dia · {today}</p>
+            </div>
+            <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer" aria-label="Fechar">
+              <X className="w-4 h-4" />
+            </button>
+          </header>
 
         <div className="flex-1 overflow-y-auto custom-scroll p-4 space-y-4">
           {multiAccount && accountCounts.size > 0 && (
@@ -249,5 +267,6 @@ export const AstroDailyPanel: React.FC<Props> = ({
         </footer>
       </div>
     </div>
+    </>
   );
 };
