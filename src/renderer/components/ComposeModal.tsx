@@ -43,6 +43,7 @@ import {
   MailOpen,
 } from 'lucide-react';
 import { PriorityLevel } from '@/types/email';
+import { adaptHtmlForLight, isSimpleEmailHtml } from '../utils/smartDarkEmail';
 import {
   AccountSettings,
   EmailSignature,
@@ -715,10 +716,11 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
     return () => document.removeEventListener('selectionchange', onSelectionChange);
   }, [isOpen]);
 
-  const sanitizedReplyHtml = useMemo(
-    () => (replyContext?.bodyHtml ? sanitizeQuotedEmailHtml(replyContext.bodyHtml) : ''),
-    [replyContext?.bodyHtml]
-  );
+  const sanitizedReplyHtml = useMemo(() => {
+    if (!replyContext?.bodyHtml) return '';
+    const clean = sanitizeQuotedEmailHtml(replyContext.bodyHtml);
+    return isSimpleEmailHtml(clean) ? adaptHtmlForLight(clean) : clean;
+  }, [replyContext?.bodyHtml]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -3126,11 +3128,15 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
                   <div className="border-l-2 border-brand-500/40 pl-3">
                     {sanitizedReplyHtml ? (
                       <div
+                        style={{ backgroundColor: '#FFFFFF', color: '#000000' }}
                         className="email-body-sanitized text-xs leading-relaxed font-sans rounded-lg overflow-x-auto border border-slate-800/80 p-3"
                         dangerouslySetInnerHTML={{ __html: sanitizedReplyHtml }}
                       />
                     ) : (
-                      <div className="email-body-sanitized text-xs leading-relaxed whitespace-pre-wrap font-sans rounded-lg border border-slate-800/80 p-3">
+                      <div
+                        style={{ backgroundColor: '#FFFFFF', color: '#000000' }}
+                        className="email-body-sanitized text-xs leading-relaxed whitespace-pre-wrap font-sans rounded-lg border border-slate-800/80 p-3"
+                      >
                         {replyContext.body || '(Mensagem sem conteúdo de texto)'}
                       </div>
                     )}

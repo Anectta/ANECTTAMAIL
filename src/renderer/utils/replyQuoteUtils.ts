@@ -1,6 +1,7 @@
 import DOMPurify from 'dompurify';
 import type { EmailItem } from '@/types/email';
 import { formatReceivedLabel } from './dateSortUtils';
+import { adaptHtmlForLight, isSimpleEmailHtml } from './smartDarkEmail';
 
 export type ComposeReplyMode = 'reply' | 'replyAll' | 'forward';
 
@@ -226,29 +227,31 @@ const formatSenderCitation = (ctx: ReplyQuoteContext): string => {
  */
 export function buildQuotedHtmlForSend(ctx: ReplyQuoteContext, mode: ComposeReplyMode = 'reply'): string {
   const senderLabel = formatSenderCitation(ctx);
-  const sanitized = ctx.bodyHtml ? sanitizeQuotedEmailHtml(ctx.bodyHtml) : '';
+  const rawSanitized = ctx.bodyHtml ? sanitizeQuotedEmailHtml(ctx.bodyHtml) : '';
+  const sanitized =
+    rawSanitized && isSimpleEmailHtml(rawSanitized) ? adaptHtmlForLight(rawSanitized) : rawSanitized;
   const innerHtml = sanitized.trim()
     ? sanitized
     : `<div style="white-space: pre-wrap;">${escapeHtml(ctx.body || '').replace(/\n/g, '<br/>')}</div>`;
 
   if (mode === 'forward') {
     const metaLines = [
-      `<div style="font-weight: 600; margin-bottom: 6px; color: #475569;">---------- Mensagem encaminhada ----------</div>`,
-      `<div><span style="color: #64748b;">De:</span> ${escapeHtml(senderLabel)}</div>`,
-      ctx.dateLabel ? `<div><span style="color: #64748b;">Data:</span> ${escapeHtml(ctx.dateLabel)}</div>` : '',
-      `<div><span style="color: #64748b;">Assunto:</span> ${escapeHtml(ctx.subject)}</div>`,
-      ctx.recipient ? `<div><span style="color: #64748b;">Para:</span> ${escapeHtml(ctx.recipient)}</div>` : '',
+      `<div style="font-weight: 600; margin-bottom: 6px; color: #334155;">---------- Mensagem encaminhada ----------</div>`,
+      `<div><span style="color: #475569;">De:</span> ${escapeHtml(senderLabel)}</div>`,
+      ctx.dateLabel ? `<div><span style="color: #475569;">Data:</span> ${escapeHtml(ctx.dateLabel)}</div>` : '',
+      `<div><span style="color: #475569;">Assunto:</span> ${escapeHtml(ctx.subject)}</div>`,
+      ctx.recipient ? `<div><span style="color: #475569;">Para:</span> ${escapeHtml(ctx.recipient)}</div>` : '',
     ]
       .filter(Boolean)
       .join('');
-    return `<div style="margin-bottom: 10px; font-size: 12px; color: #475569; line-height: 1.5;">${metaLines}</div><blockquote style="margin: 0; padding: 8px 0 8px 14px; border-left: 3px solid #cbd5e1; color: #475569; font-size: 13px; line-height: 1.5;">${innerHtml}</blockquote>`;
+    return `<div style="margin-bottom: 10px; font-size: 12px; color: #334155; line-height: 1.5;">${metaLines}</div><blockquote style="margin: 0; padding: 8px 0 8px 14px; border-left: 3px solid #cbd5e1; color: #000000; font-size: 13px; line-height: 1.5;">${innerHtml}</blockquote>`;
   }
 
-  const headerHtml = `<div style="margin-bottom: 8px; font-size: 12px; color: #64748b;">Em ${escapeHtml(
+  const headerHtml = `<div style="margin-bottom: 8px; font-size: 12px; color: #475569;">Em ${escapeHtml(
     ctx.dateLabel
   )}, ${escapeHtml(senderLabel)} escreveu:</div>`;
 
-  return `${headerHtml}<blockquote style="margin: 0; padding: 8px 0 8px 14px; border-left: 3px solid #cbd5e1; color: #475569; font-size: 13px; line-height: 1.5;">${innerHtml}</blockquote>`;
+  return `${headerHtml}<blockquote style="margin: 0; padding: 8px 0 8px 14px; border-left: 3px solid #cbd5e1; color: #000000; font-size: 13px; line-height: 1.5;">${innerHtml}</blockquote>`;
 }
 
 /**

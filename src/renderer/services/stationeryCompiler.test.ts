@@ -18,7 +18,7 @@ describe('HTML do e-mail enviado', () => {
       senderName: 'Teste',
       senderEmail: 'teste@anectta.com.br',
     });
-    expect(html).toContain('color: #1e293b');
+    expect(html).toContain('color: #000000');
     expect(html).not.toContain('rgb(229, 231, 235)');
     expect(html).toMatch(/#0284c7|rgb\(2,\s*132,\s*199\)/i);
   });

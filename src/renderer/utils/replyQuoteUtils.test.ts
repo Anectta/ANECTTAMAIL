@@ -168,4 +168,20 @@ describe('replyQuoteUtils', () => {
     expect(plainFwd).toContain('Para: eu@anectta.com.br');
     expect(plainFwd).toContain('Segue documento.');
   });
+
+  it('corrige contraste de texto cinza claro na citação HTML para preto preservando cor e fonte escolhidas', () => {
+    const ctx = buildReplyQuoteContext(
+      mkEmail({
+        body: 'Prezada Lena',
+        bodyHtml:
+          '<div style="color: #e2e8f0; font-family: Georgia, serif;">Prezada Lena <span style="color: #2563eb;">PAGAMENTO ANUAL</span></div>',
+      })
+    );
+
+    const htmlQuote = buildQuotedHtmlForSend(ctx, 'reply');
+    expect(htmlQuote).toContain('color: #000000');
+    expect(htmlQuote).not.toContain('#e2e8f0');
+    expect(htmlQuote).toContain('font-family: Georgia, serif');
+    expect(htmlQuote).toContain('#2563eb');
+  });
 });

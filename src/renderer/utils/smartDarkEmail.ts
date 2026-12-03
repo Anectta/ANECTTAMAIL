@@ -92,7 +92,7 @@ export function adaptTextColorForLight(value: string): string {
   const min = Math.min(...rgb);
   const isNeutral = max - min < 40;
   if (isNeutral) {
-    return lum > 0.28 ? '#1e293b' : value;
+    return lum > 0.28 ? '#000000' : value;
   }
   if (lum <= 0.42) return value;
   return toHex(rgb.map((c) => Math.max(0, Math.round(c * 0.45))) as RGB);

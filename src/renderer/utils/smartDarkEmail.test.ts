@@ -58,28 +58,30 @@ describe('adaptação para o tema escuro', () => {
 });
 
 describe('adaptação para fundo branco (contraste de leitura)', () => {
-  it('escurece cinzas claros/lavados e preserva cores já legíveis', () => {
-    expect(adaptTextColorForLight('#e5e7eb')).toBe('#1e293b');
-    expect(adaptTextColorForLight('#cbd5e1')).toBe('#1e293b');
-    expect(adaptTextColorForLight('rgb(226, 232, 240)')).toBe('#1e293b');
-    expect(adaptTextColorForLight('#94a3b8')).toBe('#1e293b');
-    expect(adaptTextColorForLight('white')).toBe('#1e293b');
+  it('escurece cinzas claros/lavados para preto (#000000) e preserva cores e fontes escolhidas pelo usuário', () => {
+    expect(adaptTextColorForLight('#e5e7eb')).toBe('#000000');
+    expect(adaptTextColorForLight('#cbd5e1')).toBe('#000000');
+    expect(adaptTextColorForLight('rgb(226, 232, 240)')).toBe('#000000');
+    expect(adaptTextColorForLight('#94a3b8')).toBe('#000000');
+    expect(adaptTextColorForLight('white')).toBe('#000000');
 
     expect(adaptTextColorForLight('#111827')).toBe('#111827');
     expect(adaptTextColorForLight('#64748b')).toBe('#64748b');
     expect(adaptTextColorForLight('#0284c7')).toBe('#0284c7');
     expect(adaptTextColorForLight('#2563eb')).toBe('#2563eb');
+    expect(adaptTextColorForLight('#dc2626')).toBe('#dc2626');
 
     const pastelBlue = parseCssColor(adaptTextColorForLight('#7dd3fc'))!;
     expect(luminance(pastelBlue)).toBeLessThan(0.3);
   });
 
-  it('ajusta apenas cor de texto clara no HTML mantendo destaques e fundos intactos', () => {
+  it('ajusta apenas cor de texto clara no HTML mantendo destaques, fonte escolhida e fundos intactos', () => {
     const out = adaptHtmlForLight(
-      '<div style="color: rgb(229, 231, 235); background-color: #ffffff; border-color: #e2e8f0"><font color="#e2e8f0">Prezada Lena</font><a style="color: #0284c7">PAGAMENTO ANUAL</a></div>'
+      '<div style="color: rgb(229, 231, 235); font-family: Georgia, serif; background-color: #ffffff; border-color: #e2e8f0"><font color="#e2e8f0">Prezada Lena</font><a style="color: #0284c7">PAGAMENTO ANUAL</a></div>'
     );
-    expect(out).toContain('color: #1e293b');
-    expect(out).toContain('color="#1e293b"');
+    expect(out).toContain('color: #000000');
+    expect(out).toContain('color="#000000"');
+    expect(out).toContain('font-family: Georgia, serif');
     expect(out).toContain('color: #0284c7');
     expect(out).toContain('background-color: #ffffff');
     expect(out).toContain('border-color: #e2e8f0');

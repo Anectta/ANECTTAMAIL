@@ -384,10 +384,10 @@
   }
 }
 
-/* Regra Crítica de Leitura (DOMPurify / Corpo do E-mail): Fundo branco (#FFFFFF) e texto escuro (#111827) fixos em todas as 16 skins */
+/* Regra Crítica de Leitura (DOMPurify / Corpo do E-mail): Fundo branco (#FFFFFF) e texto preto (#000000) por padrão */
 .email-body-sanitized {
   background-color: #FFFFFF !important;
-  color: #111827 !important;
+  color: #000000 !important;
 }
 
 /* Frameless Window Drag Region */
@@ -1267,6 +1267,11 @@ body.clean-white,
 .compose-message-field {
   background-color: transparent !important;
   color: var(--text-primary) !important;
+}
+/* Nos temas claros, texto padrão sempre preto (#000000); cores/fontes escolhidas pelo usuário em filhos prevalecem */
+.clean-white .compose-message-field,
+.clean-white .compose-rich-editor {
+  color: #000000 !important;
 }
 .compose-message-field::placeholder {
   color: var(--text-muted) !important;

@@ -927,7 +927,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
   const useDarkBody = darkBodyEligible && !originalViewIds[email.id];
   const bodyBoxStyle: React.CSSProperties = useDarkBody
     ? { backgroundColor: 'var(--bg-card, #0f172a)', color: '#e5e7eb', borderColor: 'var(--border-subtle)' }
-    : { backgroundColor: '#FFFFFF', color: '#111827', borderColor: 'var(--border-subtle)' };
+    : { backgroundColor: '#FFFFFF', color: '#000000', borderColor: 'var(--border-subtle)' };
   const darkBodyToggle = darkBodyEligible ? (
     <div className="flex justify-end">
       <button
@@ -2914,7 +2914,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                             <div
                               style={{
                                 backgroundColor: '#FFFFFF',
-                                color: '#111827',
+                                color: '#000000',
                                 borderColor: 'var(--border-subtle)',
                               }}
                               className="email-body-sanitized text-xs leading-relaxed font-sans rounded-lg overflow-x-auto border p-3"
