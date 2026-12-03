@@ -1,4 +1,5 @@
 import { sanitizeRichEditorHtml } from '../utils/richTextUtils';
+import { adaptHtmlForLight, isSimpleEmailHtml } from '../utils/smartDarkEmail';
 
 export interface StationeryTemplate {
   id: string;
@@ -229,8 +230,9 @@ export function compileToInlineHtml(options: CompileOptions): string {
   if (bodyHtml && bodyHtml.trim()) {
     const sanitized = sanitizeRichEditorHtml(bodyHtml);
     const enhanced = applyEmailSafeInlineFallbacks(sanitized);
-    if (enhanced.trim()) {
-      bodyContentHtml = `<div style="font-size: 14px; line-height: 1.6;">${enhanced}</div>`;
+    const readableBody = isSimpleEmailHtml(enhanced) ? adaptHtmlForLight(enhanced) : enhanced;
+    if (readableBody.trim()) {
+      bodyContentHtml = `<div style="font-size: 14px; line-height: 1.6;">${readableBody}</div>`;
     }
   }
 

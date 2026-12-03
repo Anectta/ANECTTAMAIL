@@ -45,7 +45,7 @@ import { SenderAvatar } from './SenderAvatar';
 import { AssistantCard, AssistantChip, readAssistantCollapsed, saveAssistantCollapsed } from './AssistantCard';
 import { AstroReplySuggestion, astroReplyStatus, useAstroDecision } from './AstroReplySuggestion';
 import type { AstroDecisionView } from '../../types/electron';
-import { adaptHtmlForDark, isSimpleEmailHtml } from '../utils/smartDarkEmail';
+import { adaptHtmlForDark, adaptHtmlForLight, isSimpleEmailHtml } from '../utils/smartDarkEmail';
 import {
   FilledArchive,
   FilledArrowLeft,
@@ -2902,7 +2902,11 @@ export const EmailView: React.FC<EmailViewProps> = ({
                                 borderColor: 'var(--border-subtle)',
                               }}
                               className="email-body-sanitized text-xs leading-relaxed font-sans rounded-lg overflow-x-auto border p-3"
-                              dangerouslySetInnerHTML={{ __html: msgSanitized.html }}
+                              dangerouslySetInnerHTML={{
+                                __html: isSimpleEmailHtml(msgSanitized.html)
+                                  ? adaptHtmlForLight(msgSanitized.html)
+                                  : msgSanitized.html,
+                              }}
                             />
                           </div>
                         ) : (
@@ -3131,7 +3135,12 @@ export const EmailView: React.FC<EmailViewProps> = ({
         {/* Email Body (Renderiza HTML sanitizado com CSS inline ou texto plano) */}
         {email.bodyHtml ? (() => {
           // Endereços escritos como texto (sem link) também ficam clicáveis
-          const sanitizedHtml = linkifyHtml(useDarkBody ? adaptHtmlForDark(bodyScan.html) : bodyScan.html);
+          const adaptedHtml = useDarkBody
+            ? adaptHtmlForDark(bodyScan.html)
+            : isSimpleEmailHtml(bodyScan.html)
+              ? adaptHtmlForLight(bodyScan.html)
+              : bodyScan.html;
+          const sanitizedHtml = linkifyHtml(adaptedHtml);
           return (
             <div className="space-y-2">
               {darkBodyToggle}

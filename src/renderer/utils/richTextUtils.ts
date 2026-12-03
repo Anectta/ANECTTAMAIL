@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify';
+import { luminance, parseCssColor } from './smartDarkEmail';
 
 const ALLOWED_RICH_TAGS = [
   'p',
@@ -86,6 +87,7 @@ const RICH_URI_REGEXP =
  */
 export function sanitizeRichEditorHtml(rawHtml: string): string {
   if (!rawHtml) return '';
+  if (typeof window === 'undefined' && typeof DOMPurify?.sanitize !== 'function') return rawHtml;
   return DOMPurify.sanitize(rawHtml, {
     USE_PROFILES: { html: true },
     ALLOWED_TAGS: ALLOWED_RICH_TAGS,
@@ -125,6 +127,23 @@ export function sanitizePastedHtml(rawHtml: string): string {
       htmlEl.style.removeProperty('background');
       htmlEl.style.removeProperty('background-color');
       htmlEl.style.removeProperty('background-image');
+      // Remove cores neutras coladas do tema escuro/claro para evitar texto quase invisível no envio
+      const inlineColorRgb = parseCssColor(htmlEl.style.color);
+      if (inlineColorRgb) {
+        const spread = Math.max(...inlineColorRgb) - Math.min(...inlineColorRgb);
+        const lum = luminance(inlineColorRgb);
+        if (spread < 36 && (lum < 0.15 || lum > 0.35)) {
+          htmlEl.style.removeProperty('color');
+        }
+      }
+      const attrColorRgb = parseCssColor(el.getAttribute('color'));
+      if (attrColorRgb) {
+        const spread = Math.max(...attrColorRgb) - Math.min(...attrColorRgb);
+        const lum = luminance(attrColorRgb);
+        if (spread < 36 && (lum < 0.15 || lum > 0.35)) {
+          el.removeAttribute('color');
+        }
+      }
       htmlEl.style.removeProperty('position');
       htmlEl.style.removeProperty('top');
       htmlEl.style.removeProperty('left');

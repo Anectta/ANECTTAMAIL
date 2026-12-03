@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { adaptHtmlForDark, adaptTextColor, isSimpleEmailHtml, parseCssColor } from './smartDarkEmail';
+import {
+  adaptHtmlForDark,
+  adaptHtmlForLight,
+  adaptTextColor,
+  adaptTextColorForLight,
+  isSimpleEmailHtml,
+  luminance,
+  parseCssColor,
+} from './smartDarkEmail';
 
 describe('cores', () => {
   it('lê hex, rgb e nomes', () => {
@@ -46,5 +54,34 @@ describe('adaptação para o tema escuro', () => {
     expect(out).toContain('color="#e5e7eb"');
     expect(out).toContain('color: #ffcc00');
     expect(out).not.toMatch(/bgcolor/i);
+  });
+});
+
+describe('adaptação para fundo branco (contraste de leitura)', () => {
+  it('escurece cinzas claros/lavados e preserva cores já legíveis', () => {
+    expect(adaptTextColorForLight('#e5e7eb')).toBe('#1e293b');
+    expect(adaptTextColorForLight('#cbd5e1')).toBe('#1e293b');
+    expect(adaptTextColorForLight('rgb(226, 232, 240)')).toBe('#1e293b');
+    expect(adaptTextColorForLight('#94a3b8')).toBe('#1e293b');
+    expect(adaptTextColorForLight('white')).toBe('#1e293b');
+
+    expect(adaptTextColorForLight('#111827')).toBe('#111827');
+    expect(adaptTextColorForLight('#64748b')).toBe('#64748b');
+    expect(adaptTextColorForLight('#0284c7')).toBe('#0284c7');
+    expect(adaptTextColorForLight('#2563eb')).toBe('#2563eb');
+
+    const pastelBlue = parseCssColor(adaptTextColorForLight('#7dd3fc'))!;
+    expect(luminance(pastelBlue)).toBeLessThan(0.3);
+  });
+
+  it('ajusta apenas cor de texto clara no HTML mantendo destaques e fundos intactos', () => {
+    const out = adaptHtmlForLight(
+      '<div style="color: rgb(229, 231, 235); background-color: #ffffff; border-color: #e2e8f0"><font color="#e2e8f0">Prezada Lena</font><a style="color: #0284c7">PAGAMENTO ANUAL</a></div>'
+    );
+    expect(out).toContain('color: #1e293b');
+    expect(out).toContain('color="#1e293b"');
+    expect(out).toContain('color: #0284c7');
+    expect(out).toContain('background-color: #ffffff');
+    expect(out).toContain('border-color: #e2e8f0');
   });
 });

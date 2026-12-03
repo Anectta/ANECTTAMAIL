@@ -83,6 +83,21 @@ export function adaptTextColor(value: string): string {
   return toHex(rgb.map((c) => c + (255 - c) * 0.6) as RGB); // cor escura → mesma cor, mais clara
 }
 
+/** Cor de texto legível no fundo branco: cores claras/lavadas ficam escuras; cores legíveis não mudam. */
+export function adaptTextColorForLight(value: string): string {
+  const rgb = parseCssColor(value);
+  if (!rgb) return value;
+  const lum = luminance(rgb);
+  const max = Math.max(...rgb);
+  const min = Math.min(...rgb);
+  const isNeutral = max - min < 40;
+  if (isNeutral) {
+    return lum > 0.28 ? '#1e293b' : value;
+  }
+  if (lum <= 0.42) return value;
+  return toHex(rgb.map((c) => Math.max(0, Math.round(c * 0.45))) as RGB);
+}
+
 const STYLE_ATTR_RE = /\bstyle\s*=\s*("([^"]*)"|'([^']*)')/gi;
 const BG_DECL_RE = /(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/gi;
 
@@ -135,5 +150,20 @@ export function adaptHtmlForDark(html: string): string {
     const rgb = parseCssColor(val);
     return rgb && isNearWhite(rgb) ? '' : m;
   });
+  return out;
+}
+
+/** Garante contraste legível em e-mails simples exibidos sobre fundo branco. */
+export function adaptHtmlForLight(html: string): string {
+  if (!html) return html;
+  let out = html.replace(STYLE_ATTR_RE, (_full, _q, dq: string | undefined, sq: string | undefined) => {
+    const style = dq ?? sq ?? '';
+    const next = style.replace(
+      /(^|;)(\s*)color\s*:\s*([^;]+)/gi,
+      (_m, pre: string, sp: string, val: string) => `${pre}${sp}color: ${adaptTextColorForLight(val.trim())}`
+    );
+    return `style="${next.replace(/"/g, "'")}"`;
+  });
+  out = out.replace(/\bcolor\s*=\s*(["'])([^"']+)\1/gi, (_m, q: string, val: string) => `color=${q}${adaptTextColorForLight(val)}${q}`);
   return out;
 }
