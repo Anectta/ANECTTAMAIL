@@ -479,6 +479,22 @@ export interface ElectronAPI {
   saveMessageCache?: (json: string) => void;
   openAttachment?: (filePath: string) => Promise<{ success: boolean; error?: string; blocked?: 'dangerous' | 'disguised'; ext?: string }>;
   openComposeAttachment?: (filePath: string) => Promise<{ success: boolean; error?: string; blocked?: 'dangerous' | 'disguised'; ext?: string }>;
+  archiveSentAttachments?: (payload: {
+    messageId: string;
+    attachments: Array<{ name: string; path: string; size?: number }>;
+  }) => Promise<{
+    success: boolean;
+    attachments: Array<{
+      id: string;
+      name: string;
+      size: number;
+      contentType?: string;
+      path?: string;
+      isSignature?: boolean;
+      isInline?: boolean;
+    }>;
+    error?: string;
+  }>;
   showAttachmentInFolder?: (filePath: string) => Promise<{ success: boolean; error?: string }>;
   saveAttachmentAs?: (payload: { sourcePath: string; defaultName?: string }) => Promise<{ success?: boolean; canceled?: boolean; savedPath?: string; error?: string }>;
   showNotifier: (data: {

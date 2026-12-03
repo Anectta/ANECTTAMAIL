@@ -737,8 +737,20 @@ export const EmailView: React.FC<EmailViewProps> = ({
     soundService.play('click');
     setOpeningAttId(att.id || att.name);
     try {
-      if (window.electronAPI?.openAttachment) {
-        const res = await window.electronAPI.openAttachment(att.path);
+      const preferComposeOpener = email?.folder === 'drafts' || email?.folder === 'outbox';
+      const primaryOpener = preferComposeOpener
+        ? window.electronAPI?.openComposeAttachment || window.electronAPI?.openAttachment
+        : window.electronAPI?.openAttachment;
+      if (primaryOpener) {
+        let res = await primaryOpener(att.path);
+        if (
+          !res.success &&
+          !res.blocked &&
+          email?.folder === 'sent' &&
+          window.electronAPI?.openComposeAttachment
+        ) {
+          res = await window.electronAPI.openComposeAttachment(att.path);
+        }
         if (res.success) {
           soundService.play('pop');
           showAttachmentFeedback(`Abrindo: ${att.name}`);
@@ -2933,7 +2945,14 @@ export const EmailView: React.FC<EmailViewProps> = ({
               <div className="flex items-center justify-between text-xs">
                 <div className="flex items-center space-x-1.5 font-semibold text-slate-300">
                   <Paperclip className="w-3.5 h-3.5 text-brand-400" />
-                  <span>Anexos Recebidos ({realAttachments.length})</span>
+                  <span>
+                    {email.folder === 'sent'
+                      ? 'Anexos Enviados'
+                      : email.folder === 'drafts' || email.folder === 'outbox'
+                        ? 'Anexos'
+                        : 'Anexos Recebidos'}{' '}
+                    ({realAttachments.length})
+                  </span>
                 </div>
                 <span className="text-[11px] text-slate-400">
                   Clique para abrir ou salvar no seu computador

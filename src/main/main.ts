@@ -1261,8 +1261,11 @@ ipcMain.handle('attachment:open', async (_event, rawPath: string) => {
     } catch {
       // sem leitura do arquivo, segue a verificação normal do sistema
     }
-    // Marca "veio da internet": o Windows avisa antes de executar e o Office abre em Modo Protegido
-    applyMarkOfTheWeb(filePath);
+    // Marca "veio da internet": o Windows avisa antes de executar e o Office abre em Modo Protegido (só para recebidos)
+    const sentDir = path.join(getAttachmentsBaseDir(), 'sent');
+    if (!isPathInside(filePath, sentDir)) {
+      applyMarkOfTheWeb(filePath);
+    }
     const errMsg = await shell.openPath(filePath);
     if (errMsg) {
       // Se não há programa padrão associado, abre a pasta selecionando o arquivo
@@ -1307,6 +1310,97 @@ ipcMain.handle('compose:open-attachment', async (_event, rawPath: string) => {
     return { success: false, error: err?.message || 'Erro ao abrir o arquivo.' };
   }
 });
+
+function guessMimeType(filename: string): string {
+  const ext = path.extname(filename).toLowerCase();
+  const map: Record<string, string> = {
+    '.pdf': 'application/pdf',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.xml': 'application/xml',
+    '.csv': 'text/csv',
+    '.txt': 'text/plain',
+    '.doc': 'application/msword',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    '.xls': 'application/vnd.ms-excel',
+    '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    '.ppt': 'application/vnd.ms-powerpoint',
+    '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    '.zip': 'application/zip',
+    '.rar': 'application/vnd.rar',
+    '.7z': 'application/x-7z-compressed',
+  };
+  return map[ext] || 'application/octet-stream';
+}
+
+ipcMain.handle(
+  'attachment:archive-sent',
+  async (
+    _event,
+    payload: {
+      messageId: string;
+      attachments: Array<{ name: string; path: string; size?: number }>;
+    }
+  ) => {
+    try {
+      const list = Array.isArray(payload?.attachments) ? payload.attachments : [];
+      if (list.length === 0) return { success: true, attachments: [] };
+      const safeMsgId = String(payload?.messageId || `sent-${Date.now()}`)
+        .replace(/[^a-zA-Z0-9._-]/g, '_')
+        .slice(0, 80);
+      const destDir = path.join(getAttachmentsBaseDir(), 'sent', safeMsgId);
+      await fs.promises.mkdir(destDir, { recursive: true });
+
+      const archived: Array<{
+        id: string;
+        name: string;
+        size: number;
+        contentType: string;
+        path: string;
+        isSignature: false;
+        isInline: false;
+      }> = [];
+
+      for (let i = 0; i < list.length; i++) {
+        const item = list[i];
+        if (!item?.path) continue;
+        const srcPath = path.resolve(item.path);
+        const displayName = (item.name || path.basename(srcPath) || `anexo-${i + 1}`).trim();
+        const safeFileName = displayName.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 140) || `anexo-${i + 1}`;
+        const destPath = path.join(destDir, `${i + 1}-${safeFileName}`);
+        let finalPath = srcPath;
+        let finalSize = Number(item.size) || 0;
+        try {
+          if (fs.existsSync(srcPath)) {
+            const stat = await fs.promises.stat(srcPath);
+            if (stat.isFile()) {
+              await fs.promises.copyFile(srcPath, destPath);
+              finalPath = destPath;
+              finalSize = stat.size;
+            }
+          }
+        } catch (copyErr: any) {
+          console.warn('[ATTACHMENT] Falha ao arquivar anexo enviado:', copyErr?.message || copyErr);
+        }
+        archived.push({
+          id: `sent-att-${safeMsgId}-${i + 1}`,
+          name: displayName,
+          size: finalSize,
+          contentType: guessMimeType(displayName),
+          path: finalPath,
+          isSignature: false,
+          isInline: false,
+        });
+      }
+      return { success: true, attachments: archived };
+    } catch (err: any) {
+      return { success: false, attachments: [], error: err?.message || 'Erro ao arquivar anexos enviados.' };
+    }
+  }
+);
 
 ipcMain.handle('attachment:show-in-folder', async (_event, rawPath: string) => {
   try {

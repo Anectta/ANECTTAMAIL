@@ -4016,6 +4016,21 @@ export const App: React.FC = () => {
     [settings.security.blockedSenders, spamSenders]
   );
 
+  const toOutgoingEmailAttachments = (
+    prefixId: string,
+    list?: Array<{ name: string; path: string; size: number }>
+  ): EmailItem['attachments'] => {
+    if (!list || list.length === 0) return undefined;
+    return list.map((a, idx) => ({
+      id: `att-${prefixId}-${idx + 1}`,
+      name: a.name,
+      size: a.size,
+      path: a.path,
+      isSignature: false,
+      isInline: false,
+    }));
+  };
+
   const handleSaveDraft = (d: {
     id: string;
     recipient: string;
@@ -4051,6 +4066,7 @@ export const App: React.FC = () => {
       priority: d.priority,
       isRead: true,
       hasAttachment: Boolean(d.attachments && d.attachments.length > 0),
+      attachments: toOutgoingEmailAttachments(d.id, d.attachments),
       draftAttachments: d.attachments || [],
     } as EmailItem;
     setEmails((prev) => [draft, ...prev.filter((e) => e.id !== d.id)]);
@@ -4770,6 +4786,8 @@ export const App: React.FC = () => {
           folder: 'outbox',
           priority: emailData.priority,
           isRead: true,
+          hasAttachment: Boolean(emailData.attachments && emailData.attachments.length > 0),
+          attachments: toOutgoingEmailAttachments(queueId, emailData.attachments),
           tags: ['Fila Offline', 'Aguardando conexão'],
         },
         ...prev,
@@ -4953,6 +4971,20 @@ export const App: React.FC = () => {
           })
       : undefined;
 
+    // Arquiva cópia dos anexos enviados na pasta do app para abrir e conferir em Itens Enviados
+    let sentAttachments = toOutgoingEmailAttachments(localSentId, emailData.attachments);
+    if (emailData.attachments && emailData.attachments.length > 0) {
+      try {
+        const archivedRes = await window.electronAPI?.archiveSentAttachments?.({
+          messageId: localSentId,
+          attachments: emailData.attachments,
+        });
+        if (archivedRes?.success && archivedRes.attachments.length > 0) {
+          sentAttachments = archivedRes.attachments;
+        }
+      } catch {}
+    }
+
     // Dashboard de equipe: este envio foi feito neste computador (atribui ao operador da máquina)
     recordSentHere({ messageId: sentMessageIdHeader, localId: localSentId });
     const newMail: EmailItem = {
@@ -4981,7 +5013,8 @@ export const App: React.FC = () => {
       folder: 'sent',
       priority: emailData.priority,
       isRead: true,
-      hasAttachment: Boolean(emailData.attachments && emailData.attachments.length > 0),
+      hasAttachment: Boolean(sentAttachments && sentAttachments.length > 0),
+      attachments: sentAttachments && sentAttachments.length > 0 ? sentAttachments : undefined,
       tags: ['Enviado'],
       trackingEnabled: isReadReceiptEnabled,
       requestReadReceipt: isReadReceiptEnabled,
@@ -5636,6 +5669,7 @@ export const App: React.FC = () => {
       priority: payload.priority,
       isRead: true,
       hasAttachment: Boolean(payload.attachments && payload.attachments.length > 0),
+      attachments: toOutgoingEmailAttachments(id, payload.attachments),
       tags: [label],
     };
   };

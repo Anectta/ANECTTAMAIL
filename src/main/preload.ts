@@ -306,6 +306,10 @@ const electronAPI = {
   openFileDialog: () => ipcRenderer.invoke('dialog:open-files'),
   openAttachment: (filePath: string) => ipcRenderer.invoke('attachment:open', filePath),
   openComposeAttachment: (filePath: string) => ipcRenderer.invoke('compose:open-attachment', filePath),
+  archiveSentAttachments: (payload: {
+    messageId: string;
+    attachments: Array<{ name: string; path: string; size?: number }>;
+  }) => ipcRenderer.invoke('attachment:archive-sent', payload),
   showAttachmentInFolder: (filePath: string) => ipcRenderer.invoke('attachment:show-in-folder', filePath),
   saveAttachmentAs: (payload: { sourcePath: string; defaultName?: string }) =>
     ipcRenderer.invoke('attachment:save-as', payload),

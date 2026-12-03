@@ -35,6 +35,11 @@ export function isSignatureOrInlineAttachment(
     return true;
   }
 
+  // Anexo real explicitamente marcado pelo envio do usuário (mesmo que seja imagem chamada logo.png)
+  if (att.isSignature === false && att.isInline === false) {
+    return false;
+  }
+
   // 2. Imagem referenciada no corpo HTML via Content-ID (cid:...)
   if (att.cid && bodyHtml && bodyHtml.includes(att.cid)) {
     return true;
