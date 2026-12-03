@@ -95,6 +95,11 @@ import {
   buildQuotedHtmlForSend,
   buildQuotedPlainTextForSend,
 } from '../utils/replyQuoteUtils';
+import {
+  generateDraftId,
+  shouldPersistComposeDraft,
+  type AutoFilledBaseline,
+} from '../utils/composeDraftUtils';
 
 const EMOJI_CATEGORIES: Array<{ id: string; label: string; icon: string; emojis: string[] }> = [
   {
@@ -486,12 +491,13 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
   };
   const sentRef = useRef(false);
   const draftIdRef = useRef<string>('');
+  const autoFillBaselineRef = useRef<AutoFilledBaseline | null>(null);
   const onSaveDraftRef = useRef(onSaveDraft);
   onSaveDraftRef.current = onSaveDraft;
 
   const getLiveEditorContent = (): { html: string; text: string } => {
-    const rawHtml = editorRef.current ? editorRef.current.innerHTML : bodyHtml;
-    const text = htmlToPlainText(rawHtml);
+    const rawHtml = editorRef.current ? editorRef.current.innerHTML : (draftRef.current?.bodyHtml ?? bodyHtml);
+    const text = rawHtml ? htmlToPlainText(rawHtml) : (draftRef.current?.body ?? body);
     const hasRich = hasRichBodyContent(rawHtml, text);
     return {
       html: hasRich ? rawHtml : '',
@@ -499,21 +505,31 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
     };
   };
 
-  const saveDraftNow = (silent = false): boolean => {
+  const saveDraftNow = (silent = false, auto = false): boolean => {
     const d = draftRef.current;
     if (sentRef.current || !d || !onSaveDraftRef.current) return false;
     const live = getLiveEditorContent();
+    const hasRich = hasRichBodyContent(live.html, live.text);
     if (
-      !d.recipient.trim() &&
-      !(d.cc || '').trim() &&
-      !(d.bcc || '').trim() &&
-      !d.subject.trim() &&
-      !hasRichBodyContent(live.html, live.text) &&
-      d.attachments.length === 0
+      !shouldPersistComposeDraft({
+        snapshot: {
+          recipient: d.recipient,
+          cc: d.cc,
+          bcc: d.bcc,
+          subject: d.subject,
+          bodyText: live.text,
+          bodyHtml: live.html,
+          hasRichBody: hasRich,
+          attachmentsCount: d.attachments.length,
+        },
+        existingDraftId: draftIdRef.current || undefined,
+        baseline: autoFillBaselineRef.current,
+        auto,
+      })
     ) {
       return false;
     }
-    if (!draftIdRef.current) draftIdRef.current = `draft-${Date.now()}`;
+    if (!draftIdRef.current) draftIdRef.current = generateDraftId();
     onSaveDraftRef.current({
       id: draftIdRef.current,
       recipient: d.recipient,
@@ -542,7 +558,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
     sentRef.current = false;
     draftIdRef.current = draftId || '';
     return () => {
-      saveDraftNowRef.current(true);
+      saveDraftNowRef.current(true, true);
     };
   }, [isOpen]);
 
@@ -550,7 +566,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
   useEffect(() => {
     if (!isOpen || !draftAutoSaveEnabled) return;
     const minutes = Math.min(60, Math.max(1, Number(draftAutoSaveMinutes) || 3));
-    const timer = setInterval(() => saveDraftNowRef.current(), minutes * 60 * 1000);
+    const timer = setInterval(() => saveDraftNowRef.current(false, true), minutes * 60 * 1000);
     return () => clearInterval(timer);
   }, [isOpen, draftAutoSaveEnabled, draftAutoSaveMinutes]);
 
@@ -709,6 +725,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
       wasOpenRef.current = false;
       lastInitDraftIdRef.current = undefined;
       lastInitReplyKeyRef.current = undefined;
+      autoFillBaselineRef.current = null;
       return;
     }
 
@@ -720,6 +737,13 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
       draftId !== lastInitDraftIdRef.current ||
       replyKey !== lastInitReplyKeyRef.current;
     if (!shouldInit) return;
+
+    // Se a janela já estava aberta com outra mensagem, preserva o rascunho anterior antes de trocar
+    if (wasOpenRef.current) {
+      saveDraftNowRef.current(true, true);
+    }
+    sentRef.current = false;
+    draftIdRef.current = draftId || '';
 
     wasOpenRef.current = true;
     lastInitDraftIdRef.current = draftId;
@@ -735,6 +759,17 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
       ? sanitizeRichEditorHtml(defaultBodyHtml)
       : plainTextToEditorHtml(defaultBody || '');
     const initialPlain = defaultBody || (initialHtml ? htmlToPlainText(initialHtml) : '');
+    autoFillBaselineRef.current =
+      replyContext && !draftId
+        ? {
+            recipient: (defaultRecipient || '').trim(),
+            cc: (defaultCc || '').trim(),
+            bcc: (defaultBcc || '').trim(),
+            subject: (defaultSubject || '').trim(),
+            bodyText: initialPlain.trim(),
+            bodyHtml: initialHtml.trim(),
+          }
+        : null;
 
     setRecipient(defaultRecipient);
     setCc(defaultCc);
@@ -801,6 +836,19 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
     const senderEmail =
       accounts.find((a) => a.id === fromAccountId)?.email || accounts[0]?.email || '';
     const next = computeComposeFieldsForMode(replyContext, nextMode, senderEmail);
+    if (autoFillBaselineRef.current && !draftIdRef.current) {
+      const live = getLiveEditorContent();
+      if (!hasRichBodyContent(live.html, live.text) && attachments.length === 0) {
+        autoFillBaselineRef.current = {
+          recipient: (next.recipient || '').trim(),
+          cc: (next.cc || '').trim(),
+          bcc: (bcc || '').trim(),
+          subject: (next.subject || '').trim(),
+          bodyText: '',
+          bodyHtml: '',
+        };
+      }
+    }
     setReplyMode(nextMode);
     setRecipient(next.recipient);
     setCc(next.cc);
@@ -1585,6 +1633,8 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
               onClick={() => {
                 clearStoredDraft();
                 if (draftIdRef.current) onDiscardDraft?.(draftIdRef.current);
+                draftIdRef.current = '';
+                autoFillBaselineRef.current = null;
                 setRecipient('');
                 setCc('');
                 setBcc('');

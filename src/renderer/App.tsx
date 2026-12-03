@@ -1376,6 +1376,7 @@ export const App: React.FC = () => {
   };
 
   const [composeDraftId, setComposeDraftId] = useState<string | undefined>(undefined);
+  const [composeSessionKey, setComposeSessionKey] = useState(0);
   const [composeDefaults, setComposeDefaults] = useState<{
     recipient: string;
     cc?: string;
@@ -1395,6 +1396,12 @@ export const App: React.FC = () => {
     body: '',
     bodyHtml: '',
   });
+  const openFreshComposeWindow = () => {
+    setComposeSessionKey((k) => k + 1);
+    setIsComposeMinimized(false);
+    setActiveFloatingWindow('compose');
+    setIsComposeOpen(true);
+  };
 
   // Undo Send (8s) + Agendamento de Envio (Send Later)
   type OutgoingEmailPayload = {
@@ -4088,11 +4095,11 @@ export const App: React.FC = () => {
     const { inReplyTo, references } = buildReplyThreadingHeaders(baseEmail);
     soundService.play('click');
     setComposeDraftId(undefined);
-    setComposeDefaults({ recipient: draft.para, subject: draft.assunto, body: draft.corpo, inReplyTo, references });
+    setComposeDefaults({ recipient: draft.para, cc: '', bcc: '', subject: draft.assunto, body: draft.corpo, bodyHtml: '', inReplyTo, references, replyContext: undefined, replyMode: undefined });
     astroDraftRef.current = account?.email
       ? { accountEmail: account.email, inboundId: baseEmail.id, suggested: draft.corpo, inReplyTo, subject: draft.assunto }
       : null;
-    setIsComposeOpen(true);
+    openFreshComposeWindow();
   };
 
   /** Ao enviar a resposta que começou de um rascunho do Astro, registra o sugerido x enviado. */
@@ -4131,6 +4138,11 @@ export const App: React.FC = () => {
     let baseEmail = targetEmail || selectedEmail;
     if (!baseEmail) return;
     if (baseEmail.folder === 'drafts') {
+      if (isComposeOpen && composeDraftId === baseEmail.id) {
+        setIsComposeMinimized(false);
+        setActiveFloatingWindow('compose');
+        return;
+      }
       // Rascunho: o texto pode estar só no banco — carrega antes de abrir para edição
       baseEmail = await ensureEmailBody(baseEmail);
       const fallbackBody =
@@ -4151,12 +4163,12 @@ export const App: React.FC = () => {
         subject: baseEmail.subject === '(sem assunto)' ? '' : baseEmail.subject,
         body: fallbackBody,
         bodyHtml: baseEmail.bodyHtml || '',
+        inReplyTo: undefined,
+        references: undefined,
         replyContext: undefined,
         replyMode: undefined,
       });
-      setIsComposeMinimized(false);
-      setActiveFloatingWindow('compose');
-      setIsComposeOpen(true);
+      openFreshComposeWindow();
       return;
     }
     const myEmail = (currentAccount?.email || '').trim().toLowerCase();
@@ -4190,9 +4202,7 @@ export const App: React.FC = () => {
       replyContext,
       replyMode: 'reply',
     });
-    setIsComposeMinimized(false);
-    setActiveFloatingWindow('compose');
-    setIsComposeOpen(true);
+    openFreshComposeWindow();
   };
 
   const handleDoubleClickEmail = (emailId: string) => {
@@ -4248,9 +4258,7 @@ export const App: React.FC = () => {
       replyContext: buildReplyQuoteContext(hydrated, { inReplyTo, references }),
       replyMode: 'reply',
     });
-    setIsComposeMinimized(false);
-    setActiveFloatingWindow('compose');
-    setIsComposeOpen(true);
+    openFreshComposeWindow();
   };
 
   const handleHideAssistant = () => {
@@ -4606,14 +4614,20 @@ export const App: React.FC = () => {
     soundService.play('click');
     const { inReplyTo, references } = buildReplyThreadingHeaders(sentEmail);
     const firstRecipient = (sentEmail.recipient || '').split(/[,;]/)[0].replace(/<[^>]*>/, '').replace(/"/g, '').trim();
+    setComposeDraftId(undefined);
     setComposeDefaults({
       recipient: sentEmail.recipient || '',
+      cc: '',
+      bcc: '',
       subject: /^re:/i.test(sentEmail.subject) ? sentEmail.subject : `Re: ${sentEmail.subject}`,
       body: followUpText(firstRecipient),
+      bodyHtml: '',
       inReplyTo,
       references,
+      replyContext: undefined,
+      replyMode: undefined,
     });
-    setIsComposeOpen(true);
+    openFreshComposeWindow();
   };
 
   const handleReplyAll = async (targetEmail?: EmailItem) => {
@@ -4681,9 +4695,7 @@ export const App: React.FC = () => {
       replyContext: buildReplyQuoteContext(baseEmail, { inReplyTo, references }),
       replyMode: 'replyAll',
     });
-    setIsComposeMinimized(false);
-    setActiveFloatingWindow('compose');
-    setIsComposeOpen(true);
+    openFreshComposeWindow();
   };
 
   const handleForward = async (targetEmail?: EmailItem) => {
@@ -4712,9 +4724,7 @@ export const App: React.FC = () => {
       replyContext,
       replyMode: 'forward',
     });
-    setIsComposeMinimized(false);
-    setActiveFloatingWindow('compose');
-    setIsComposeOpen(true);
+    openFreshComposeWindow();
   };
 
   const isLikelyNetworkError = (msg?: string): boolean => {
@@ -5744,6 +5754,7 @@ export const App: React.FC = () => {
     if (pendingUndoSend.batchGroupId) cancelBatchGroup(pendingUndoSend.batchGroupId);
     const payload = pendingUndoSend.fullPayload || pendingUndoSend.payload;
     setPendingUndoSend(null);
+    setComposeDraftId(undefined);
     setComposeDefaults({
       recipient: payload.recipient,
       cc: payload.cc || '',
@@ -5753,8 +5764,10 @@ export const App: React.FC = () => {
       bodyHtml: payload.editorHtml || '',
       inReplyTo: payload.inReplyTo,
       references: payload.references,
+      replyContext: undefined,
+      replyMode: undefined,
     });
-    setIsComposeOpen(true);
+    openFreshComposeWindow();
     soundService.play('pop');
     showToast('↩️ Envio cancelado! Mensagem restaurada para edição.');
   };
@@ -5939,8 +5952,10 @@ export const App: React.FC = () => {
       setIsSettingsOpen(true);
     },
     onCompose: () => {
-      setComposeDefaults({ recipient: '', subject: '' });
-      setIsComposeOpen(true);
+      setComposeDraftId(undefined);
+      setComposeAccountId(undefined);
+      setComposeDefaults({ recipient: '', cc: '', bcc: '', subject: '', body: '', bodyHtml: '', inReplyTo: undefined, references: undefined, replyContext: undefined, replyMode: undefined });
+      openFreshComposeWindow();
     },
     onArchive: () => handleArchive(),
     onSnooze: () => handleSnooze(),
@@ -6003,8 +6018,10 @@ export const App: React.FC = () => {
         }}
         onOpenSetupWizard={() => setIsSetupWizardOpen(true)}
         onCompose={() => {
-          setComposeDefaults({ recipient: '', subject: '' });
-          setIsComposeOpen(true);
+          setComposeDraftId(undefined);
+          setComposeAccountId(undefined);
+          setComposeDefaults({ recipient: '', cc: '', bcc: '', subject: '', body: '', bodyHtml: '', inReplyTo: undefined, references: undefined, replyContext: undefined, replyMode: undefined });
+          openFreshComposeWindow();
         }}
         unreadCounts={unreadCounts}
         folderCounts={folderTotalCounts}
@@ -6173,8 +6190,10 @@ export const App: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    setComposeDefaults({ recipient: '', subject: '' });
-                    setIsComposeOpen(true);
+                    setComposeDraftId(undefined);
+                    setComposeAccountId(undefined);
+                    setComposeDefaults({ recipient: '', cc: '', bcc: '', subject: '', body: '', bodyHtml: '', inReplyTo: undefined, references: undefined, replyContext: undefined, replyMode: undefined });
+                    openFreshComposeWindow();
                   }}
                   className="header-ghost flex items-center space-x-1.5 px-3 py-1 border rounded-md text-xs font-semibold transition-colors shrink-0"
                 >
@@ -6449,9 +6468,9 @@ export const App: React.FC = () => {
                       settings.accounts?.[0] ||
                       currentAccount;
                     setComposeDraftId(undefined);
-                    setComposeDefaults({ recipient: '', subject: '', body: '' });
+                    setComposeDefaults({ recipient: '', cc: '', bcc: '', subject: '', body: '', bodyHtml: '', inReplyTo: undefined, references: undefined, replyContext: undefined, replyMode: undefined });
                     setComposeAccountId(defaultAcc?.id);
-                    setIsComposeOpen(true);
+                    openFreshComposeWindow();
                   }}
                   onBackToList={
                     emailLayoutMode === 'fullscreen'
@@ -6481,8 +6500,10 @@ export const App: React.FC = () => {
                     });
                   }}
                   onComposeToContact={(addr) => {
-                    setComposeDefaults({ recipient: addr, subject: '' });
-                    setIsComposeOpen(true);
+                    setComposeDraftId(undefined);
+                    setComposeAccountId(undefined);
+                    setComposeDefaults({ recipient: addr, cc: '', bcc: '', subject: '', body: '', bodyHtml: '', inReplyTo: undefined, references: undefined, replyContext: undefined, replyMode: undefined });
+                    openFreshComposeWindow();
                   }}
                 />
               </Suspense>
@@ -6522,15 +6543,27 @@ export const App: React.FC = () => {
               groups={contactGroups}
               onGroupsChange={setContactGroups}
               onComposeToContact={(email) => {
-                setComposeDefaults({ recipient: email, subject: '' });
-                setIsComposeOpen(true);
+                setComposeDraftId(undefined);
+                setComposeAccountId(undefined);
+                setComposeDefaults({ recipient: email, cc: '', bcc: '', subject: '', body: '', bodyHtml: '', inReplyTo: undefined, references: undefined, replyContext: undefined, replyMode: undefined });
+                openFreshComposeWindow();
               }}
               onComposeToGroup={(groupEmails, groupName) => {
+                setComposeDraftId(undefined);
+                setComposeAccountId(undefined);
                 setComposeDefaults({
                   recipient: groupEmails.join(', '),
+                  cc: '',
+                  bcc: '',
                   subject: '',
+                  body: '',
+                  bodyHtml: '',
+                  inReplyTo: undefined,
+                  references: undefined,
+                  replyContext: undefined,
+                  replyMode: undefined,
                 });
-                setIsComposeOpen(true);
+                openFreshComposeWindow();
                 showToast(`✉️ Compondo mensagem para o grupo "${groupName}" (${groupEmails.length} contatos).`);
               }}
             />
@@ -6729,8 +6762,10 @@ export const App: React.FC = () => {
         onClose={() => setIsCommandPaletteOpen(false)}
         onNavigateFolder={handleSelectFolder}
         onCompose={() => {
-          setComposeDefaults({ recipient: '', subject: '' });
-          setIsComposeOpen(true);
+          setComposeDraftId(undefined);
+          setComposeAccountId(undefined);
+          setComposeDefaults({ recipient: '', cc: '', bcc: '', subject: '', body: '', bodyHtml: '', inReplyTo: undefined, references: undefined, replyContext: undefined, replyMode: undefined });
+          openFreshComposeWindow();
         }}
         onArchiveCurrent={() => handleArchive()}
         onSnoozeCurrent={() => handleSnooze()}
@@ -6765,6 +6800,7 @@ export const App: React.FC = () => {
       {isComposeOpen && (
         <Suspense fallback={null}>
           <ComposeModal
+            key={composeSessionKey}
             isOpen={isComposeOpen}
             onClose={() => {
               setIsComposeOpen(false);
@@ -6880,8 +6916,10 @@ export const App: React.FC = () => {
               setIsSetupWizardOpen(true);
             }}
             onComposeSupport={(recipient, subject, body) => {
-              setComposeDefaults({ recipient, subject, body });
-              setIsComposeOpen(true);
+              setComposeDraftId(undefined);
+              setComposeAccountId(undefined);
+              setComposeDefaults({ recipient, cc: '', bcc: '', subject, body, bodyHtml: '', inReplyTo: undefined, references: undefined, replyContext: undefined, replyMode: undefined });
+              openFreshComposeWindow();
             }}
             emails={emails}
             onImportEmails={(imported) => {
