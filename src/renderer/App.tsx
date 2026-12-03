@@ -85,6 +85,11 @@ import type { NetSyncState } from '../types/electron';
 import { backfillMissingSentAttachments, removeServerDuplicates } from './utils/emailDedupe';
 import { stripEmailBody } from './utils/emailBodyStrip';
 import { buildFailedSendDraft, isOutgoingMailFolder, shouldAutoMoveToSpam } from './utils/sendReliability';
+import {
+  collectEmailsForRemovedAccounts,
+  filterEmailsForActiveAccounts,
+  findRemovedAccounts,
+} from './utils/activeAccountsFilter';
 import { pickNewArrivals, buildNewMailNotice } from './utils/newMailDetect';
 import { findFoldersDeletedOnServer } from './utils/serverFolderSync';
 import { dropPop3AlreadyImported, replaceImportedWithServerCopies } from './utils/importReconcile';
@@ -1245,7 +1250,10 @@ export const App: React.FC = () => {
   const handleMarkCurrentFolderAllAsRead = () => {
     setEmails((prev) =>
       prev.map((e) =>
-        isEmailInCurrentView(e) && (isUnifiedView || isEmailForAccount(e, currentAccount))
+        isEmailInCurrentView(e) &&
+        (isUnifiedView
+          ? (settings.accounts || []).some((acc) => isEmailForAccount(e, acc))
+          : isEmailForAccount(e, currentAccount))
           ? { ...e, isRead: true }
           : e
       )
@@ -1616,6 +1624,13 @@ export const App: React.FC = () => {
     [settings.accounts]
   );
 
+  const activeAccountEmails = useMemo(
+    () => filterEmailsForActiveAccounts(emails, settings.accounts || []),
+    [emails, settings.accounts]
+  );
+  const activeAccountEmailsRef = useRef<EmailItem[]>(activeAccountEmails);
+  activeAccountEmailsRef.current = activeAccountEmails;
+
   // Gravações em disco agrupadas: cache do app (5–30 s), índice de pesquisa (só o que mudou) e
   // cópias .pst/.mbox em Documentos\Arquivos do Anectta MAIL (só contas alteradas, a cada 10 min)
   const mailPersistence = useMailPersistence({
@@ -1631,12 +1646,12 @@ export const App: React.FC = () => {
   useEffect(() => {
     const badgeEnabled = settings.notifications?.unreadBadgeEnabled ?? true;
     const unreadCount = badgeEnabled
-      ? emails.filter((e) => !e.isRead && e.folder === 'inbox').length
+      ? activeAccountEmails.filter((e) => !e.isRead && e.folder === 'inbox').length
       : 0;
     if (window.electronAPI?.setBadgeCount) {
       window.electronAPI.setBadgeCount(unreadCount);
     }
-  }, [emails, settings.notifications?.unreadBadgeEnabled]);
+  }, [activeAccountEmails, settings.notifications?.unreadBadgeEnabled]);
 
   useEffect(() => {
     soundService.setNotificationPreset(settings.notifications?.notificationSound || 'theme');
@@ -3057,8 +3072,46 @@ export const App: React.FC = () => {
   }, [settings.accounts, currentAccount.id, handleSyncAll]);
   // Save settings handler (salva e dispara sincronização imediata)
   const handleSaveSettings = (newSettings: AppSettings) => {
+    const removedAccounts = findRemovedAccounts(settings.accounts || [], newSettings.accounts || []);
     setSettings(newSettings);
     persistSettings(newSettings);
+
+    if (removedAccounts.length > 0) {
+      const removedAccIds = new Set(removedAccounts.map((a) => a.id));
+      const { removedEmailIds } = collectEmailsForRemovedAccounts(emailsRef.current, removedAccIds);
+      if (removedEmailIds.length > 0) {
+        const removedEmailIdSet = new Set(removedEmailIds);
+        setEmails((prev) => prev.filter((e) => !e.accountId || !removedAccIds.has(e.accountId)));
+        // Não adiciona em deletedEmailIds para que, se a conta voltar a ser conectada depois, sincronize normalmente
+        for (let i = 0; i < removedEmailIds.length; i += 500) {
+          void window.electronAPI?.storeRemoveEmails?.(removedEmailIds.slice(i, i + 500));
+        }
+        setSelectedEmailId((prev) => (prev && removedEmailIdSet.has(prev) ? null : prev));
+        setOpenEmailTabIds((prev) => prev.filter((id) => !removedEmailIdSet.has(id)));
+        setActiveTabEmailId((prev) => (prev && removedEmailIdSet.has(prev) ? null : prev));
+        setReaderModalEmailId((prev) => (prev && removedEmailIdSet.has(prev) ? null : prev));
+      }
+      setCustomFolders((prev) => prev.filter((f) => !removedAccIds.has(f.accountId)));
+      scheduledEmailsRef.current = scheduledEmailsRef.current.filter(
+        (s) => !s.payload.fromAccountId || !removedAccIds.has(s.payload.fromAccountId)
+      );
+      setScheduledEmails((prev) =>
+        prev.filter((s) => !s.payload.fromAccountId || !removedAccIds.has(s.payload.fromAccountId))
+      );
+      setOfflineOutboxQueue((prev) =>
+        prev.filter((q) => !q.payload.fromAccountId || !removedAccIds.has(q.payload.fromAccountId))
+      );
+      const remainingEmailsLower = new Set(
+        (newSettings.accounts || []).map((a) => (a.email || '').trim().toLowerCase()).filter(Boolean)
+      );
+      for (const acc of removedAccounts) {
+        const addr = (acc.email || '').trim().toLowerCase();
+        if (addr && !remainingEmailsLower.has(addr)) {
+          void window.electronAPI?.astroClearLearning?.(acc.email);
+        }
+      }
+    }
+
     showToast('Configurações salvas! Sincronizando com o servidor...');
     setTimeout(() => {
       handleSyncAll();
@@ -3164,7 +3217,7 @@ export const App: React.FC = () => {
       };
       setSettings(updatedSettings);
       persistSettings(updatedSettings);
-      const available = emails.filter((e) => e.folder === currentFolder);
+      const available = activeAccountEmailsRef.current.filter((e) => e.folder === currentFolder);
       setSelectedEmailId(available.length > 0 ? available[0].id : null);
       setSearchQuery('');
       showToast('Caixa Unificada: exibindo mensagens de todas as contas');
@@ -3306,7 +3359,7 @@ export const App: React.FC = () => {
     const detectedBoxes = detectCommercialAccounts(accs);
     const boxes = savedBoxes ?? (detectedBoxes.length > 0 ? detectedBoxes : accs.map((a) => a.id));
     const local = computeLocalModels({
-      emails: emailsRef.current,
+      emails: activeAccountEmailsRef.current,
       tasks,
       accounts: accs,
       defaultAccountId: astroDefaultAccountId,
@@ -3383,7 +3436,7 @@ export const App: React.FC = () => {
         .sort((a, b) => getEmailTimestampMs(b) - getEmailTimestampMs(a));
     }
     const accountEmails = isUnifiedView
-      ? emails
+      ? activeAccountEmails
       : emails.filter((item) => isEmailForAccount(item, currentAccount));
     const target = searchQuery.trim()
       ? accountEmails
@@ -3391,7 +3444,7 @@ export const App: React.FC = () => {
 
     // Ordenação estrita: mais recentes primeiro (hora do dia decrescente)
     return [...target].sort((a, b) => getEmailTimestampMs(b) - getEmailTimestampMs(a));
-  }, [emails, currentFolder, currentAccount, isEmailForAccount, searchQuery, isUnifiedView, isEmailInCurrentView, activeDashboardFocus]);
+  }, [emails, activeAccountEmails, currentFolder, currentAccount, isEmailForAccount, searchQuery, isUnifiedView, isEmailInCurrentView, activeDashboardFocus]);
 
   useEffect(() => {
     try {
@@ -4317,14 +4370,14 @@ export const App: React.FC = () => {
 
   // Astro — pendências: e-mails aguardando sua resposta e enviados sem resposta
   const astroMyAddresses = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          [...(settings.accounts || []).map((a) => a.email), settings.account?.email]
-            .filter(Boolean)
-            .map((a) => String(a).toLowerCase())
-        )
-      ),
+    () => {
+      const list = settings.accounts && settings.accounts.length > 0
+        ? settings.accounts.map((a) => a.email)
+        : [settings.account?.email];
+      return Array.from(
+        new Set(list.filter(Boolean).map((a) => String(a).toLowerCase()))
+      );
+    },
     [settings.accounts, settings.account?.email]
   );
   // Contas para os painéis do Astro (nome e cor de cada conta, para o filtro e a marcação nos itens)
@@ -4337,7 +4390,10 @@ export const App: React.FC = () => {
       })),
     [settings.accounts]
   );
-  const astroDefaultAccountId = settings.account?.id || settings.accounts?.[0]?.id || '';
+  const astroDefaultAccountId =
+    settings.accounts?.find((a) => a.id === settings.account?.id)?.id ||
+    settings.accounts?.[0]?.id ||
+    '';
   // Astro Respostas Inteligentes: atualiza o aprendizado uma vez por dia (só contas com a opção ligada)
   useAstroAutoLearning(astroMyAddresses);
   const astroFollowUpDays = settings.appearance?.astroFollowUpDays ?? 3;
@@ -4359,7 +4415,7 @@ export const App: React.FC = () => {
     keepSender: keepAstroSender,
     snoozeSender: snoozeAstroSender,
     daily: astroDaily,
-  } = useAstroAgenda(emails, {
+  } = useAstroAgenda(activeAccountEmails, {
     enabled: settings.appearance?.astroAgendaEnabled ?? true,
     cleanupEnabled: settings.appearance?.astroCleanupEnabled ?? true,
     myAddresses: astroMyAddresses,
@@ -4390,9 +4446,9 @@ export const App: React.FC = () => {
   const vipSuggestions = useMemo(
     () =>
       (settings.appearance?.astroVipEnabled ?? true)
-        ? computeVipSuggestions(emails, { myAddresses: astroMyAddresses, vips, dismissed: vipDismissed })
+        ? computeVipSuggestions(activeAccountEmails, { myAddresses: astroMyAddresses, vips, dismissed: vipDismissed })
         : [],
-    [emails, astroMyAddresses, vips, vipDismissed, settings.appearance?.astroVipEnabled]
+    [activeAccountEmails, astroMyAddresses, vips, vipDismissed, settings.appearance?.astroVipEnabled]
   );
 
   // Astro — sugestões de limpeza (sempre com confirmação)
@@ -4545,7 +4601,7 @@ export const App: React.FC = () => {
   /** E-mails de cada remetente na Caixa de Entrada, por conta (o número embaixo dos ícones). */
   const astroInboxBySender = useMemo(() => {
     const map = new Map<string, { ids: string[]; unreadIds: string[] }>();
-    for (const m of emails) {
+    for (const m of activeAccountEmails) {
       if (m.folder !== 'inbox') continue;
       const from = (m.senderEmail || '').trim().toLowerCase();
       if (!from) continue;
@@ -4559,7 +4615,7 @@ export const App: React.FC = () => {
       if (!m.isRead) g.unreadIds.push(m.id);
     }
     return map;
-  }, [emails, astroDefaultAccountId]);
+  }, [activeAccountEmails, astroDefaultAccountId]);
   const astroSenderInbox = (e: EmailItem) =>
     astroInboxBySender.get(`${e.accountId || astroDefaultAccountId}|${(e.senderEmail || '').trim().toLowerCase()}`) || {
       ids: [e.id],

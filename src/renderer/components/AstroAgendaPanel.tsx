@@ -596,12 +596,17 @@ export const AstroAgendaPanel: React.FC<Props> = ({
   const multiAccount = accounts.length > 1;
   const accountsById = new Map(accounts.map((a) => [a.id, a]));
   const [accountFilter, setAccountFilter] = useAstroAccountFilter(accounts);
+  const belongsToActiveAccount = (e: EmailItem) =>
+    accounts.length === 0 || accountsById.has(astroAccountOf(e, defaultAccountId));
   const inFilter = (e: EmailItem) =>
-    !multiAccount || accountFilter === ALL_ACCOUNTS || astroAccountOf(e, defaultAccountId) === accountFilter;
+    belongsToActiveAccount(e) &&
+    (!multiAccount || accountFilter === ALL_ACCOUNTS || astroAccountOf(e, defaultAccountId) === accountFilter);
   const needsReply = agenda.needsReply.filter((i) => inFilter(i.email));
   const awaitingAnswer = agenda.awaitingAnswer.filter((i) => inFilter(i.email));
   const accountCounts = countByAccount(
-    [...agenda.needsReply, ...agenda.awaitingAnswer].map((i) => i.email),
+    [...agenda.needsReply, ...agenda.awaitingAnswer]
+      .map((i) => i.email)
+      .filter(belongsToActiveAccount),
     defaultAccountId
   );
   const total = needsReply.length + awaitingAnswer.length + cleanup.length + vipSuggestions.length;

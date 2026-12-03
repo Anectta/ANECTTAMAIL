@@ -67,19 +67,25 @@ export const AstroDailyPanel: React.FC<Props> = ({
   const multiAccount = accounts.length > 1;
   const accountsById = new Map(accounts.map((a) => [a.id, a]));
   const [accountFilter, setAccountFilter] = useAstroAccountFilter(accounts);
+  const belongsToActiveAccount = (e: EmailItem) =>
+    accounts.length === 0 || accountsById.has(astroAccountOf(e, defaultAccountId));
   const inFilter = (e: EmailItem) =>
-    !multiAccount || accountFilter === ALL_ACCOUNTS || astroAccountOf(e, defaultAccountId) === accountFilter;
+    belongsToActiveAccount(e) &&
+    (!multiAccount || accountFilter === ALL_ACCOUNTS || astroAccountOf(e, defaultAccountId) === accountFilter);
   const needsReply = allNeedsReply.filter(inFilter).length;
   const awaitingAnswer = allAwaitingAnswer.filter(inFilter).length;
   const payments = digest.payments.filter((p) => inFilter(p.email));
   const meetings = digest.meetings.filter((m) => inFilter(m.email));
   const vipUnread = digest.vipUnread.filter(inFilter);
   const newsletters =
-    !multiAccount || accountFilter === ALL_ACCOUNTS
+    accounts.length === 0
       ? digest.newslettersUnread
-      : (digest.newslettersByAccount[accountFilter] || 0) +
-        (accountFilter === defaultAccountId ? digest.newslettersByAccount[''] || 0 : 0);
-  // Contagem do filtro: só o que pede ação (as newsletters ficam de fora)
+      : !multiAccount || accountFilter === ALL_ACCOUNTS
+        ? accounts.reduce((sum, a) => sum + (digest.newslettersByAccount[a.id] || 0), 0) +
+          (accountsById.has(defaultAccountId) ? digest.newslettersByAccount[''] || 0 : 0)
+        : (digest.newslettersByAccount[accountFilter] || 0) +
+          (accountFilter === defaultAccountId ? digest.newslettersByAccount[''] || 0 : 0);
+  // Contagem do filtro: só o que pede ação (as newsletters ficam de fora) e só de contas ativas
   const accountCounts = countByAccount(
     [
       ...allNeedsReply,
@@ -87,7 +93,7 @@ export const AstroDailyPanel: React.FC<Props> = ({
       ...digest.payments.map((p) => p.email),
       ...digest.meetings.map((m) => m.email),
       ...digest.vipUnread,
-    ],
+    ].filter(belongsToActiveAccount),
     defaultAccountId
   );
   const showTag = multiAccount && accountFilter === ALL_ACCOUNTS;
