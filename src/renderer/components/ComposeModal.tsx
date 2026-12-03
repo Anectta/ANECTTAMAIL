@@ -906,6 +906,21 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
     setAttachments((prev) => prev.filter((a) => a.path !== filePath));
   };
 
+  const handleOpenAttachment = async (att: { name: string; path: string }) => {
+    const opener = window.electronAPI?.openComposeAttachment || window.electronAPI?.openAttachment;
+    if (!opener) return;
+    try {
+      const res = await opener(att.path);
+      if (!res?.success && res?.error) {
+        setErrorMessage(res.error);
+      } else if (errorMessage) {
+        setErrorMessage('');
+      }
+    } catch (err: any) {
+      setErrorMessage(err?.message || `Não foi possível abrir "${att.name}".`);
+    }
+  };
+
   const closeRichPopovers = () => {
     setIsLinkPopoverOpen(false);
     setIsTablePopoverOpen(false);
@@ -3171,15 +3186,22 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
               {attachments.map((att) => (
                 <div
                   key={att.path}
-                  className="flex items-center space-x-1.5 px-2.5 py-1 bg-slate-800/90 border border-slate-700 rounded-lg text-xs text-slate-200 shadow-sm"
+                  className="flex items-center space-x-1 px-2 py-1 bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 hover:border-brand-500/60 rounded-lg text-xs text-slate-200 shadow-sm transition-colors"
                 >
-                  <FileText className="w-3.5 h-3.5 text-brand-400 shrink-0" />
-                  <span className="truncate max-w-[180px] font-mono text-[11px]">{att.name}</span>
-                  <span className="text-[10px] text-slate-400">({formatFileSize(att.size)})</span>
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenAttachment(att)}
+                    title={`Abrir "${att.name}" para conferir`}
+                    className="flex items-center space-x-1.5 min-w-0 text-left cursor-pointer hover:text-white transition-colors"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-brand-400 shrink-0" />
+                    <span className="truncate max-w-[180px] font-mono text-[11px]">{att.name}</span>
+                    <span className="text-[10px] text-slate-400 shrink-0">({formatFileSize(att.size)})</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleRemoveAttachment(att.path)}
-                    className="ml-1 text-slate-400 hover:text-rose-400 p-0.5 rounded transition-colors"
+                    className="ml-1 text-slate-400 hover:text-rose-400 p-0.5 rounded transition-colors cursor-pointer shrink-0"
                     title="Remover anexo"
                   >
                     <X className="w-3 h-3" />

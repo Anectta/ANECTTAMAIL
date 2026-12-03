@@ -1275,6 +1275,39 @@ ipcMain.handle('attachment:open', async (_event, rawPath: string) => {
   }
 });
 
+ipcMain.handle('compose:open-attachment', async (_event, rawPath: string) => {
+  try {
+    if (typeof rawPath !== 'string' || !rawPath.trim()) {
+      return { success: false, error: 'Caminho do arquivo inválido.' };
+    }
+    const resolved = path.resolve(rawPath);
+    if (!fs.existsSync(resolved)) {
+      return { success: false, error: 'Arquivo não encontrado no computador. Ele pode ter sido movido ou excluído.' };
+    }
+    const stat = await fs.promises.stat(resolved);
+    if (!stat.isFile()) {
+      return { success: false, error: 'O caminho informado não corresponde a um arquivo.' };
+    }
+    const ext = path.extname(resolved).toLowerCase();
+    if (BLOCKED_ATTACHMENT_EXTENSIONS.has(ext) || BLOCKED_EXEC_EXTENSIONS.has(ext)) {
+      return {
+        success: false,
+        blocked: 'dangerous',
+        ext,
+        error: 'Por segurança, este tipo de arquivo não pode ser aberto diretamente.',
+      };
+    }
+    const errMsg = await shell.openPath(resolved);
+    if (errMsg) {
+      shell.showItemInFolder(resolved);
+      return { success: false, error: `Não foi possível abrir diretamente: ${errMsg}` };
+    }
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Erro ao abrir o arquivo.' };
+  }
+});
+
 ipcMain.handle('attachment:show-in-folder', async (_event, rawPath: string) => {
   try {
     const filePath = resolveSafeAttachmentPath(rawPath);

@@ -305,6 +305,7 @@ const electronAPI = {
   getRecentDownloads: () => ipcRenderer.invoke('downloads:get-recent'),
   openFileDialog: () => ipcRenderer.invoke('dialog:open-files'),
   openAttachment: (filePath: string) => ipcRenderer.invoke('attachment:open', filePath),
+  openComposeAttachment: (filePath: string) => ipcRenderer.invoke('compose:open-attachment', filePath),
   showAttachmentInFolder: (filePath: string) => ipcRenderer.invoke('attachment:show-in-folder', filePath),
   saveAttachmentAs: (payload: { sourcePath: string; defaultName?: string }) =>
     ipcRenderer.invoke('attachment:save-as', payload),
