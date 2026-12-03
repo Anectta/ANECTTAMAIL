@@ -417,6 +417,7 @@ function createSplashWindow(view: 'splash' | 'closing' = 'splash', onShown?: () 
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
+      partition: 'splash',
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,

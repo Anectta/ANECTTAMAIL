@@ -10,6 +10,7 @@ import { BrandWordmark } from './BrandLogo';
 export const SplashScreenView: React.FC<{ mode?: 'opening' | 'closing' }> = ({ mode = 'opening' }) => {
   const [appVersion, setAppVersion] = useState<string>('');
   const closing = mode === 'closing';
+  const [progress, setProgress] = useState<number>(3);
 
   useEffect(() => {
     window.electronAPI?.getAppVersion?.().then((v) => {
@@ -17,8 +18,33 @@ export const SplashScreenView: React.FC<{ mode?: 'opening' | 'closing' }> = ({ m
     }).catch(() => {});
   }, []);
 
+  useEffect(() => {
+    const startAt = performance.now();
+    const primaryDurationMs = closing ? 2800 : 4500;
+    const primaryTarget = closing ? 94 : 98;
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      const elapsed = Math.max(0, now - startAt);
+      let next: number;
+      if (elapsed <= primaryDurationMs) {
+        const t = elapsed / primaryDurationMs;
+        const eased = 1 - Math.pow(1 - t, 1.8);
+        next = 3 + (primaryTarget - 3) * eased;
+      } else {
+        const extraSec = (elapsed - primaryDurationMs) / 1000;
+        next = primaryTarget + (99.5 - primaryTarget) * (1 - Math.exp(-extraSec / 4));
+      }
+      setProgress(next);
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [closing]);
+
   return (
-    <div className="splash-screen h-screen w-screen overflow-hidden bg-gradient-to-br from-[#091322] via-[#102036] to-[#08101d] text-slate-100 flex flex-col items-center justify-between px-6 py-8 border border-sky-500/20 relative">
+    <div className="splash-screen h-screen w-screen overflow-hidden bg-gradient-to-br from-[#091322] via-[#102036] to-[#08101d] text-slate-100 flex flex-col items-center justify-between px-6 pt-7 pb-5 border border-sky-500/20 relative">
       {/* Ambient glow */}
       <div
         className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-80 rounded-full opacity-25 blur-3xl"
@@ -67,23 +93,23 @@ export const SplashScreenView: React.FC<{ mode?: 'opening' | 'closing' }> = ({ m
           <span>Conectado</span>
         </div>
 
-        <p className="mt-5 text-[11px] font-medium text-sky-200/95 tracking-normal whitespace-nowrap leading-relaxed">
+        <p className="mt-4 text-[11px] font-medium text-sky-200/95 tracking-normal whitespace-nowrap leading-relaxed">
           {closing
             ? 'Encerrando o alloM@il — enviando e recebendo seus e-mails antes de fechar...'
             : 'Iniciando Gerenciador Cliente de E-mail Corporativo de Alta Performance'}
         </p>
-      </div>
 
-      {/* Bottom Progress Bar */}
-      <div className="w-full max-w-xs z-10 flex flex-col items-center gap-2">
-        <div className="w-full h-1 bg-slate-800/90 rounded-full overflow-hidden">
-          <div
-            className="h-full rounded-full animate-pulse"
-            style={{
-              width: '100%',
-              background: 'linear-gradient(90deg, #0284c7, #00a8ff, #38bdf8)',
-            }}
-          />
+        {/* Progress Bar — sempre na mesma altura abaixo do texto na abertura e no fechamento */}
+        <div className="mt-5 w-full max-w-xs">
+          <div className="w-full h-1 bg-slate-800/90 rounded-full overflow-hidden">
+            <div
+              className="h-full rounded-full"
+              style={{
+                width: `${progress.toFixed(2)}%`,
+                background: 'linear-gradient(90deg, #0284c7, #00a8ff, #38bdf8)',
+              }}
+            />
+          </div>
         </div>
       </div>
     </div>
