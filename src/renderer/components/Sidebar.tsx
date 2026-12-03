@@ -670,14 +670,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         icon: <SendHorizontal className="w-4 h-4 text-cyan-400" />,
       },
       {
-        id: 'trash',
-        label: 'Itens Excluídos',
-        icon: <Trash2 className="w-4 h-4 text-rose-400" />,
-      },
-      {
         id: 'drafts',
         label: 'Rascunhos',
         icon: <FileText className="w-4 h-4 text-violet-400" />,
+      },
+      {
+        id: 'trash',
+        label: 'Itens Excluídos',
+        icon: <Trash2 className="w-4 h-4 text-rose-400" />,
       },
       {
         id: 'archive',
@@ -1430,6 +1430,36 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     {isFolderNodeExpanded(accId, 'outbox') && renderCustomSubfolders('outbox', 1)}
                     {renderInlineCreateInput('outbox')}
 
+                    {/* Rascunhos */}
+                    <button
+                      onClick={() => {
+                        if (hasSubfoldersForNode(accId, 'drafts')) {
+                          toggleFolderNodeExpanded(accId, 'drafts');
+                        }
+                        handleFolderClick(accId, 'drafts');
+                      }}
+                      onContextMenu={(e) =>
+                        openFolderContextMenu(e, accId, 'drafts', 'Rascunhos', false)
+                      }
+                      className={`w-full flex items-center justify-between px-2 py-[3px] rounded-md transition-colors ${
+                        isFolderActive('drafts')
+                          ? 'bg-slate-800 text-white font-bold'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+                      }`}
+                    >
+                      <div className="flex items-center space-x-2">
+                        <FileText className="w-3 h-3 text-violet-400" />
+                        <span>Rascunhos</span>
+                      </div>
+                      {accTotal['drafts'] > 0 && (
+                        <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full">
+                          {accTotal['drafts']}
+                        </span>
+                      )}
+                    </button>
+                    {isFolderNodeExpanded(accId, 'drafts') && renderCustomSubfolders('drafts', 1)}
+                    {renderInlineCreateInput('drafts')}
+
                     {/* Itens Excluídos */}
                     <button
                       onClick={() => {
@@ -1591,36 +1621,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           </span>
                         )}
                       </button>
-
-                      {/* Rascunhos */}
-                      <button
-                        onClick={() => {
-                          if (hasSubfoldersForNode(accId, 'drafts')) {
-                            toggleFolderNodeExpanded(accId, 'drafts');
-                          }
-                          handleFolderClick(accId, 'drafts');
-                        }}
-                        onContextMenu={(e) =>
-                          openFolderContextMenu(e, accId, 'drafts', 'Rascunhos', false)
-                        }
-                        className={`w-full flex items-center justify-between px-2 py-[3px] rounded-md transition-colors ${
-                          isFolderActive('drafts')
-                            ? 'bg-slate-800 text-white font-bold'
-                            : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-                        }`}
-                      >
-                        <div className="flex items-center space-x-2">
-                          <FileText className="w-3 h-3 text-violet-400" />
-                          <span>Rascunhos</span>
-                        </div>
-                        {accTotal['drafts'] > 0 && (
-                          <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full">
-                            {accTotal['drafts']}
-                          </span>
-                        )}
-                      </button>
-                      {isFolderNodeExpanded(accId, 'drafts') && renderCustomSubfolders('drafts', 1)}
-                      {renderInlineCreateInput('drafts')}
 
                       {/* Arquivados */}
                       <button
