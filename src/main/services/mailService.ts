@@ -2431,7 +2431,7 @@ export class MailService {
           },
           connectionTimeout: 12000,
           greetingTimeout: 10000,
-          socketTimeout: 15000,
+          socketTimeout: 60000,
         });
 
         const parseTokenList = (raw?: unknown): string[] =>

@@ -83,6 +83,8 @@ import { loadBusinessHours } from './utils/dashboardMetrics';
 import { loadNumber } from './components/dashboardUi';
 import type { NetSyncState } from '../types/electron';
 import { backfillMissingSentAttachments, removeServerDuplicates } from './utils/emailDedupe';
+import { stripEmailBody } from './utils/emailBodyStrip';
+import { buildFailedSendDraft, isOutgoingMailFolder, shouldAutoMoveToSpam } from './utils/sendReliability';
 import { pickNewArrivals, buildNewMailNotice } from './utils/newMailDetect';
 import { findFoldersDeletedOnServer } from './utils/serverFolderSync';
 import { dropPop3AlreadyImported, replaceImportedWithServerCopies } from './utils/importReconcile';
@@ -678,11 +680,7 @@ export const App: React.FC = () => {
     const spamSet = new Set(spamSenders);
     const trusted = settings.security.trustedSenders || [];
     const isSpam = (e: EmailItem) =>
-      e.folder !== 'junk' &&
-      e.folder !== 'trash' &&
-      Boolean(e.senderEmail) &&
-      spamSet.has(e.senderEmail.trim().toLowerCase()) &&
-      !senderInList(e.senderEmail, trusted);
+      shouldAutoMoveToSpam(e, spamSet, (sender) => senderInList(sender, trusted));
     if (!emails.some(isSpam)) return;
     setEmails((prev) => prev.map((e) => (isSpam(e) ? { ...e, folder: 'junk' } : e)));
   }, [emails, spamSenders, settings.security.trustedSenders]);
@@ -990,6 +988,7 @@ export const App: React.FC = () => {
   // Quando foi a última sincronização completa (todas as pastas)
   const lastFullSyncAtRef = useRef(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
   const [accountQuotas, setAccountQuotas] = useState<Record<string, { usedBytes: number; limitBytes: number }>>(() => {
     try {
       const saved = localStorage.getItem('anectta_mail_quotas');
@@ -1007,9 +1006,15 @@ export const App: React.FC = () => {
     }
   }, [accountQuotas]);
 
-  const showToast = (msg: string) => {
+  const showToast = (msg: string, durationMs = 4500) => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 4000);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, durationMs);
   };
 
   const getAccountImapConfig = async (accountId: string) => {
@@ -1585,6 +1590,11 @@ export const App: React.FC = () => {
       if (m.accountId) {
         if (m.accountId !== acc.id) {
           return false;
+        }
+        // Mensagens de saída da própria conta (Enviados, Rascunhos, Caixa de Saída) nunca ficam
+        // ocultas por compartilharem destinatários/aliases entre contas configuradas.
+        if (isOutgoingMailFolder(m.folder)) {
+          return true;
         }
         // Validação de segurança: se o destinatário/remetente pertencer comprovadamente a outra conta configurada
         const belongsToOther = settings.accounts?.some(
@@ -4935,32 +4945,66 @@ export const App: React.FC = () => {
             enqueueOfflineOutbox(emailData, result.error);
             return;
           }
-          if (!maybeNotifyGmailRateLimit(sendingAccount, result.error, 'send')) {
-            showToast(`❌ Falha no envio SMTP: ${result.error}`);
-          }
-          soundService.play('error');
           throw new Error(result.error || 'Falha ao despachar e-mail via SMTP');
         }
         sentMessageIdHeader = result.messageId;
+        soundService.play('send');
+        showToast('✓ E-mail enviado com sucesso pelo servidor corporativo!');
+      } catch (err: any) {
+        const errMsg = err?.message || 'Verifique as credenciais da conta';
+        if (!options?.skipOfflineQueue && isLikelyNetworkError(errMsg)) {
+          enqueueOfflineOutbox(emailData, errMsg);
+          return;
+        }
+        soundService.play('error');
+        try {
+          const failedDraft = buildFailedSendDraft({
+            id: `failed-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            accountId: sendingAccount.id,
+            sender: sendingAccount.displayName || sendingAccount.email,
+            senderEmail: sendingAccount.email,
+            avatar: sendingAccount.avatar || '',
+            recipient: emailData.recipient,
+            cc: emailData.cc,
+            bcc: emailData.bcc,
+            subject: emailData.subject,
+            body: fullBody,
+            bodyHtml: emailData.html,
+            priority: emailData.priority,
+            attachments: toOutgoingEmailAttachments(localSentId, emailData.attachments),
+            rawAttachments: emailData.attachments,
+            errorMessage: errMsg,
+          });
+          setEmails((prev) => [failedDraft, ...prev]);
+          const strippedDraft = stripEmailBody(failedDraft as any);
+          void window.electronAPI?.storeUpsertEmails?.([
+            {
+              meta: strippedDraft.meta,
+              body: strippedDraft.body,
+              bodyHtml: strippedDraft.bodyHtml,
+              hasBody: strippedDraft.hasBody,
+              accountEmail: sendingAccount.email,
+            },
+          ]);
+        } catch (draftErr) {
+          console.warn('[SEND] Falha ao salvar rascunho de recuperação:', draftErr);
+        }
+        if (!maybeNotifyGmailRateLimit(sendingAccount, errMsg, 'send')) {
+          showToast(`❌ Falha no envio SMTP (salvo em Rascunhos): ${errMsg}`, 10000);
+        }
+        throw err;
+      }
+      // Registra estatística fora do try/catch SMTP para nunca bloquear a gravação em Itens Enviados
+      try {
         recordSend({
           accountId: sendingAccount.id,
           at: Date.now(),
           count: recipientsInMessage(emailData),
-          messageId: result.messageId,
+          messageId: sentMessageIdHeader,
           localId: localSentId,
         });
-        soundService.play('send');
-        showToast('✓ E-mail enviado com sucesso pelo servidor corporativo!');
-      } catch (err: any) {
-        if (!options?.skipOfflineQueue && isLikelyNetworkError(err?.message)) {
-          enqueueOfflineOutbox(emailData, err?.message);
-          return;
-        }
-        soundService.play('error');
-        if (!maybeNotifyGmailRateLimit(sendingAccount, err?.message, 'send')) {
-          showToast(`❌ Erro no envio SMTP: ${err.message || 'Verifique as credenciais da conta'}`);
-        }
-        throw err;
+      } catch (recErr) {
+        console.warn('[SEND] Falha ao registrar contador de envio:', recErr);
       }
     } else {
       soundService.play('send');
@@ -4969,25 +5013,30 @@ export const App: React.FC = () => {
 
     const isReadReceiptEnabled = Boolean(emailData.trackingEnabled || emailData.requestReadReceipt);
 
-    const parsedRecipients = isReadReceiptEnabled
-      ? [emailData.recipient, emailData.cc]
-          .filter(Boolean)
-          .join(',')
-          .split(/[;,]/)
-          .map((r) => r.trim())
-          .filter(Boolean)
-          .map((raw) => {
-            const emailMatch = raw.match(/<([^>]+)>/) || raw.match(/([^\s<>]+@[^\s<>]+)/);
-            const addr = (emailMatch ? emailMatch[1] : raw).trim();
-            const cleanName = raw.replace(/<[^>]+>/g, '').replace(/["']/g, '').trim();
-            const contactMatch = contacts.find((c) => c.email.trim().toLowerCase() === addr.toLowerCase());
-            return {
-              name: contactMatch?.name || (cleanName && cleanName !== addr ? cleanName : addr.split('@')[0] || addr),
-              email: addr,
-              status: 'delivered' as const,
-            };
-          })
-      : undefined;
+    let parsedRecipients: EmailItem['recipientTracking'];
+    try {
+      parsedRecipients = isReadReceiptEnabled
+        ? [emailData.recipient, emailData.cc]
+            .filter(Boolean)
+            .join(',')
+            .split(/[;,]/)
+            .map((r) => r.trim())
+            .filter(Boolean)
+            .map((raw) => {
+              const emailMatch = raw.match(/<([^>]+)>/) || raw.match(/([^\s<>]+@[^\s<>]+)/);
+              const addr = (emailMatch ? emailMatch[1] : raw).trim();
+              const cleanName = raw.replace(/<[^>]+>/g, '').replace(/["']/g, '').trim();
+              const contactMatch = contacts.find((c) => c.email.trim().toLowerCase() === addr.toLowerCase());
+              return {
+                name: contactMatch?.name || (cleanName && cleanName !== addr ? cleanName : addr.split('@')[0] || addr),
+                email: addr,
+                status: 'delivered' as const,
+              };
+            })
+        : undefined;
+    } catch (rcptErr) {
+      console.warn('[SEND] Falha ao interpretar destinatários de confirmação:', rcptErr);
+    }
 
     // Arquiva cópia dos anexos enviados na pasta do app para abrir e conferir em Itens Enviados
     let sentAttachments = toOutgoingEmailAttachments(localSentId, emailData.attachments);
@@ -5004,7 +5053,11 @@ export const App: React.FC = () => {
     }
 
     // Dashboard de equipe: este envio foi feito neste computador (atribui ao operador da máquina)
-    recordSentHere({ messageId: sentMessageIdHeader, localId: localSentId });
+    try {
+      recordSentHere({ messageId: sentMessageIdHeader, localId: localSentId });
+    } catch (sentHereErr) {
+      console.warn('[SEND] Falha ao marcar envio local:', sentHereErr);
+    }
     const newMail: EmailItem = {
       id: localSentId,
       accountId: sendingAccount.id,
@@ -5038,6 +5091,21 @@ export const App: React.FC = () => {
       requestReadReceipt: isReadReceiptEnabled,
       recipientTracking: parsedRecipients,
     };
+
+    try {
+      const strippedSent = stripEmailBody(newMail as any);
+      void window.electronAPI?.storeUpsertEmails?.([
+        {
+          meta: strippedSent.meta,
+          body: strippedSent.body,
+          bodyHtml: strippedSent.bodyHtml,
+          hasBody: strippedSent.hasBody,
+          accountEmail: sendingAccount.email,
+        },
+      ]);
+    } catch (persistErr) {
+      console.warn('[SEND] Falha ao gravar envio imediatamente no banco:', persistErr);
+    }
 
     setEmails((prev) => [newMail, ...prev]);
   };
@@ -5599,13 +5667,17 @@ export const App: React.FC = () => {
             if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
             const payloadToSend = pendingUndoSendRef.current.payload;
             setPendingUndoSend(null);
-            await dispatchEmailNowRef.current(payloadToSend).catch(() => {});
+            await dispatchEmailNowRef.current(payloadToSend).catch((err) => {
+              console.warn('[SEND] Falha no despacho ao encerrar (Desfazer Envio):', err);
+            });
           }
 
           // 2. Dispara e-mails agendados que já venceram (de um envio em lotes, só um lote por vez)
           const { due } = takeDueScheduledRef.current();
           for (const item of due) {
-            await dispatchEmailNowRef.current(item.payload).catch(() => {});
+            await dispatchEmailNowRef.current(item.payload).catch((err) => {
+              console.warn('[SEND] Falha no despacho ao encerrar (Agendado):', err);
+            });
           }
 
           // 3. Executa envio/recebimento completo das contas
@@ -5644,7 +5716,9 @@ export const App: React.FC = () => {
     if (pendingUndoSend.secondsLeft <= 0) {
       const payloadToSend = pendingUndoSend.payload;
       setPendingUndoSend(null);
-      dispatchEmailNowRef.current(payloadToSend).catch(() => {});
+      dispatchEmailNowRef.current(payloadToSend).catch((err) => {
+        console.warn('[SEND] Falha no despacho após contagem:', err);
+      });
       return;
     }
     undoTimerRef.current = window.setTimeout(() => {
@@ -5783,7 +5857,9 @@ export const App: React.FC = () => {
     const interval = window.setInterval(() => {
       const { due } = takeDueScheduledRef.current();
       for (const item of due) {
-        dispatchEmailNowRef.current(item.payload).catch(() => {});
+        dispatchEmailNowRef.current(item.payload).catch((err) => {
+          console.warn('[SEND] Falha no despacho de item agendado:', err);
+        });
       }
     }, 5000);
     return () => window.clearInterval(interval);
@@ -5830,7 +5906,9 @@ export const App: React.FC = () => {
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
     const { payload } = pendingUndoSend;
     setPendingUndoSend(null);
-    dispatchEmailNowRef.current(payload).catch(() => {});
+    dispatchEmailNowRef.current(payload).catch((err) => {
+      console.warn('[SEND] Falha no despacho imediato do Undo:', err);
+    });
   };
 
   const handleSendEmail = async (incoming: OutgoingEmailPayload) => {
@@ -5853,7 +5931,9 @@ export const App: React.FC = () => {
       if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
       const prevPayload = pendingUndoSend.payload;
       setPendingUndoSend(null);
-      dispatchEmailNowRef.current(prevPayload).catch(() => {});
+      dispatchEmailNowRef.current(prevPayload).catch((err) => {
+        console.warn('[SEND] Falha ao despachar envio pendente:', err);
+      });
     };
 
     // 0. Envio em massa em lotes: cada lote é uma mensagem separada, um a cada X segundos
@@ -6280,8 +6360,15 @@ export const App: React.FC = () => {
               </div>
 
               {(toastMessage || isSyncing) && (
-                <div className="header-ghost px-3 py-1 border rounded-full text-[11px] font-medium truncate max-w-md">
-                  {isSyncing ? 'Sincronizando contas de e-mails...' : toastMessage}
+                <div
+                  className={`px-3 py-1 border rounded-full text-[11px] font-medium truncate max-w-md ${
+                    toastMessage?.startsWith('❌')
+                      ? 'border-rose-500/50 bg-rose-500/15 text-rose-200'
+                      : 'header-ghost'
+                  }`}
+                  title={toastMessage || 'Sincronizando contas de e-mails...'}
+                >
+                  {toastMessage || 'Sincronizando contas de e-mails...'}
                 </div>
               )}
             </div>

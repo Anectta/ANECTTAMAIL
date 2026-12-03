@@ -129,5 +129,22 @@ describe('POP3 sent attachments round-trip pipeline', () => {
     expect(visibleInEmailView.map((a) => ({ name: a.name, path: a.path, size: a.size }))).toEqual(
       archivedAttachments.map((a) => ({ name: a.name, path: a.path, size: a.size }))
     );
+
+    // Simula segunda gravação (~2s depois pelo useMailPersistence): mantém registro único e íntegro
+    const strippedSecond = stripEmailBody(pop3SentEmail);
+    const writtenSecond = store.upsert([
+      {
+        meta: strippedSecond.meta,
+        body: strippedSecond.body,
+        bodyHtml: strippedSecond.bodyHtml,
+        hasBody: strippedSecond.hasBody,
+        accountEmail: 'carlosamoroso@anectta.com.br',
+      },
+    ]);
+    expect(writtenSecond).toBe(1);
+    const reloadedAfterFlush = JSON.parse(store.loadAllMetaJson()) as EmailItem[];
+    expect(reloadedAfterFlush).toHaveLength(1);
+    expect(reloadedAfterFlush[0].attachments).toEqual(archivedAttachments);
+    expect(store.getBodies([reloaded.id])[reloaded.id]?.bodyHtml).toBe(bodyHtml);
   });
 });

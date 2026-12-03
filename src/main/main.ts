@@ -2776,13 +2776,52 @@ ipcMain.handle('mail:delete-folder', async (_event, payload: any) => {
   return await MailService.deleteImapFolder(config, imapPath);
 });
 
+/** Log persistente de diagnósticos de envio SMTP (apenas metadados não sensíveis). */
+function smtpSendLog(message: string): void {
+  try {
+    const file = path.join(app.getPath('userData'), 'smtp-send.log');
+    try {
+      if (fs.existsSync(file) && fs.statSync(file).size > 512 * 1024) fs.writeFileSync(file, '');
+    } catch {}
+    fs.appendFileSync(file, `[${new Date().toISOString()}] ${message}\n`);
+  } catch {}
+}
+
 ipcMain.handle('mail:send-smtp', async (_event, payload: any) => {
-  { const g = await tlsGate(payload?.config || payload); if (g) return g; }
   const config: MailServerConfig = payload?.config || payload;
   const emailData = payload?.emailData;
+  const recipientCount = [emailData?.recipient, emailData?.cc, emailData?.bcc]
+    .filter(Boolean)
+    .join(',')
+    .split(/[;,]/)
+    .map((s) => s.trim())
+    .filter(Boolean).length;
+  const attachmentCount = Array.isArray(emailData?.attachments) ? emailData.attachments.length : 0;
+  const metaSummary = `user=${config?.user || '?'} host=${config?.host || '?'}:${config?.port || '?'} recipients=${recipientCount} attachments=${attachmentCount}`;
+
+  {
+    const g = await tlsGate(config);
+    if (g) {
+      smtpSendLog(`BLOQUEADO_TLS ${metaSummary} erro=${g.error}`);
+      return g;
+    }
+  }
   console.log('[MAIN] mail:send-smtp para', emailData?.recipient);
   const sentCopyConfig: MailServerConfig | undefined = payload?.sentCopyConfig || undefined;
-  return await MailService.sendSmtp(config, emailData, sentCopyConfig);
+  smtpSendLog(`TENTATIVA ${metaSummary}`);
+  try {
+    const res = await MailService.sendSmtp(config, emailData, sentCopyConfig);
+    if (res?.success) {
+      smtpSendLog(`OK ${metaSummary} messageId=${res.messageId || 'n/a'}`);
+    } else {
+      smtpSendLog(`FALHA ${metaSummary} erro=${res?.error || 'desconhecido'}`);
+    }
+    return res;
+  } catch (err: any) {
+    const msg = err?.message || String(err);
+    smtpSendLog(`EXCECAO ${metaSummary} erro=${msg}`);
+    return { success: false, error: msg };
+  }
 });
 
 /** Log de diagnóstico da sincronização IMAP (só pastas/UIDs/resultados — nunca conteúdo de e-mail). */
