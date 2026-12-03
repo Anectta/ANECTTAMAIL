@@ -2857,10 +2857,10 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
           onDrop={handleEditorDrop}
           onClick={(e) => {
             if (e.target === composeCanvasRef.current) {
-              editorRef.current?.focus();
+              restoreSelection(true);
             }
           }}
-          className={`compose-message-canvas relative rounded-xl p-3 border transition-all flex flex-col justify-between min-h-[256px] ${isDragOverEditor ? 'ring-2 ring-brand-500/70' : ''
+          className={`compose-message-canvas relative rounded-xl p-3 border transition-all flex flex-col justify-start min-h-[256px] ${isDragOverEditor ? 'ring-2 ring-brand-500/70' : ''
             }`}
         >
           {/* Barra contextual para Imagem Inline selecionada */}
@@ -2992,7 +2992,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
               backgroundColor: 'transparent',
               color: 'var(--text-primary)',
             }}
-            className={`compose-message-field compose-rich-editor w-full bg-transparent border-0 text-xs focus:outline-none font-sans leading-relaxed ${signatureDisplayHtml ? 'min-h-[120px] pb-3' : 'flex-1 min-h-[225px]'
+            className={`compose-message-field compose-rich-editor w-full bg-transparent border-0 text-xs focus:outline-none font-sans leading-relaxed ${signatureDisplayHtml ? 'min-h-[24px]' : 'flex-1 min-h-[225px]'
               }`}
           />
 
@@ -3007,7 +3007,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
                   ? { position: 'absolute', left: signaturePos.x, top: signaturePos.y, cursor: isDraggingSignature ? 'grabbing' : 'grab' }
                   : {}),
               }}
-              className="mt-2 pt-2 text-xs select-none max-w-full shrink-0 z-10 [&_img]:pointer-events-none"
+              className="mt-1.5 text-xs select-none max-w-full shrink-0 z-10 [&_img]:pointer-events-none"
               dangerouslySetInnerHTML={{ __html: signatureDisplayHtml }}
             />
           )}

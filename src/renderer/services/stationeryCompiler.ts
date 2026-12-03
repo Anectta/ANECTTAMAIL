@@ -250,7 +250,7 @@ export function compileToInlineHtml(options: CompileOptions): string {
     : '';
 
   const signatureHtml = formattedSignature
-    ? `<div style="margin-top: 28px; padding-top: 16px; border-top: 1px solid #cbd5e1; font-size: 13px; color: #64748b; line-height: 1.5;">
+    ? `<div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #cbd5e1; font-size: 13px; color: #64748b; line-height: 1.5;">
         ${formattedSignature}
       </div>`
     : '';
