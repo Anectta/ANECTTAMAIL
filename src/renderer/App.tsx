@@ -82,7 +82,7 @@ import { buildSnapshot, computeLocalModels, slugify, upcomingEventsCount } from 
 import { loadBusinessHours } from './utils/dashboardMetrics';
 import { loadNumber } from './components/dashboardUi';
 import type { NetSyncState } from '../types/electron';
-import { removeServerDuplicates } from './utils/emailDedupe';
+import { backfillMissingSentAttachments, removeServerDuplicates } from './utils/emailDedupe';
 import { pickNewArrivals, buildNewMailNotice } from './utils/newMailDetect';
 import { findFoldersDeletedOnServer } from './utils/serverFolderSync';
 import { dropPop3AlreadyImported, replaceImportedWithServerCopies } from './utils/importReconcile';
@@ -555,13 +555,19 @@ export const App: React.FC = () => {
             }
             // Duplicados de uma mesma mensagem do servidor (só no app — nada é apagado no servidor)
             const dedup = removeServerDuplicates(kept);
+            const backfilled = backfillMissingSentAttachments(dedup.emails);
             if (dedup.removedIds.length > 0) {
               void window.electronAPI?.storeRemoveEmails?.(dedup.removedIds);
             }
-            if (dedup.linked.length > 0) {
-              void window.electronAPI?.storeUpsertEmails?.(dedup.linked.map((e) => ({ meta: e, hasBody: false })));
+            const toPersist = new Map<string, EmailItem>();
+            for (const e of dedup.linked) toPersist.set(e.id, e);
+            for (const e of backfilled.updated) toPersist.set(e.id, e);
+            if (toPersist.size > 0) {
+              void window.electronAPI?.storeUpsertEmails?.(
+                Array.from(toPersist.values()).map((e) => ({ meta: e, hasBody: false }))
+              );
             }
-            return dedup.emails;
+            return backfilled.emails;
           }
           return INITIAL_EMAILS;
         }
@@ -1384,6 +1390,7 @@ export const App: React.FC = () => {
     subject: string;
     body?: string;
     bodyHtml?: string;
+    attachments?: Array<{ name: string; path: string; size: number }>;
     inReplyTo?: string;
     references?: string[];
     replyContext?: ReplyQuoteContext;
@@ -2680,13 +2687,16 @@ export const App: React.FC = () => {
                   localSentByMessageId.set(p.messageIdHeader.trim(), p.id);
                 }
               }
-              const linkedSent = new Map<string, { folderKey: string; uid: number }>();
+              const linkedSent = new Map<
+                string,
+                { loc: { folderKey: string; uid: number }; attachments?: EmailItem['attachments']; hasAttachment?: boolean }
+              >();
               if (localSentByMessageId.size > 0) {
                 incomingEmails = incomingEmails.filter((m) => {
                   const localId = m.messageIdHeader ? localSentByMessageId.get(m.messageIdHeader.trim()) : undefined;
                   const loc = localId ? getImapLocation(m) : null;
                   if (localId && loc) {
-                    linkedSent.set(localId, loc);
+                    linkedSent.set(localId, { loc, attachments: m.attachments, hasAttachment: m.hasAttachment });
                     return false;
                   }
                   return true;
@@ -2694,8 +2704,16 @@ export const App: React.FC = () => {
               }
               if (linkedSent.size > 0) {
                 prev = prev.map((p) => {
-                  const loc = linkedSent.get(p.id);
-                  return loc ? { ...p, imapLocation: loc } : p;
+                  const entry = linkedSent.get(p.id);
+                  if (!entry) return p;
+                  const needAttachments =
+                    (!p.attachments || p.attachments.length === 0) &&
+                    Boolean(entry.attachments && entry.attachments.length > 0);
+                  return {
+                    ...p,
+                    imapLocation: entry.loc,
+                    ...(needAttachments ? { attachments: entry.attachments, hasAttachment: true } : {}),
+                  };
                 });
               }
 
@@ -2730,12 +2748,12 @@ export const App: React.FC = () => {
                 });
 
               if (ruledIncoming.length === 0 && !flagsChanged && realPrev.length === prev.length) {
-                return linkedSent.size > 0 ? prev : prevState;
+                return linkedSent.size > 0 ? backfillMissingSentAttachments(prev).emails : prevState;
               }
 
               const combined = [...ruledIncoming, ...updated];
               combined.sort((a, b) => getEmailTimestampMs(b) - getEmailTimestampMs(a));
-              return combined;
+              return backfillMissingSentAttachments(combined).emails;
             });
           }
         } else if (window.electronAPI?.fetchRealInbox) {
@@ -2819,7 +2837,7 @@ export const App: React.FC = () => {
               const keepOthers = realPrev.filter((p) => !incomingIds.has(p.id));
               const combined = [...ruledIncoming, ...keepOthers];
               combined.sort((a, b) => getEmailTimestampMs(b) - getEmailTimestampMs(a));
-              return combined;
+              return backfillMissingSentAttachments(combined).emails;
             });
           }
         }
@@ -5796,6 +5814,7 @@ export const App: React.FC = () => {
       subject: payload.subject,
       body: payload.body,
       bodyHtml: payload.editorHtml || '',
+      attachments: payload.attachments ? [...payload.attachments] : undefined,
       inReplyTo: payload.inReplyTo,
       references: payload.references,
       replyContext: undefined,
@@ -6842,8 +6861,8 @@ export const App: React.FC = () => {
               setComposeDraftId(undefined);
               setComposeAccountId(undefined);
               setComposeDefaults((prev) =>
-                prev.replyContext || prev.replyMode
-                  ? { ...prev, replyContext: undefined, replyMode: undefined }
+                prev.replyContext || prev.replyMode || prev.attachments
+                  ? { ...prev, replyContext: undefined, replyMode: undefined, attachments: undefined }
                   : prev
               );
             }}
@@ -6854,7 +6873,11 @@ export const App: React.FC = () => {
             minimizedOffsetRight={isReaderModalOpen && isReaderMinimized ? 298 : 16}
             onSend={handleSendEmail}
             draftId={composeDraftId}
-            draftAttachments={composeDraftId ? emails.find((e) => e.id === composeDraftId)?.draftAttachments : undefined}
+            draftAttachments={
+              composeDraftId
+                ? emails.find((e) => e.id === composeDraftId)?.draftAttachments
+                : composeDefaults.attachments
+            }
             onSaveDraft={handleSaveDraft}
             onDiscardDraft={handleDiscardDraft}
             defaultRecipient={composeDefaults.recipient}

@@ -728,7 +728,10 @@ export const EmailView: React.FC<EmailViewProps> = ({
     setTimeout(() => setAttachmentToast(null), 4500);
   };
 
-  const handleOpenAttachment = async (att: { id?: string; name: string; path?: string }) => {
+  const handleOpenAttachment = async (
+    att: { id?: string; name: string; path?: string },
+    sourceFolder?: string
+  ) => {
     if (!att.path) {
       soundService.play('error');
       showAttachmentFeedback(`O anexo "${att.name}" não está salvo no disco local.`, true);
@@ -737,7 +740,8 @@ export const EmailView: React.FC<EmailViewProps> = ({
     soundService.play('click');
     setOpeningAttId(att.id || att.name);
     try {
-      const preferComposeOpener = email?.folder === 'drafts' || email?.folder === 'outbox';
+      const effectiveFolder = sourceFolder ?? email?.folder;
+      const preferComposeOpener = effectiveFolder === 'drafts' || effectiveFolder === 'outbox';
       const primaryOpener = preferComposeOpener
         ? window.electronAPI?.openComposeAttachment || window.electronAPI?.openAttachment
         : window.electronAPI?.openAttachment;
@@ -746,7 +750,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
         if (
           !res.success &&
           !res.blocked &&
-          email?.folder === 'sent' &&
+          effectiveFolder === 'sent' &&
           window.electronAPI?.openComposeAttachment
         ) {
           res = await window.electronAPI.openComposeAttachment(att.path);
@@ -2926,6 +2930,77 @@ export const EmailView: React.FC<EmailViewProps> = ({
                             {msg.body}
                           </div>
                         )}
+
+                        {msgAttachments.length > 0 && (
+                          <div className="p-2.5 rounded-lg border border-slate-800/80 bg-slate-950/60 space-y-2">
+                            <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-slate-300">
+                              <Paperclip className="w-3 h-3 text-brand-400" />
+                              <span>
+                                {msg.folder === 'sent' ? 'Anexos Enviados' : 'Anexos'} ({msgAttachments.length})
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {msgAttachments.map((att, idx) => (
+                                <div
+                                  key={att.id || idx}
+                                  onClick={() => handleOpenAttachment(att, msg.folder)}
+                                  className="flex items-center justify-between p-2 rounded-lg bg-slate-950/80 border border-slate-800/80 hover:border-brand-500/70 transition-all text-xs cursor-pointer group"
+                                  title={`Clique para abrir "${att.name}"`}
+                                >
+                                  <div className="flex items-center space-x-2 min-w-0 pr-2">
+                                    <div className="w-7 h-7 rounded-md bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0">
+                                      {getAttachmentIcon(att.name)}
+                                    </div>
+                                    <div className="truncate">
+                                      <p className="font-semibold text-white truncate group-hover:text-brand-300 transition-colors">
+                                        {att.name}
+                                      </p>
+                                      <p className="text-[10px] text-slate-400 font-mono">
+                                        {att.size ? `${Math.round(att.size / 1024)} KB` : 'Anexo'}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center space-x-1 shrink-0">
+                                    {att.path ? (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleOpenAttachment(att, msg.folder);
+                                          }}
+                                          className="px-2 py-1 rounded-md bg-brand-600/20 hover:bg-brand-600 text-brand-300 hover:text-white border border-brand-500/30 flex items-center space-x-1 text-[11px] font-medium transition-colors"
+                                          title="Abrir anexo com aplicativo padrão"
+                                        >
+                                          <ExternalLink className="w-3 h-3" />
+                                          <span>Abrir</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => handleSaveAttachment(att, e)}
+                                          className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                                          title="Salvar como..."
+                                        >
+                                          <Download className="w-3.5 h-3.5" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => handleShowInFolder(att, e)}
+                                          className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                                          title="Mostrar na pasta do Windows"
+                                        >
+                                          <Folder className="w-3.5 h-3.5" />
+                                        </button>
+                                      </>
+                                    ) : (
+                                      <span className="text-[10px] text-slate-500">Indisponível</span>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -2938,7 +3013,22 @@ export const EmailView: React.FC<EmailViewProps> = ({
         {/* Physical Attachments Strip (se o e-mail contiver anexos reais) */}
         {(() => {
           const realAttachments = filterRealAttachments(email.attachments, email.bodyHtml);
-          if (realAttachments.length === 0) return null;
+          if (realAttachments.length === 0) {
+            if (email.folder === 'sent' && email.hasAttachment) {
+              return (
+                <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 max-w-none flex items-start space-x-2.5 text-xs">
+                  <Paperclip className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <p className="font-semibold text-amber-200">Anexos Enviados</p>
+                    <p className="text-[11px] text-amber-100/90 leading-relaxed">
+                      Este e-mail foi enviado antes do arquivamento local de anexos (conta POP3), por isso a cópia dos arquivos não ficou salva nesta mensagem. Todos os novos envios a partir desta versão já arquivam, exibem e abrem os anexos automaticamente em Itens Enviados.
+                    </p>
+                  </div>
+                </div>
+              );
+            }
+            return null;
+          }
 
           return (
             <div className="p-3.5 rounded-lg border border-slate-800 bg-slate-900/60 max-w-none space-y-2.5">

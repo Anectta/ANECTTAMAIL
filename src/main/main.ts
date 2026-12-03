@@ -1142,6 +1142,11 @@ function getAttachmentsBaseDir(): string {
   return path.join(getDataStorageDir(), 'attachments');
 }
 
+function getRealSentAttachmentsDir(): string {
+  const sentDir = path.join(getAttachmentsBaseDir(), 'sent');
+  return fs.existsSync(sentDir) ? fs.realpathSync(sentDir) : sentDir;
+}
+
 function isPathInside(child: string, parent: string): boolean {
   const rel = path.relative(path.resolve(parent), path.resolve(child));
   return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
@@ -1262,8 +1267,7 @@ ipcMain.handle('attachment:open', async (_event, rawPath: string) => {
       // sem leitura do arquivo, segue a verificação normal do sistema
     }
     // Marca "veio da internet": o Windows avisa antes de executar e o Office abre em Modo Protegido (só para recebidos)
-    const sentDir = path.join(getAttachmentsBaseDir(), 'sent');
-    if (!isPathInside(filePath, sentDir)) {
+    if (!isPathInside(filePath, getRealSentAttachmentsDir())) {
       applyMarkOfTheWeb(filePath);
     }
     const errMsg = await shell.openPath(filePath);
@@ -1377,7 +1381,12 @@ ipcMain.handle(
           if (fs.existsSync(srcPath)) {
             const stat = await fs.promises.stat(srcPath);
             if (stat.isFile()) {
-              await fs.promises.copyFile(srcPath, destPath);
+              try {
+                await fs.promises.copyFile(srcPath, destPath);
+              } catch {
+                const buf = await fs.promises.readFile(srcPath);
+                await fs.promises.writeFile(destPath, buf);
+              }
               finalPath = destPath;
               finalSize = stat.size;
             }
@@ -1433,7 +1442,9 @@ ipcMain.handle('attachment:save-as', async (_event, payload: { sourcePath: strin
       return { canceled: true };
     }
     await fs.promises.copyFile(payload.sourcePath, filePath);
-    applyMarkOfTheWeb(filePath);
+    if (!isPathInside(safeSource, getRealSentAttachmentsDir())) {
+      applyMarkOfTheWeb(filePath);
+    }
     return { success: true, savedPath: filePath };
   } catch (err: any) {
     return { success: false, error: err.message };
