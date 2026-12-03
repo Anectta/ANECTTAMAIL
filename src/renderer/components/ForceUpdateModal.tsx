@@ -3,6 +3,20 @@ import { DownloadCloud, RefreshCw } from 'lucide-react';
 import logoImg from '../assets/logo.png';
 import { BrandWordmark } from './BrandLogo';
 
+function formatUpdateError(raw: string): string {
+  const msg = (raw || '').trim();
+  if (!msg) return 'Falha ao baixar atualização.';
+  if (/latest\.yml|HttpError:\s*404/i.test(msg)) {
+    return 'A atualização ainda está sendo finalizada no servidor. Aguarde alguns segundos e clique em "Atualizar Agora" novamente.';
+  }
+  if (/ERR_INTERNET_DISCONNECTED|ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|network|timeout/i.test(msg)) {
+    return 'Não foi possível conectar ao servidor de atualizações. Verifique sua conexão com a internet e tente novamente.';
+  }
+  const firstLine = msg.split(/\r?\n|\s+at\s+/)[0].trim();
+  if (firstLine.length > 180) return `${firstLine.slice(0, 179).trim()}…`;
+  return firstLine || 'Falha ao baixar atualização.';
+}
+
 export const ForceUpdateModal: React.FC = () => {
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [newVersion, setNewVersion] = useState<string>('');
@@ -33,7 +47,7 @@ export const ForceUpdateModal: React.FC = () => {
 
     const cleanupError = updater.onUpdateError?.((message: string) => {
       setIsDownloading(false);
-      setErrorMsg(message || 'Falha ao baixar atualização.');
+      setErrorMsg(formatUpdateError(message));
     });
 
     updater.getPendingUpdate?.().then((version) => {
@@ -62,7 +76,7 @@ export const ForceUpdateModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4">
-      <div className="splash-screen relative w-full max-w-[560px] min-h-[380px] overflow-hidden rounded-2xl bg-gradient-to-br from-[#091322] via-[#102036] to-[#08101d] text-slate-100 flex flex-col items-center justify-between px-6 py-8 border border-sky-500/25 shadow-2xl">
+      <div className="splash-screen relative w-full max-w-[560px] min-h-[380px] max-h-[90vh] overflow-hidden rounded-2xl bg-gradient-to-br from-[#091322] via-[#102036] to-[#08101d] text-slate-100 flex flex-col items-center justify-between px-6 py-8 border border-sky-500/25 shadow-2xl">
         {/* Ambient glow */}
         <div
           className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-80 rounded-full opacity-25 blur-3xl"
@@ -125,7 +139,7 @@ export const ForceUpdateModal: React.FC = () => {
           </p>
 
           {errorMsg && (
-            <div className="mt-3 w-full max-w-sm rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
+            <div className="mt-3 w-full max-w-sm max-h-24 overflow-y-auto break-words text-center rounded-xl border border-rose-500/40 bg-rose-950/70 px-3 py-2 text-xs text-rose-100">
               {errorMsg}
             </div>
           )}

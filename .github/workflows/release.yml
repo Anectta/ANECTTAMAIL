@@ -80,5 +80,22 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release edit "${{ steps.pkg.outputs.tag }}" --repo "${{ github.repository }}" --prerelease --draft=false
-          Write-Host "Release ${{ steps.pkg.outputs.tag }} publicada como PRE-RELEASE. Libere com: gh release edit ${{ steps.pkg.outputs.tag }} --prerelease=false --latest"
+          $tag = "${{ steps.pkg.outputs.tag }}"
+          $repo = "${{ github.repository }}"
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = "application/vnd.github+json"
+          }
+          $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases?per_page=10" -Headers $headers
+          $rel = $releases | Where-Object { $_.tag_name -eq $tag } | Select-Object -First 1
+          if ($rel) {
+            $hasYml = $rel.assets | Where-Object { $_.name -eq "latest.yml" }
+            if (-not $hasYml) {
+              throw "Asset latest.yml não encontrado na release $tag antes de publicar."
+            }
+            $body = @{ draft = $false; prerelease = $true } | ConvertTo-Json
+            Invoke-RestMethod -Method Patch -Uri "https://api.github.com/repos/$repo/releases/$($rel.id)" -Headers $headers -Body $body -ContentType "application/json" | Out-Null
+          } else {
+            gh release edit "$tag" --repo "$repo" --prerelease --draft=false
+          }
+          Write-Host "Release $tag publicada como PRE-RELEASE após upload completo. Libere com: gh release edit $tag --prerelease=false --latest"
