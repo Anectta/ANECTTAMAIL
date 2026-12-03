@@ -1059,6 +1059,11 @@ const GroupEditorModal: React.FC<{
   });
   const allVisibleSelected = visible.length > 0 && visible.every((c) => selected.has(c.id));
 
+  const selectedContacts = useMemo(
+    () => sortedContacts.filter((c) => selected.has(c.id)),
+    [sortedContacts, selected]
+  );
+
   const toggle = (id: string) =>
     setSelected((prev) => {
       const next = new Set(prev);
@@ -1066,6 +1071,24 @@ const GroupEditorModal: React.FC<{
       else next.add(id);
       return next;
     });
+
+  const addMember = (id: string) =>
+    setSelected((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+
+  const removeMember = (id: string) =>
+    setSelected((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+
+  const clearAllSelected = () => setSelected(new Set());
 
   const toggleAllVisible = () =>
     setSelected((prev) => {
@@ -1094,6 +1117,7 @@ const GroupEditorModal: React.FC<{
       <form
         onSubmit={save}
         onClick={(e) => e.stopPropagation()}
+        style={{ colorScheme: 'light' }}
         className="w-full max-w-lg bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
         aria-label={group ? 'Editar grupo' : 'Novo grupo'}
       >
@@ -1131,22 +1155,72 @@ const GroupEditorModal: React.FC<{
             </div>
           </div>
 
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="font-semibold text-slate-700">
+                E-mails no grupo <span className="font-normal text-slate-500">({selected.size})</span>
+              </label>
+              {selected.size > 0 && (
+                <button
+                  type="button"
+                  onClick={clearAllSelected}
+                  className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                >
+                  Remover todos
+                </button>
+              )}
+            </div>
+            {selectedContacts.length === 0 ? (
+              <p className="px-3 py-2 rounded-lg bg-slate-50 border border-dashed border-slate-300 text-[11px] text-slate-500">
+                Nenhum e-mail neste grupo ainda. Inclua contatos na lista abaixo.
+              </p>
+            ) : (
+              <div className="max-h-28 overflow-y-auto custom-scroll flex flex-wrap gap-1.5 p-2 rounded-lg bg-blue-50/70 border border-blue-200">
+                {selectedContacts.map((c) => (
+                  <span
+                    key={c.id}
+                    title={`${c.name} <${c.email}>`}
+                    className="inline-flex items-center gap-1.5 max-w-full pl-2.5 pr-1.5 py-1 rounded-full bg-white border border-blue-200 text-[11px] text-slate-800 shadow-2xs"
+                  >
+                    <span className="truncate max-w-[220px]">
+                      {c.name ? `${c.name} (${c.email})` : c.email}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removeMember(c.id)}
+                      title={`Excluir ${c.email} do grupo`}
+                      aria-label={`Excluir ${c.email} do grupo`}
+                      className="p-0.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <label className="font-semibold text-slate-700">
-                Contatos do grupo <span className="font-normal text-slate-500">({selected.size} selecionado{selected.size === 1 ? '' : 's'})</span>
+                Todos os contatos <span className="font-normal text-slate-500">({contacts.length})</span>
               </label>
               {contacts.length > 0 && (
                 <div className="flex items-center gap-2">
-                  <label className="inline-flex items-center gap-1 text-[11px] text-slate-600 cursor-pointer select-none">
-                    <input type="checkbox" checked={onlySelected} onChange={(e) => setOnlySelected(e.target.checked)} className="accent-blue-600" />
-                    Só os marcados
+                  <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={onlySelected}
+                      onChange={(e) => setOnlySelected(e.target.checked)}
+                      className="w-3.5 h-3.5 rounded accent-blue-600 cursor-pointer"
+                    />
+                    Só os do grupo
                   </label>
                   <button
                     type="button"
                     onClick={toggleAllVisible}
                     disabled={visible.length === 0}
-                    className="text-[11px] font-semibold text-blue-700 hover:underline disabled:opacity-50"
+                    className="text-[11px] font-semibold text-blue-700 hover:underline disabled:opacity-50 cursor-pointer"
                   >
                     {allVisibleSelected ? 'Desmarcar todos' : 'Marcar todos'}
                   </button>
@@ -1172,21 +1246,61 @@ const GroupEditorModal: React.FC<{
                 </div>
                 <ul className="max-h-72 overflow-y-auto custom-scroll rounded-lg border border-slate-200 divide-y divide-slate-100" role="listbox" aria-multiselectable="true">
                   {visible.length === 0 ? (
-                    <li className="px-3 py-4 text-center text-slate-500">Nenhum contato encontrado.</li>
+                    <li className="px-3 py-4 text-center text-slate-500">
+                      {onlySelected && !q ? 'Nenhum e-mail selecionado neste grupo.' : 'Nenhum contato encontrado.'}
+                    </li>
                   ) : (
                     visible.map((c) => {
                       const on = selected.has(c.id);
                       return (
                         <li key={c.id} role="option" aria-selected={on}>
-                          <label className={`flex items-center gap-2.5 px-3 py-2 cursor-pointer transition-colors ${on ? 'bg-blue-50/70' : 'hover:bg-slate-50'}`}>
-                            <input type="checkbox" checked={on} onChange={() => toggle(c.id)} className="accent-blue-600 shrink-0" />
-                            <SenderAvatar name={c.name} email={c.email} avatar={c.avatar} size={26} />
-                            <span className="min-w-0 flex-1">
-                              <span className="block font-semibold text-slate-800 truncate">{c.name || c.email}</span>
-                              <span className="block font-mono text-[10.5px] text-slate-500 truncate">{c.email}</span>
-                            </span>
-                            {c.company && <span className="text-[10px] text-slate-500 truncate max-w-[110px]">{c.company}</span>}
-                          </label>
+                          <div className={`flex items-center gap-2.5 px-3 py-2 transition-colors ${on ? 'bg-blue-50/70' : 'hover:bg-slate-50'}`}>
+                            <button
+                              type="button"
+                              onClick={() => toggle(c.id)}
+                              className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
+                                  on ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-300'
+                                }`}
+                              >
+                                {on && <Check className="w-3 h-3 stroke-[3]" />}
+                              </span>
+                              <SenderAvatar name={c.name} email={c.email} avatar={c.avatar} size={26} />
+                              <span className="min-w-0 flex-1">
+                                <span className="block font-semibold text-slate-800 truncate">{c.name || c.email}</span>
+                                <span className="block font-mono text-[10.5px] text-slate-500 truncate">{c.email}</span>
+                              </span>
+                              {c.company && (
+                                <span className="hidden sm:inline text-[10px] text-slate-500 truncate max-w-[90px]">{c.company}</span>
+                              )}
+                            </button>
+                            {on ? (
+                              <button
+                                type="button"
+                                onClick={() => removeMember(c.id)}
+                                title={`Excluir ${c.email} do grupo`}
+                                aria-label={`Excluir ${c.email} do grupo`}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer shrink-0"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>Excluir</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => addMember(c.id)}
+                                title={`Incluir ${c.email} no grupo`}
+                                aria-label={`Incluir ${c.email} no grupo`}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-blue-700 bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-300 transition-colors cursor-pointer shrink-0"
+                              >
+                                <Plus className="w-3 h-3" />
+                                <span>Incluir</span>
+                              </button>
+                            )}
+                          </div>
                         </li>
                       );
                     })
