@@ -2159,6 +2159,20 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
               <CheckCheck className={`w-3.5 h-3.5 ${trackingEnabled ? 'text-sky-400' : 'text-slate-500'}`} />
               <span>Solicitar confirmação de Leitura</span>
             </button>
+
+            {/* Anexar Arquivo */}
+            <button
+              type="button"
+              onClick={handlePickFiles}
+              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-all cursor-pointer ${attachments.length > 0
+                  ? 'bg-sky-500/20 text-sky-300 border-sky-500/40 shadow-sm'
+                  : 'bg-slate-900 text-slate-300 hover:text-white border-slate-800 hover:border-slate-700'
+                }`}
+              title="Procurar arquivo no computador"
+            >
+              <Paperclip className={`w-3.5 h-3.5 ${attachments.length > 0 ? 'text-sky-400' : 'text-slate-300'}`} />
+              <span>{attachments.length > 0 ? `Anexar Arquivo (${attachments.length})` : 'Anexar Arquivo...'}</span>
+            </button>
           </div>
 
           {/* Priority Selector */}
@@ -3179,16 +3193,6 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
         {/* Footer Actions */}
         <div className="flex items-center justify-between pt-2 border-t border-slate-800 shrink-0">
           <div className="flex items-center space-x-2">
-            <button
-              type="button"
-              onClick={handlePickFiles}
-              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs text-slate-300 hover:text-white bg-slate-800/80 hover:bg-slate-700 transition-colors border border-slate-700/60"
-              title="Procurar arquivo no computador"
-            >
-              <Paperclip className="w-3.5 h-3.5" />
-              <span>Anexar Arquivo...</span>
-            </button>
-
             {/* Assistente IA no Editor */}
             <div className="relative">
               <button
