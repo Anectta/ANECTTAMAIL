@@ -333,7 +333,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isFolderNodeExpanded = (accId: string, folderId: string) => {
     const key = `${accId}:${folderId}`;
-    return expandedCustomFolders[key] !== undefined ? expandedCustomFolders[key] : true;
+    if (expandedCustomFolders[key] !== undefined) return expandedCustomFolders[key];
+    // Ao iniciar o app, a Caixa de Entrada começa sempre recolhida em todas as contas.
+    if (folderId === 'inbox') return false;
+    return true;
   };
 
   const toggleFolderNodeExpanded = (accId: string, folderId: string) => {
