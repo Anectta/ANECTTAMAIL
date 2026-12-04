@@ -1947,10 +1947,13 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                   </button>
                                 )}
                                 <button
+                                  type="button"
                                   onClick={(e) => {
                                     soundService.play('pop');
                                     onToggleStar(email.id, e);
                                   }}
+                                  title={isStarred ? 'Remover dos favoritos' : 'Marcar como favorito'}
+                                  aria-label={isStarred ? 'Remover dos favoritos' : 'Marcar como favorito'}
                                   className="text-slate-600 hover:text-amber-400 p-0.5"
                                 >
                                   <Star
