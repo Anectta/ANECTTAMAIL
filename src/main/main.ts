@@ -2910,7 +2910,7 @@ ipcMain.handle('downloads:get-recent', async () => {
       }
     }
     results.sort((a, b) => b.mtime - a.mtime);
-    return results.slice(0, 5);
+    return results.slice(0, 8);
   } catch (err: any) {
     console.warn('[MAIN] Erro ao listar downloads recentes:', err?.message);
     return [];

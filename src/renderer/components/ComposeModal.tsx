@@ -3267,7 +3267,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
               <span className="text-[10px] text-slate-500 font-mono">1 clique para anexar</span>
             </div>
             <div className="grid grid-cols-4 gap-1.5 pt-0.5">
-              {recentDownloads.slice(0, 4).map((file) => {
+              {recentDownloads.slice(0, 8).map((file) => {
                 const isAttached = attachments.some((a) => a.path === file.path);
                 return (
                   <button
