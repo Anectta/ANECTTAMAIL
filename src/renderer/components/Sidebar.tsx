@@ -51,8 +51,6 @@ import { Cloud } from 'lucide-react';
 import { EMAIL_DRAG_MIME } from '../utils/emailDrag';
 
 const QUICK_NAV_COLLAPSED_KEY = 'anectta_sidebar_quicknav_collapsed';
-const MORE_FOLDERS_KEY = 'anectta_sidebar_more_folders';
-const MORE_FOLDERS_BY_ACCOUNT_KEY = 'anectta_sidebar_more_folders_by_account';
 
 interface QuickNavItem {
   key: string;
@@ -211,33 +209,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
   const emailDropRing = (accId: string, folder: MailFolder) =>
     emailDropKey === `${accId}::${folder}` ? ' ring-2 ring-sky-400 !bg-sky-500/20 !text-white' : '';
-  // Pastas além das principais (Entrada, Enviados, Saída, Excluídos, Lixo): recolhíveis.
-  // Cada conta guarda a sua escolha ("Exibir mais/menos pastas").
-  // Contas sem escolha própria seguem o valor antigo (único para todas), para não mudar o que o usuário já via.
-  const [legacyShowMoreFolders] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(MORE_FOLDERS_KEY) !== '0';
-    } catch {
-      return true;
-    }
-  });
-  const [moreFoldersByAccount, setMoreFoldersByAccount] = useState<Record<string, boolean>>(() => {
-    try {
-      const parsed = JSON.parse(localStorage.getItem(MORE_FOLDERS_BY_ACCOUNT_KEY) || '{}');
-      return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch {
-      return {};
-    }
-  });
-  const isMoreFoldersShown = (accId: string) => moreFoldersByAccount[accId] ?? legacyShowMoreFolders;
+  // Ao abrir o app, "Exibir mais pastas" sempre começa recolhido em todas as contas (IMAP e POP3),
+  // exibindo somente as 6 pastas principais até o usuário expandir manualmente.
+  const [moreFoldersByAccount, setMoreFoldersByAccount] = useState<Record<string, boolean>>({});
+  const isMoreFoldersShown = (accId: string) => Boolean(moreFoldersByAccount[accId]);
   const toggleMoreFolders = (accId: string) => {
-    setMoreFoldersByAccount((prev) => {
-      const next = { ...prev, [accId]: !(prev[accId] ?? legacyShowMoreFolders) };
-      try {
-        localStorage.setItem(MORE_FOLDERS_BY_ACCOUNT_KEY, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
+    setMoreFoldersByAccount((prev) => ({
+      ...prev,
+      [accId]: !prev[accId],
+    }));
   };
   const [expandedAccounts, setExpandedAccounts] = useState<Record<string, boolean>>({});
   const [expandedCustomFolders, setExpandedCustomFolders] = useState<Record<string, boolean>>({});
