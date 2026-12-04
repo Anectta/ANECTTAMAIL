@@ -761,6 +761,8 @@ export interface ElectronAPI {
     /** Arquivos antigos, sem criptografia. */
     plain?: number;
   }>;
+  getPathForFile?: (file: File) => string;
+  readClipboardImage?: () => Promise<string | null>;
 }
 
 export interface NetSyncPublicConfig {

@@ -1,4 +1,4 @@
-import { app, safeStorage, BrowserWindow, ipcMain, shell, Menu, globalShortcut, session, dialog, Notification, screen, Tray, nativeImage } from 'electron';
+import { app, safeStorage, BrowserWindow, ipcMain, shell, Menu, globalShortcut, session, dialog, Notification, screen, Tray, nativeImage, clipboard } from 'electron';
 // PRIMEIRO import depois do Electron: migra as pastas da instalação antiga (Anectta MAIL)
 // antes de qualquer parte do app usar a pasta de dados. Não mover para baixo.
 import './legacyMigration';
@@ -1521,6 +1521,27 @@ function appendRendererErrorLog(text: string): void {
     // o registro nunca pode derrubar o app
   }
 }
+
+ipcMain.handle('clipboard:read-image', async (event) => {
+  if (!isTrustedRendererSender(event)) return null;
+  try {
+    const items = await clipboard.read();
+    for (const item of items) {
+      const imageType = item.types.find((t) => t.startsWith('image/'));
+      if (!imageType) continue;
+      const payload = await item.getType(imageType);
+      if (payload && typeof (payload as Blob).arrayBuffer === 'function') {
+        const buf = Buffer.from(await (payload as Blob).arrayBuffer());
+        if (buf.length > 0) {
+          return `data:${imageType};base64,${buf.toString('base64')}`;
+        }
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+});
 
 ipcMain.handle('app:log-renderer-error', (event, payload: any) => {
   if (!isTrustedRendererSender(event)) return false;

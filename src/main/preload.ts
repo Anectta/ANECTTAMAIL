@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
 // Initial corporate mock data store
 let mockEmails = [
@@ -556,6 +556,16 @@ const electronAPI = {
   },
   toggleFullScreen: () => ipcRenderer.invoke('window:toggle-fullscreen'),
   isFullScreen: () => ipcRenderer.invoke('window:is-fullscreen'),
+  /** Resolve caminho absoluto de um File arrastado/colado (obrigatório no Electron 32+). */
+  getPathForFile: (file: File): string => {
+    try {
+      return webUtils.getPathForFile(file) || '';
+    } catch {
+      return '';
+    }
+  },
+  /** Lê imagem nativa da área de transferência do SO (fallback para Ctrl+V no Windows). */
+  readClipboardImage: (): Promise<string | null> => ipcRenderer.invoke('clipboard:read-image'),
   /** Grava um erro da tela em renderer-errors.log (pasta de dados do app). */
   logRendererError: (payload: { where: string; message: string; stack?: string; componentStack?: string }) =>
     ipcRenderer.invoke('app:log-renderer-error', payload),

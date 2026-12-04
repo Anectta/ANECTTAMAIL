@@ -943,8 +943,68 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
     syncEditorFromDom();
   };
 
+  const isImageFile = (file: File | Blob) =>
+    Boolean(file.type && file.type.startsWith('image/')) ||
+    ('name' in file && /\.(png|jpe?g|gif|webp|bmp)$/i.test(String(file.name || '')));
+
+  const insertInlineImageDataUrl = (dataUrl: string, alt = 'Imagem inline') => {
+    const editor = editorRef.current;
+    if (!editor || !dataUrl) return;
+    const safeAlt = String(alt || 'Imagem inline').replace(/["<>]/g, '');
+    restoreSelection(true);
+
+    const img = document.createElement('img');
+    img.src = dataUrl;
+    img.alt = safeAlt;
+    img.style.maxWidth = '100%';
+    img.style.height = 'auto';
+    img.style.display = 'inline-block';
+    img.style.margin = '6px 0';
+    img.style.borderRadius = '4px';
+
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)) {
+      const range = sel.getRangeAt(0);
+      range.deleteContents();
+      range.insertNode(img);
+      const after = document.createRange();
+      after.setStartAfter(img);
+      after.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(after);
+    } else {
+      editor.appendChild(img);
+      const after = document.createRange();
+      after.setStartAfter(img);
+      after.collapse(true);
+      sel?.removeAllRanges();
+      sel?.addRange(after);
+    }
+    saveSelection();
+    syncEditorFromDom();
+  };
+
+  const attachDroppedOrPastedFiles = (regularFiles: File[]) => {
+    if (regularFiles.length === 0) return false;
+    const attachable = regularFiles
+      .map((f) => {
+        const filePath = window.electronAPI?.getPathForFile?.(f) || (f as any).path;
+        return filePath ? { name: f.name, path: String(filePath), size: f.size } : null;
+      })
+      .filter((x): x is { name: string; path: string; size: number } => Boolean(x));
+
+    if (attachable.length > 0) {
+      setAttachments((prev) => {
+        const existingPaths = new Set(prev.map((a) => a.path));
+        return [...prev, ...attachable.filter((a) => !existingPaths.has(a.path))];
+      });
+      return true;
+    }
+    return false;
+  };
+
   const insertInlineImages = async (files: Array<File | Blob>) => {
-    const validImages = files.filter((f) => f.type.startsWith('image/'));
+    const validImages = files.filter((f) => isImageFile(f));
     if (validImages.length === 0) return;
 
     restoreSelection(true);
@@ -952,22 +1012,12 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
       try {
         const dataUrl = await fileToOptimizedDataUrl(file);
         if (!dataUrl) continue;
-        const safeAlt =
-          'name' in file && file.name
-            ? String(file.name).replace(/["<>]/g, '')
-            : 'Imagem inline';
-        restoreSelection(true);
-        document.execCommand(
-          'insertHTML',
-          false,
-          `<img src="${dataUrl}" alt="${safeAlt}" style="max-width:100%;height:auto;display:inline-block;margin:6px 0;border-radius:4px;" />`
-        );
+        const alt = 'name' in file && file.name ? String(file.name) : 'Imagem inline';
+        insertInlineImageDataUrl(dataUrl, alt);
       } catch (err) {
         console.warn('Falha ao inserir imagem inline:', err);
       }
     }
-    saveSelection();
-    syncEditorFromDom();
   };
 
   const handleInlineImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1047,18 +1097,30 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
 
   const handleEditorPaste = async (e: React.ClipboardEvent<HTMLDivElement>) => {
     const items = Array.from(e.clipboardData?.items || []);
-    const imageFiles = items
-      .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
+    const itemFiles = items
+      .filter((item) => item.kind === 'file')
       .map((item) => item.getAsFile())
       .filter((f): f is File => Boolean(f));
+    const directFiles = Array.from(e.clipboardData?.files || []);
+    const allFiles = itemFiles.length > 0 ? itemFiles : directFiles;
 
-    if (imageFiles.length > 0) {
+    const imageFiles = allFiles.filter((f) => isImageFile(f));
+    const regularFiles = allFiles.filter((f) => !isImageFile(f));
+
+    if (imageFiles.length > 0 || regularFiles.length > 0) {
       e.preventDefault();
-      await insertInlineImages(imageFiles);
+      if (imageFiles.length > 0) {
+        await insertInlineImages(imageFiles);
+      }
+      if (regularFiles.length > 0) {
+        attachDroppedOrPastedFiles(regularFiles);
+      }
       return;
     }
 
     const htmlData = e.clipboardData?.getData('text/html');
+    const plainData = e.clipboardData?.getData('text/plain');
+
     if (htmlData && htmlData.trim()) {
       e.preventDefault();
       const cleaned = sanitizePastedHtml(htmlData);
@@ -1068,6 +1130,19 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
         saveSelection();
         syncEditorFromDom();
       }
+      return;
+    }
+
+    if (!plainData && window.electronAPI?.readClipboardImage) {
+      e.preventDefault();
+      try {
+        const nativeDataUrl = await window.electronAPI.readClipboardImage();
+        if (nativeDataUrl) {
+          insertInlineImageDataUrl(nativeDataUrl, 'Imagem colada');
+        }
+      } catch (err) {
+        console.warn('Falha ao ler imagem da área de transferência:', err);
+      }
     }
   };
 
@@ -1076,30 +1151,24 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
     e.stopPropagation();
     setIsDragOverEditor(false);
 
-    const files = Array.from(e.dataTransfer?.files || []);
+    let files = Array.from(e.dataTransfer?.files || []);
+    if (files.length === 0 && e.dataTransfer?.items) {
+      files = Array.from(e.dataTransfer.items)
+        .filter((item) => item.kind === 'file')
+        .map((item) => item.getAsFile())
+        .filter((f): f is File => Boolean(f));
+    }
     if (files.length === 0) return;
 
-    const imageFiles = files.filter((f) => f.type.startsWith('image/'));
-    const regularFiles = files.filter((f) => !f.type.startsWith('image/'));
+    const imageFiles = files.filter((f) => isImageFile(f));
+    const regularFiles = files.filter((f) => !isImageFile(f));
 
     if (imageFiles.length > 0) {
       await insertInlineImages(imageFiles);
     }
 
     if (regularFiles.length > 0) {
-      const attachable = regularFiles
-        .map((f) => {
-          const filePath = (f as any).path;
-          return filePath ? { name: f.name, path: String(filePath), size: f.size } : null;
-        })
-        .filter((x): x is { name: string; path: string; size: number } => Boolean(x));
-
-      if (attachable.length > 0) {
-        setAttachments((prev) => {
-          const existingPaths = new Set(prev.map((a) => a.path));
-          return [...prev, ...attachable.filter((a) => !existingPaths.has(a.path))];
-        });
-      }
+      attachDroppedOrPastedFiles(regularFiles);
     }
   };
 
@@ -2878,6 +2947,10 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
           ref={composeCanvasRef}
           onDragOver={(e) => {
             e.preventDefault();
+            e.stopPropagation();
+            if (e.dataTransfer) {
+              e.dataTransfer.dropEffect = 'copy';
+            }
             if (!isDragOverEditor) setIsDragOverEditor(true);
           }}
           onDragLeave={(e) => {
