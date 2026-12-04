@@ -1081,7 +1081,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     cf.accountId === accId &&
                     (cf.parentFolder || 'root') === parentKey
                 )
-                .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+                .sort((a, b) =>
+                  (a.name || '').localeCompare(b.name || '', 'pt-BR', {
+                    sensitivity: 'base',
+                    numeric: true,
+                  })
+                );
 
               return (
                 <>
