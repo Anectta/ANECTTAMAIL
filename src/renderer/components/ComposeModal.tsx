@@ -2284,6 +2284,42 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
           </div>
         </div>
 
+        {/* Selected Attachments List */}
+        {attachments.length > 0 && (
+          <div className="space-y-1.5">
+            <span className="text-[11px] text-slate-400 font-medium">
+              Arquivos Anexados ({attachments.length}):
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {attachments.map((att) => (
+                <div
+                  key={att.path}
+                  className="flex items-center space-x-1 px-2 py-1 bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 hover:border-brand-500/60 rounded-lg text-xs text-slate-200 shadow-sm transition-colors"
+                >
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenAttachment(att)}
+                    title={`Abrir "${att.name}" para conferir`}
+                    className="flex items-center space-x-1.5 min-w-0 text-left cursor-pointer hover:text-white transition-colors"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-brand-400 shrink-0" />
+                    <span className="truncate max-w-[180px] font-mono text-[11px]">{att.name}</span>
+                    <span className="text-[10px] text-slate-400 shrink-0">({formatFileSize(att.size)})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveAttachment(att.path)}
+                    className="ml-1 text-slate-400 hover:text-rose-400 p-0.5 rounded transition-colors cursor-pointer shrink-0"
+                    title="Remover anexo"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Barra de Formatação Rich-Text WYSIWYG */}
         <div className="compose-rich-toolbar relative flex flex-nowrap items-center gap-0.5 px-1.5 py-1 rounded-xl bg-slate-950/80 border border-slate-800/90">
           <input
@@ -3251,42 +3287,6 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
                   </button>
                 );
               })}
-            </div>
-          </div>
-        )}
-
-        {/* Selected Attachments List */}
-        {attachments.length > 0 && (
-          <div className="space-y-1.5">
-            <span className="text-[11px] text-slate-400 font-medium">
-              Arquivos Anexados ({attachments.length}):
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {attachments.map((att) => (
-                <div
-                  key={att.path}
-                  className="flex items-center space-x-1 px-2 py-1 bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 hover:border-brand-500/60 rounded-lg text-xs text-slate-200 shadow-sm transition-colors"
-                >
-                  <button
-                    type="button"
-                    onClick={() => void handleOpenAttachment(att)}
-                    title={`Abrir "${att.name}" para conferir`}
-                    className="flex items-center space-x-1.5 min-w-0 text-left cursor-pointer hover:text-white transition-colors"
-                  >
-                    <FileText className="w-3.5 h-3.5 text-brand-400 shrink-0" />
-                    <span className="truncate max-w-[180px] font-mono text-[11px]">{att.name}</span>
-                    <span className="text-[10px] text-slate-400 shrink-0">({formatFileSize(att.size)})</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveAttachment(att.path)}
-                    className="ml-1 text-slate-400 hover:text-rose-400 p-0.5 rounded transition-colors cursor-pointer shrink-0"
-                    title="Remover anexo"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
-              ))}
             </div>
           </div>
         )}
