@@ -41,6 +41,7 @@ import {
   ChevronDown,
   ChevronUp,
   MailOpen,
+  ExternalLink,
 } from 'lucide-react';
 import { PriorityLevel } from '@/types/email';
 import { adaptHtmlForLight, isSimpleEmailHtml } from '../utils/smartDarkEmail';
@@ -2308,8 +2309,17 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
                   </button>
                   <button
                     type="button"
+                    onClick={() => void handleOpenAttachment(att)}
+                    className="ml-1 text-brand-400 hover:text-white hover:bg-brand-600/30 p-0.5 rounded transition-colors cursor-pointer shrink-0"
+                    title={`Abrir / visualizar "${att.name}"`}
+                    aria-label={`Abrir / visualizar "${att.name}"`}
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleRemoveAttachment(att.path)}
-                    className="ml-1 text-slate-400 hover:text-rose-400 p-0.5 rounded transition-colors cursor-pointer shrink-0"
+                    className="text-slate-400 hover:text-rose-400 p-0.5 rounded transition-colors cursor-pointer shrink-0"
                     title="Remover anexo"
                   >
                     <X className="w-3 h-3" />
