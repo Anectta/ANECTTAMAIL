@@ -3280,21 +3280,42 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
               {recentDownloads.slice(0, 8).map((file) => {
                 const isAttached = attachments.some((a) => a.path === file.path);
                 return (
-                  <button
-                    type="button"
+                  <div
                     key={file.path}
-                    onClick={() => handleAddRecentDownload(file)}
-                    disabled={isAttached}
+                    role="button"
+                    tabIndex={isAttached ? -1 : 0}
+                    aria-disabled={isAttached}
+                    onClick={() => {
+                      if (!isAttached) handleAddRecentDownload(file);
+                    }}
+                    onKeyDown={(e) => {
+                      if (!isAttached && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        handleAddRecentDownload(file);
+                      }
+                    }}
                     title={`${file.name} (${formatFileSize(file.size)})`}
                     className={`min-w-0 flex items-center space-x-1 px-2 py-1 rounded-lg text-[11px] transition-all border ${isAttached
                         ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30 opacity-70 cursor-default'
-                        : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border-slate-700/80 hover:border-brand-500/50'
+                        : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border-slate-700/80 hover:border-brand-500/50 cursor-pointer'
                       }`}
                   >
                     <Plus className="w-3 h-3 text-brand-400 shrink-0" />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleOpenAttachment(file);
+                      }}
+                      className="text-brand-400 hover:text-white hover:bg-brand-600/30 p-0.5 rounded transition-colors cursor-pointer shrink-0"
+                      title={`Abrir / visualizar "${file.name}"`}
+                      aria-label={`Abrir / visualizar "${file.name}"`}
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                    </button>
                     <span className="truncate font-mono">{file.name}</span>
                     <span className="text-[9px] text-slate-500 font-mono shrink-0">({formatFileSize(file.size)})</span>
-                  </button>
+                  </div>
                 );
               })}
             </div>
