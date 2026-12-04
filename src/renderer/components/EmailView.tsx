@@ -2959,11 +2959,11 @@ export const EmailView: React.FC<EmailViewProps> = ({
                                             e.stopPropagation();
                                             handleOpenAttachment(att, msg.folder);
                                           }}
-                                          className="px-2 py-1 rounded-md bg-brand-600/20 hover:bg-brand-600 text-brand-300 hover:text-white border border-brand-500/30 flex items-center space-x-1 text-[11px] font-medium transition-colors"
+                                          className="p-1.5 rounded-md bg-brand-600/20 hover:bg-brand-600 text-brand-300 hover:text-white border border-brand-500/30 flex items-center justify-center transition-colors"
                                           title="Abrir anexo com aplicativo padrão"
+                                          aria-label="Abrir anexo"
                                         >
-                                          <ExternalLink className="w-3 h-3" />
-                                          <span>Abrir</span>
+                                          <ExternalLink className="w-3.5 h-3.5" />
                                         </button>
                                         <button
                                           type="button"
@@ -3085,11 +3085,11 @@ export const EmailView: React.FC<EmailViewProps> = ({
                                 e.stopPropagation();
                                 handleOpenAttachment(att);
                               }}
-                              className="px-2 py-1 rounded-md bg-brand-600/20 hover:bg-brand-600 text-brand-300 hover:text-white border border-brand-500/30 flex items-center space-x-1 text-[11px] font-medium transition-colors"
+                              className="p-1.5 rounded-md bg-brand-600/20 hover:bg-brand-600 text-brand-300 hover:text-white border border-brand-500/30 flex items-center justify-center transition-colors"
                               title="Abrir anexo com aplicativo padrão"
+                              aria-label="Abrir anexo"
                             >
-                              <ExternalLink className="w-3 h-3" />
-                              <span>Abrir</span>
+                              <ExternalLink className="w-3.5 h-3.5" />
                             </button>
                             <button
                               type="button"
