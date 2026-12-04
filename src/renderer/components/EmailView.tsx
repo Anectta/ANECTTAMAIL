@@ -11,7 +11,6 @@ import {
   Paperclip,
   Download,
   ExternalLink,
-  Folder,
   Image as ImageIcon,
   FileText,
   File,
@@ -797,15 +796,6 @@ export const EmailView: React.FC<EmailViewProps> = ({
       }
     } catch (err: any) {
       showAttachmentFeedback(err.message || 'Falha ao salvar anexo.', true);
-    }
-  };
-
-  const handleShowInFolder = async (att: { path?: string }, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    if (!att.path) return;
-    soundService.play('pop');
-    if (window.electronAPI?.showAttachmentInFolder) {
-      await window.electronAPI.showAttachmentInFolder(att.path);
     }
   };
 
@@ -2983,14 +2973,6 @@ export const EmailView: React.FC<EmailViewProps> = ({
                                         >
                                           <Download className="w-3.5 h-3.5" />
                                         </button>
-                                        <button
-                                          type="button"
-                                          onClick={(e) => handleShowInFolder(att, e)}
-                                          className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-                                          title="Mostrar na pasta do Windows"
-                                        >
-                                          <Folder className="w-3.5 h-3.5" />
-                                        </button>
                                       </>
                                     ) : (
                                       <span className="text-[10px] text-slate-500">Indisponível</span>
@@ -3116,14 +3098,6 @@ export const EmailView: React.FC<EmailViewProps> = ({
                               title="Salvar como..."
                             >
                               <Download className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => handleShowInFolder(att, e)}
-                              className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-                              title="Mostrar na pasta do Windows"
-                            >
-                              <Folder className="w-3.5 h-3.5" />
                             </button>
                           </>
                         ) : (
