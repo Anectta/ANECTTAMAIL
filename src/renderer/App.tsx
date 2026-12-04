@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
-import { RotateCw, MailPlus, SlidersHorizontal, Minus, Square, X } from 'lucide-react';
+import { RotateCw, MailPlus, SlidersHorizontal, Sun, Bell, Minus, Square, X } from 'lucide-react';
 import { ActiveModule } from '@/components/AppRail';
 import { Sidebar } from '@/components/Sidebar';
 import { ZoomControls } from '@/components/ZoomControls';
@@ -6413,6 +6413,62 @@ export const App: React.FC = () => {
                     </button>
                   );
                 })()}
+
+                {/* Atalhos fixos do Astro: Resumo do dia e Pendências */}
+                {(settings.appearance?.showAssistant ?? true) &&
+                  (settings.appearance?.astroDailyEnabled ?? true) && (() => {
+                    const dailyCount =
+                      astroDaily.payments.length +
+                      astroDaily.meetings.length +
+                      astroDaily.vipUnread.length;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setIsAstroDailyOpen(true)}
+                        title="Abrir Resumo do dia do Astro"
+                        className="header-ghost flex items-center space-x-1.5 px-3 py-1 border rounded-md text-xs font-semibold transition-colors shrink-0"
+                      >
+                        <Sun className="w-3.5 h-3.5" />
+                        <span>Resumo do dia</span>
+                        {dailyCount > 0 && (
+                          <span
+                            className="ml-0.5 px-1.5 rounded-full text-[10px] font-bold"
+                            style={{ background: 'color-mix(in srgb, currentColor 20%, transparent)' }}
+                          >
+                            {dailyCount}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })()}
+
+                {(settings.appearance?.showAssistant ?? true) &&
+                  (settings.appearance?.astroAgendaEnabled ?? true) && (() => {
+                    const pendingCount =
+                      astroAgenda.needsReply.length +
+                      astroAgenda.awaitingAnswer.length +
+                      astroCleanup.length +
+                      vipSuggestions.length;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setIsAstroPanelOpen(true)}
+                        title="Abrir Pendências do Astro"
+                        className="header-ghost flex items-center space-x-1.5 px-3 py-1 border rounded-md text-xs font-semibold transition-colors shrink-0"
+                      >
+                        <Bell className="w-3.5 h-3.5" />
+                        <span>Pendências</span>
+                        {pendingCount > 0 && (
+                          <span
+                            className="ml-0.5 px-1.5 rounded-full text-[10px] font-bold"
+                            style={{ background: 'color-mix(in srgb, currentColor 20%, transparent)' }}
+                          >
+                            {pendingCount}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })()}
               </div>
 
               {(toastMessage || isSyncing) && (
