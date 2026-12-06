@@ -1,5 +1,5 @@
 # DOSSIÊ COMPLETO DO PROJETO — alloM@il Desktop
-> Versão atual estável: **v1.0.449** | Gerado em: 06/12/2026
+> Versão atual estável: **v1.0.450** | Atualizado em: 06/12/2026
 
 ---
 
@@ -120,7 +120,7 @@
 
 #### `src/main/` — Processo Principal (Node.js/Electron)
 - **`main.ts`** — Ponto de entrada do Electron. Cria janelas, registra todos os handlers IPC, gerencia Tray, globalShortcuts, app lock, sessão e ciclo de vida.
-- **`preload.ts`** — Bridge segura entre renderer e main. Expõe `window.electronAPI` via `contextBridge`.
+- **`preload.ts`** — Bridge segura entre renderer e main. Expõe `window.electronAPI` via `contextBridge`. **Nota:** bloco mock legado (mockEmails + 7 funções fictícias) removido na v1.0.450 — arquivo contém apenas IPC real.
 - **`updater.ts`** — **ARQUIVO CRÍTICO.** Todo o fluxo de atualização: electron-updater, detecção de falha de instalação, canal de resgate (update-policy.json). Regras R1–R5 no cabeçalho.
 - **`legacyMigration.ts`** — Migração automática das pastas da instalação antiga ("Anectta MAIL" → "alloM@il") na primeira execução.
 
@@ -383,6 +383,11 @@
 - Tela de instalação personalizada (UI PowerShell) igual à abertura do app
 - Migração automática de pastas da instalação antiga ("Anectta MAIL" → "alloM@il")
 - Instalador NSIS one-click (encerra versão antiga antes de instalar)
+
+### Limpeza de Código (v1.0.450)
+- Bloco mock legado removido do `preload.ts`: `mockEmails` (8 e-mails fictícios de protótipo) e 7 funções inativas (`fetchEmails`, `sendEmail`, `archiveEmail`, `snoozeEmail`, `deleteEmail`, `markAsRead`, `simulateIncomingEmail`)
+- Tipagens correspondentes removidas do `electron.d.ts`
+- `tsc --noEmit` confirmou zero erros após a remoção
 
 ---
 
