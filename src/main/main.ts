@@ -28,6 +28,12 @@ import {
 } from './services/attachmentSafety';
 import { SearchIndexService } from './services/searchIndexService';
 import { MailStore, StoreUpsertRecord } from './services/mailStore';
+import {
+  buildAppCspHeader,
+  isDefaultSessionPermissionAllowed,
+  isTrustedAppUrl,
+  parseSafeExternalUrl,
+} from './services/electronSecurity';
 import { discoverMailSettings } from './services/accountDiscovery';
 import { testAccount } from './services/connectionTest';
 import { implicitTls } from './services/mailSecurity';
@@ -246,6 +252,40 @@ const TRACKER_DOMAINS = [
 ];
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
+const getAppIndexFilePath = () => path.join(app.getAppPath(), 'dist', 'index.html');
+
+function isTrustedRendererSender(
+  event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent
+): boolean {
+  const url = event.senderFrame?.url || '';
+  return isTrustedAppUrl(url, getAppIndexFilePath(), isDev);
+}
+
+// Guarda centralizada de origem em todos os canais ipcMain.handle (defesa em profundidade):
+// bloqueia qualquer tentativa de chamada IPC originada fora das janelas legítimas do alloM@il.
+const rawIpcMainHandle = ipcMain.handle.bind(ipcMain);
+(ipcMain as any).handle = (
+  channel: string,
+  listener: (event: Electron.IpcMainInvokeEvent, ...args: any[]) => any
+) =>
+  rawIpcMainHandle(channel, (event, ...args) => {
+    if (!isTrustedRendererSender(event)) {
+      console.warn(
+        `[SECURITY] IPC bloqueado de origem não confiável (${channel}):`,
+        event.senderFrame?.url || '(vazio)'
+      );
+      throw new Error('Origem IPC não autorizada.');
+    }
+    return listener(event, ...args);
+  });
+
+// Rejeita certificados TLS inválidos/autoassinados nas janelas e webviews do Electron
+// (não afeta o fluxo de confiança explícita de contas IMAP/SMTP em tlsTrust.ts).
+app.on('certificate-error', (event, _webContents, url, error, _certificate, callback) => {
+  event.preventDefault();
+  console.warn('[SECURITY] Certificado TLS inválido rejeitado na janela:', url, error);
+  callback(false);
+});
 
 function createWindow(): void {
   const iconCandidate = path.join(process.resourcesPath, 'icon.ico');
@@ -279,28 +319,26 @@ function createWindow(): void {
 
   // Safe navigation & new-window opening: NUNCA permite que a janela principal navegue para fora do Anectta MAIL
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https:') || url.startsWith('http:') || url.startsWith('mailto:')) {
-      shell.openExternal(url);
+    const safe = parseSafeExternalUrl(url);
+    if (safe.ok) {
+      void shell.openExternal(safe.url);
     }
     return { action: 'deny' };
   });
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    const isLocalApp =
-      url.startsWith('file://') ||
-      (isDev && url.startsWith('http://localhost:5173'));
+    const isLocalApp = isTrustedAppUrl(url, getAppIndexFilePath(), isDev);
     if (!isLocalApp) {
       event.preventDefault();
-      if (url.startsWith('https://') || url.startsWith('http://') || url.startsWith('mailto:')) {
-        shell.openExternal(url);
+      const safe = parseSafeExternalUrl(url);
+      if (safe.ok) {
+        void shell.openExternal(safe.url);
       }
     }
   });
 
   mainWindow.webContents.on('will-redirect', (event, url) => {
-    const isLocalApp =
-      url.startsWith('file://') ||
-      (isDev && url.startsWith('http://localhost:5173'));
+    const isLocalApp = isTrustedAppUrl(url, getAppIndexFilePath(), isDev);
     if (!isLocalApp) {
       event.preventDefault();
     }
@@ -1123,11 +1161,12 @@ ipcMain.handle('mail:test-imap', async (_event, config: MailServerConfig) => {
 });
 
 ipcMain.handle('shell:open-external', async (_event, url: string) => {
-  if (url && (url.startsWith('https://') || url.startsWith('http://'))) {
-    await shell.openExternal(url);
+  const safe = parseSafeExternalUrl(url);
+  if (safe.ok) {
+    await shell.openExternal(safe.url);
     return { success: true };
   }
-  return { success: false, error: 'URL inválida' };
+  return { success: false, error: safe.error };
 });
 
 // Segurança de anexos: só aceita arquivos dentro da pasta de cache de anexos do app
@@ -1492,11 +1531,6 @@ function mapSecrets(node: any, fn: (v: string) => string): any {
     return out;
   }
   return node;
-}
-
-function isTrustedRendererSender(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
-  const url = event.senderFrame?.url || '';
-  return url.startsWith('file://') || url.startsWith('http://localhost:5173');
 }
 
 // ---- Registro de erros da tela (renderer-errors.log na pasta de dados do app)
@@ -4080,7 +4114,34 @@ if (!gotTheLock) {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 
   // Privacy Shield: Bloqueador de Rastreadores (Tracking pixels 1x1 e domínios espiões)
+  // + Permissões deny-by-default e CSP via Header HTTP na sessão principal
   try {
+    session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+      callback(isDefaultSessionPermissionAllowed(permission));
+    });
+    session.defaultSession.setPermissionCheckHandler((_webContents, permission) => {
+      return isDefaultSessionPermissionAllowed(permission);
+    });
+
+    const appCspHeader = buildAppCspHeader(isDev);
+    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      if (
+        details.resourceType === 'mainFrame' &&
+        isTrustedAppUrl(details.url, getAppIndexFilePath(), isDev)
+      ) {
+        const headers = { ...(details.responseHeaders || {}) };
+        for (const key of Object.keys(headers)) {
+          if (key.toLowerCase() === 'content-security-policy') {
+            delete headers[key];
+          }
+        }
+        headers['Content-Security-Policy'] = [appCspHeader];
+        callback({ responseHeaders: headers });
+        return;
+      }
+      callback({ responseHeaders: details.responseHeaders });
+    });
+
     session.defaultSession.webRequest.onBeforeRequest(
       { urls: ['*://*/*'] },
       (details, callback) => {
@@ -4307,8 +4368,9 @@ app.on('web-contents-created', (_event, contents) => {
 
   // Bloqueia popups / novas janelas e abre no navegador padrão do SO
   contents.setWindowOpenHandler(({ url }) => {
-    if (url && (url.startsWith('https://') || url.startsWith('http://'))) {
-      shell.openExternal(url);
+    const safe = parseSafeExternalUrl(url);
+    if (safe.ok && (safe.protocol === 'https:' || safe.protocol === 'http:')) {
+      void shell.openExternal(safe.url);
     }
     return { action: 'deny' };
   });
@@ -4335,9 +4397,12 @@ app.on('web-contents-created', (_event, contents) => {
     } catch {
       // URL inválida: segue para o bloqueio abaixo
     }
-    if (url && url !== currentUrl && (url.startsWith('https://') || url.startsWith('http://'))) {
-      navEvent.preventDefault();
-      shell.openExternal(url);
+    if (url && url !== currentUrl) {
+      const safe = parseSafeExternalUrl(url);
+      if (safe.ok && (safe.protocol === 'https:' || safe.protocol === 'http:')) {
+        navEvent.preventDefault();
+        void shell.openExternal(safe.url);
+      }
     }
   });
 

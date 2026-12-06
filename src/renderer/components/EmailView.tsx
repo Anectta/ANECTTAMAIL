@@ -82,6 +82,7 @@ import type { DateMention } from '../utils/assistantInsights';
 import { soundService } from '../services/soundService';
 import { filterRealAttachments } from '../utils/attachmentUtils';
 import DOMPurify from 'dompurify';
+import { stripExternalCssUrls } from '../utils/emailCssSanitizer';
 import { formatReceivedLabel } from '../utils/dateSortUtils';
 import { linkifyHtml, splitLinks } from '../utils/linkify';
 import { senderInList } from '../utils/mailHygiene';
@@ -165,13 +166,17 @@ function sanitizeEmailHtml(
     ALLOW_DATA_ATTR: false,
   });
 
+  // Bloqueia URLs externas, @import e expression() em style="..." inline (evita CSS Exfiltration)
+  const cssCleaned = stripExternalCssUrls(html);
+  html = cssCleaned.html;
+
   // Converte URLs relativas de protocolo (src="//...") para https:// para evitar resolução incorreta como file:// no Electron
   html = html.replace(
     /(<img\b[^>]*?\bsrc\s*=\s*['"])\/\/([^'"]+['"])/gi,
     '$1https://$2'
   );
 
-  let blockedPixelsCount = 0;
+  let blockedPixelsCount = cssCleaned.blockedCssUrlsCount;
   if (options?.blockTrackingPixels) {
     html = html.replace(
       /<img\b[^>]*(?:width\s*=\s*["']?[01](?:px)?["']?[^>]*height\s*=\s*["']?[01](?:px)?["']?|height\s*=\s*["']?[01](?:px)?["']?[^>]*width\s*=\s*["']?[01](?:px)?["']?|display\s*:\s*none|\/pixel|\/track\/open|spacer\.gif|1x1\.gif|transparent\.gif|beacon\.png|open\.gif|\/beacon)[^>]*>/gi,
@@ -2668,11 +2673,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                   onClick={() => {
                     const url = email.calendarInvite?.meetingUrl;
                     if (!url) return;
-                    if (window.electronAPI?.openExternal) {
-                      void window.electronAPI.openExternal(url);
-                    } else {
-                      window.open(url, '_blank', 'noopener,noreferrer');
-                    }
+                    requestOpenLink(url);
                   }}
                   className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors shrink-0"
                 >
@@ -2906,6 +2907,18 @@ export const EmailView: React.FC<EmailViewProps> = ({
                                 backgroundColor: '#FFFFFF',
                                 color: '#000000',
                                 borderColor: 'var(--border-subtle)',
+                              }}
+                              onClick={(e) => {
+                                const target = e.target as HTMLElement | null;
+                                const anchor = target?.closest('a');
+                                if (!anchor) return;
+                                e.preventDefault();
+                                e.stopPropagation();
+                                const rawHref = (anchor.getAttribute('href') || '').trim();
+                                if (!rawHref || rawHref.startsWith('#') || rawHref.toLowerCase().startsWith('javascript:')) {
+                                  return;
+                                }
+                                requestOpenLink(rawHref, (anchor.textContent || '').trim());
                               }}
                               className="email-body-sanitized text-xs leading-relaxed font-sans rounded-lg overflow-x-auto border p-3"
                               dangerouslySetInnerHTML={{
