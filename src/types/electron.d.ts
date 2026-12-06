@@ -236,12 +236,6 @@ export interface PrivacyStats {
 }
 
 export interface ElectronAPI {
-  fetchEmails: () => Promise<EmailItem[]>;
-  sendEmail: (email: Omit<EmailItem, 'id' | 'timestamp'>) => Promise<{ success: boolean; id: string }>;
-  archiveEmail: (id: string) => Promise<boolean>;
-  snoozeEmail: (id: string, until?: string) => Promise<boolean>;
-  deleteEmail: (id: string) => Promise<boolean>;
-  markAsRead: (id: string, read: boolean) => Promise<boolean>;
   summarizeEmailWithAI: (content: string, subject?: string) => Promise<AISummaryResult>;
   suggestRepliesWithAI: (emailContent: string) => Promise<string[]>;
   testImapConnection: (config: any) => Promise<{ success: boolean; message: string }>;
@@ -331,7 +325,6 @@ export interface ElectronAPI {
       newLocation?: { folderKey: string; uid: number };
     }>;
   }>;
-  simulateIncomingEmail: () => Promise<EmailItem>;
   getAppVersion: () => Promise<string>;
   getLocalStorageInfo: (accountEmail: string) => Promise<LocalStorageInfo>;
   saveLocalMailbox: (payload: { accountEmail: string; protocol?: string; emails: any[] }) => Promise<LocalStorageInfo>;
