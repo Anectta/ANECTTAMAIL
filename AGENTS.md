@@ -19,6 +19,11 @@
 - **Commit Obrigatório no GitHub:** Ao finalizar qualquer atualização no código-fonte, configuração ou versão do sistema, você **DEVE** registrar as alterações com `git add`, criar um `git commit` descritivo (mencionando a nova versão, ex.: `chore: release v1.0.122`) e enviar para o repositório remoto no GitHub (`git push origin <branch>`) antes de concluir a tarefa.
 - **Segurança:** Nunca inclua tokens, credenciais ou arquivos binários pesados ignorados pelo `.gitignore` (como `release/`) no commit. Caso o `git push` falhe por falta de autenticação ou conflito, informe o erro claramente ao usuário.
 
+## Atualização do Dossiê do Projeto
+- **Leitura obrigatória:** Ao iniciar uma nova sessão, leia o `DOSSIE_PROJETO.md` na raiz do projeto para ter contexto completo antes de qualquer implementação.
+- **Atualização sugerida:** Ao finalizar uma implementação relevante (nova funcionalidade significativa, decisão importante, problema resolvido, algo descartado), **sugira ao usuário atualizar o `DOSSIE_PROJETO.md`** e, se ele concordar, atualize as seções afetadas (o que está pronto, histórico de problemas, próximos passos, restrições) e inclua o dossiê no commit.
+- **Não atualizar a cada versão:** Pequenos ajustes de UI ou correções menores não justificam atualização do dossiê. Atualizar apenas quando houver mudança que impacte o entendimento geral do projeto.
+
 ## Proibição Absoluta de Plágio e Originalidade nas Implementações
 - **Zero Plágio:** **NUNCA** copie código proprietário, layouts, identidades visuais, textos, marcas, nomes comerciais, ícones ou assets protegidos por direitos autorais de terceiros ou concorrentes em nenhuma implementação do sistema.
 - **Implementação Original:** Todo código, design de interface, copy e solução técnica deve ser autoral e desenvolvido especificamente para o projeto. Referências externas, quando fornecidas pelo usuário, servem apenas como inspiração funcional ou conceitual — nunca para reprodução literal.
