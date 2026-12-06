@@ -1,5 +1,5 @@
 # DOSSIÊ COMPLETO DO PROJETO — alloM@il Desktop
-> Versão atual estável: **v1.0.450** | Atualizado em: 06/12/2026
+> Versão atual no repositório: **v1.0.452** (pre-release) | Atualizado em: 06/12/2026
 
 ---
 
@@ -141,6 +141,7 @@
 | `mailImport.ts` | Importação de .PST, .MBOX, .EML em background. |
 | `emlExporterService.ts` | Exportação de e-mails para .EML. |
 | `attachmentSafety.ts` | Segurança de anexos: Mark of the Web, extensões bloqueadas, executáveis disfarçados. |
+| `electronSecurity.ts` | Blindagem do Electron: validação estrita de URLs externas, origem IPC confiável (`dist/index.html`), cabeçalho HTTP CSP e política `deny-by-default` de permissões. |
 | `mailSecurity.ts` | Detecção de TLS implícito, configurações seguras. |
 | `messageSecurity.ts` | Sanitização e análise de segurança de mensagens. |
 | `translateService.ts` | Tradução de e-mails (serviço externo). |
@@ -209,7 +210,8 @@
 | Arquivo | Função |
 |---------|--------|
 | `providerBadges.ts` | **CRÍTICO:** Selos visuais próprios por provedor. Nunca usar logos de Gmail/Outlook/etc. |
-| `phishingDetector.ts` | Detector de phishing e e-mails suspeitos com alerta visual. |
+| `phishingDetector.ts` | Detector de phishing e e-mails suspeitos com alerta visual (inclui Punycode/IDN `xn--` e divergência texto/domínio). |
+| `emailCssSanitizer.ts` | Neutralização de `url(...)` externos, `image-set`, `expression` e `@import` em atributos `style` inline (anti-CSS Exfiltration). |
 | `massSend.ts` | Envio em massa com lotes e intervalos. |
 | `sendLimits.ts` | Limites de envio por conta (por hora e por dia). |
 | `contactGroups.ts` | Grupos de contatos para envio em massa. |
@@ -304,12 +306,17 @@
 ### Segurança
 - Criptografia PGP (OpenPGP.js)
 - Criptografia S/MIME (node-forge)
-- Detector de phishing e e-mails suspeitos com alerta visual piscante
-- Sanitização de HTML com DOMPurify
+- Detector de phishing e e-mails suspeitos com alerta visual piscante e inspeção anti-IDN/homograph (`xn--` e divergência de domínio) no corpo principal, em threads expandidas e em links de reunião de convites
+- Sanitização de HTML com DOMPurify + bloqueio de CSS Exfiltration em `style="..."` inline (`emailCssSanitizer.ts`, preservando apenas `data:image/` seguro)
+- Cabeçalho HTTP `Content-Security-Policy` injetado via `onHeadersReceived` (`frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`) aliado à `<meta>` CSP
+- Política `deny-by-default` de permissões na sessão principal (`session.defaultSession`), mantendo isoladas as partições `persist:whatsapp` e apps web
+- Rejeição automática de certificados TLS inválidos/autoassinados em janelas e webviews (`app.on('certificate-error')`), sem interferir no `tlsTrust.ts` de contas IMAP/SMTP
+- Validação estrita com `new URL()` (`parseSafeExternalUrl`) antes de todo `shell.openExternal`, permitindo apenas `https:`, `http:` e `mailto:`
+- Guarda centralizada de origem IPC em `ipcMain.handle` restrita ao `dist/index.html` legítimo em produção
 - Mark of the Web para anexos baixados
 - Bloqueio de extensões perigosas em anexos
 - Detecção de executáveis disfarçados
-- TLS Trust customizado
+- TLS Trust customizado para servidores de e-mail
 - App Lock (bloqueio por senha/PIN)
 - Proxy server configurável
 
@@ -384,10 +391,10 @@
 - Migração automática de pastas da instalação antiga ("Anectta MAIL" → "alloM@il")
 - Instalador NSIS one-click (encerra versão antiga antes de instalar)
 
-### Limpeza de Código (v1.0.450)
-- Bloco mock legado removido do `preload.ts`: `mockEmails` (8 e-mails fictícios de protótipo) e 7 funções inativas (`fetchEmails`, `sendEmail`, `archiveEmail`, `snoozeEmail`, `deleteEmail`, `markAsRead`, `simulateIncomingEmail`)
-- Tipagens correspondentes removidas do `electron.d.ts`
-- `tsc --noEmit` confirmou zero erros após a remoção
+### Limpeza de Código e Blindagem (v1.0.450 – v1.0.452)
+- **v1.0.450:** Bloco mock legado removido do `preload.ts`: `mockEmails` (8 e-mails fictícios de protótipo) e 7 funções inativas (`fetchEmails`, `sendEmail`, `archiveEmail`, `snoozeEmail`, `deleteEmail`, `markAsRead`, `simulateIncomingEmail`), além das tipagens correspondentes em `electron.d.ts`.
+- **v1.0.451:** Remoção dos ícones legados da marca antiga (`installerIcon.ico` e `uninstallerIcon.ico`).
+- **v1.0.452:** Blindagem cirúrgica do Electron e do visualizador de e-mails (`electronSecurity.ts`, `emailCssSanitizer.ts`, `main.ts`, `index.html`, `EmailView.tsx`) com suíte de 444 testes unitários aprovados.
 
 ---
 
@@ -453,6 +460,10 @@
 - **NÃO alterar `update-policy.json`** sem pedido explícito.
 - **NÃO usar `npm run dist`** no PowerShell — usar `npm.cmd run dist`.
 - **Intranet está DEFINITIVAMENTE DESCARTADA** (v1.0.450–1.0.456): causou crash total do app e desaparecimento de todos os e-mails. Decisão tomada pelo usuário em 06/12/2026. **Nunca reimplementar, nunca sugerir.**
+- **Cuidados em blindagens futuras do Electron:**
+  - Não ativar `EnableEmbeddedAsarIntegrityValidation` (Electron Fuses) enquanto o executável Windows não tiver certificado de Code Signing configurado (risco de falso positivo e falha no auto-updater).
+  - Não mover o corpo do e-mail para `<iframe sandbox srcdoc>` sem refatorar junto o `smartDarkEmail.ts`, impressão, auto-altura e zoom (quebra temas escuros e layout).
+  - Não apagar automaticamente o cache de anexos no `will-quit` (fecha/corrompe arquivos ainda abertos pelo usuário no Excel/Word/Acrobat).
 
 ### Comportamento
 - **NÃO responder em inglês.** Sempre português.
@@ -464,9 +475,10 @@
 ## 8. Pendências e Próximos Passos
 
 ### Status Atual
-- **Versão estável:** v1.0.449 (publicada como Latest no GitHub em 06/12/2026)
+- **Última versão no repositório:** v1.0.452 (publicada como pre-release/beta em 06/12/2026)
+- **Versão estável (Latest para clientes):** v1.0.449 (até promoção manual com `gh release edit v1.0.452 --prerelease=false --latest`)
 - **Branch:** `main` (único branch ativo)
-- **Working tree:** limpo, sem pendências
+- **Working tree:** limpo, 444 testes automatizados passando em 62 suítes
 
 ### Situação Pós-Revert
 A implementação da Intranet (v1.0.450–1.0.456) foi **completamente descartada** pois causou:
