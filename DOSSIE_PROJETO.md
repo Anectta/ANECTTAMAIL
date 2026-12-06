@@ -1,0 +1,488 @@
+# DOSSIÊ COMPLETO DO PROJETO — alloM@il Desktop
+> Versão atual estável: **v1.0.449** | Gerado em: 06/12/2026
+
+---
+
+## 1. Visão Geral e Objetivo
+
+**O que é:** O alloM@il é um cliente de e-mail desktop corporativo de alta performance, desenvolvido pela Anectta Enterprise. É uma aplicação Electron/React que roda nativamente no Windows (e tem build para Mac/Linux) e funciona **100% offline** — sem nenhum servidor próprio, sem VPS, sem backend.
+
+**Problema que resolve:** Empresas precisam de um cliente de e-mail profissional, veloz e seguro que não dependa de serviços de terceiros (Gmail, Outlook), que agregue múltiplas contas, tenha assistente de IA local, segurança avançada e identidade visual corporativa própria.
+
+**Público/Usuário Final:** Empresas e profissionais corporativos brasileiros. O produto tem versão Desktop (este projeto) e versão Mobile (projeto separado em `c:\ANECTTA MAIL MOBILE`).
+
+**Ecossistema:**
+- **Desktop:** `c:\ANECTTA MAIL` — este projeto, Electron + React + TypeScript
+- **Mobile:** `c:\ANECTTA MAIL MOBILE` — React Native/Expo (Android)
+- **Marca:** alloM@il by Anectta (renomeado de "Anectta MAIL" em 29/11/2026, versão v1.0.346)
+- **App ID:** `br.com.allomail`
+- **Repositório GitHub:** `https://github.com/Anectta/ANECTTAMAIL`
+- **Domínios:** allomail.com.br / allomail.net / anectta.com.br
+
+---
+
+## 2. Regras de Negócio e Esclarecimentos do Usuário
+
+### Distribuição e Atualização
+- **Push na `main` = pre-release (beta).** Clientes só recebem após promoção manual: `gh release edit v<versão> --prerelease=false --latest`
+- **Nunca promover para Latest sem pedido explícito do usuário.**
+- **Canal de resgate (`update-policy.json`):** bloqueia versões com defeito remotamente. Alterar somente a pedido explícito do usuário.
+- **Versões bloqueadas atualmente:** 1.0.220, 1.0.221, 1.0.222, 1.0.224, 1.0.225 (problemas graves no updater).
+- **Teste obrigatório:** qualquer alteração em `updater.ts`, `build/installer.nsh` ou `build/installer-ui.ps1` exige teste real de atualização N→N+1 antes de liberar.
+
+### Arquitetura Sem Servidor
+- **Zero VPS/backend/pixel tracking.** Todo processamento é local no computador do usuário.
+- Sincronização de equipe usa pasta de rede local (NetworkSync) — arquivos criptografados em disco compartilhado.
+- Cloud Sync usa contas de e-mail IMAP como storage (sem servidor próprio).
+
+### Identidade Visual e Marca
+- **Nunca usar logotipos de provedores de e-mail de terceiros** (Gmail, Outlook, Apple Mail, Yahoo etc.).
+- Provedores são identificados por **selos próprios** definidos em `src/renderer/utils/providerBadges.ts`.
+- O mesmo arquivo de badges deve ser copiado para o projeto mobile.
+- Código, design e copy devem ser 100% originais — sem plágio de concorrentes.
+
+### Incremento de Versão e Build
+- **Sempre** incrementar `"version"` no `package.json` antes de gerar o instalador.
+- Executar `npm.cmd run dist` (não `npm run dist`) no PowerShell para evitar bloqueio de política.
+- O instalador gerado fica em `release/alloMail-Setup-<versão>.exe`.
+- O executável portátil fica em `release/win-unpacked/alloMail.exe`.
+- Nomes históricos: até v1.0.345 era `Anectta MAIL Setup <versão>.exe`; até v1.0.348 era `Anectta MAIL.exe`.
+
+### Commits e Push
+- Sempre fazer commit + push no GitHub ao finalizar qualquer atualização.
+- Nunca incluir tokens, credenciais ou binários pesados (pasta `release/` está no `.gitignore`).
+- Mensagem de commit padrão: `chore: release v<versão>` ou `feat/fix/ui: descrição (v<versão>)`.
+
+### Idioma
+- **Respostas sempre em português**, inclusive notas curtas entre etapas. Nunca alternar para inglês.
+
+---
+
+## 3. Stack Tecnológica e Dependências
+
+### Linguagens
+- **TypeScript 5.7.2** — toda a codebase
+- **TSX/JSX** — componentes React
+- **CSS/Tailwind** — estilização
+
+### Frameworks e Runtime
+- **Electron 45.3.2** — runtime desktop (processo main + renderer)
+- **React 18.3.1** — UI do renderer
+- **Vite 6.0.3** — bundler do renderer
+- **Tailwind CSS 3.4.16** — utilitários CSS
+
+### Dependências de Produção (package.json)
+| Pacote | Versão | Uso |
+|--------|--------|-----|
+| `imapflow` | ^2.11.0 | Cliente IMAP (recebimento de e-mails) |
+| `nodemailer` | ^10.4.0 | Cliente SMTP (envio de e-mails) |
+| `mailparser` | ^3.14.2 | Parsing de mensagens MIME |
+| `electron-updater` | ^6.8.11 | Auto-updater via GitHub Releases |
+| `openpgp` | ^6.3.3 | Criptografia PGP/GPG de e-mails |
+| `node-forge` | ^1.4.3 | Criptografia S/MIME e certificados X.509 |
+| `pst-extractor` | ^1.12.0 | Importação de arquivos .PST do Outlook |
+| `minisearch` | ^7.2.0 | Índice de busca full-text local |
+| `dompurify` | ^3.4.18 | Sanitização de HTML de e-mails |
+| `lucide-react` | ^1.16.0 | Ícones SVG |
+| `qrcode` | ^1.5.4 | Geração de QR codes |
+| `clsx` + `tailwind-merge` | — | Utilitários de className |
+
+### DevDependencies principais
+- `electron-builder ^25.1.8` — empacotamento e instalador NSIS
+- `vitest ^5.1.1` — testes unitários
+- `typescript ^5.7.2`
+- `autoprefixer`, `postcss`
+
+### Build e Distribuição
+- **Target Windows:** NSIS one-click installer, x64
+- **Publicação:** GitHub Releases (owner: Anectta, repo: ANECTTAMAIL)
+- **Assinatura de código:** configurável via variáveis de ambiente (atualmente pulada — sem certificado)
+- **Timestamp server:** http://timestamp.digicert.com
+
+---
+
+## 4. Mapa de Arquivos e Arquitetura
+
+### Visão Geral da Arquitetura
+```
+[Renderer - React/Vite]  <-->  [Preload - IPC Bridge]  <-->  [Main - Electron/Node.js]
+         ↑                                                            ↓
+    src/renderer/                                              src/main/
+    components/                                               services/
+    utils/                                                    main.ts
+    hooks/                                                    updater.ts
+    services/                                                 preload.ts
+         ↑
+    src/shared/        (código compartilhado desktop+mobile: Astro, tipos)
+```
+
+### Estrutura de Pastas
+
+#### `src/main/` — Processo Principal (Node.js/Electron)
+- **`main.ts`** — Ponto de entrada do Electron. Cria janelas, registra todos os handlers IPC, gerencia Tray, globalShortcuts, app lock, sessão e ciclo de vida.
+- **`preload.ts`** — Bridge segura entre renderer e main. Expõe `window.electronAPI` via `contextBridge`.
+- **`updater.ts`** — **ARQUIVO CRÍTICO.** Todo o fluxo de atualização: electron-updater, detecção de falha de instalação, canal de resgate (update-policy.json). Regras R1–R5 no cabeçalho.
+- **`legacyMigration.ts`** — Migração automática das pastas da instalação antiga ("Anectta MAIL" → "alloM@il") na primeira execução.
+
+#### `src/main/services/` — Serviços do Main
+| Arquivo | Função |
+|---------|--------|
+| `mailService.ts` | Orquestra IMAP (imapflow) e SMTP (nodemailer). Core de recebimento e envio. |
+| `mailStore.ts` | Persistência local de e-mails em JSON (store por conta). |
+| `imapIdleService.ts` | IMAP IDLE — notificações em tempo real de novos e-mails. |
+| `searchIndexService.ts` | Índice MiniSearch para busca full-text local. |
+| `networkSync.ts` | Sincronização de snapshot criptografado em pasta de rede compartilhada. |
+| `cloudSyncService.ts` | Sincronização via IMAP (usa conta de e-mail como storage). |
+| `accountDiscovery.ts` | Autodiscovery de servidores IMAP/SMTP por domínio. |
+| `connectionTest.ts` | Teste de conectividade de conta antes de salvar. |
+| `oauthService.ts` | Autenticação OAuth 2.0 (Gmail, Outlook). |
+| `pgpService.ts` | Criptografia/assinatura PGP com OpenPGP.js. |
+| `smimeService.ts` | Criptografia/assinatura S/MIME com node-forge. |
+| `mailImport.ts` | Importação de .PST, .MBOX, .EML em background. |
+| `emlExporterService.ts` | Exportação de e-mails para .EML. |
+| `attachmentSafety.ts` | Segurança de anexos: Mark of the Web, extensões bloqueadas, executáveis disfarçados. |
+| `mailSecurity.ts` | Detecção de TLS implícito, configurações seguras. |
+| `messageSecurity.ts` | Sanitização e análise de segurança de mensagens. |
+| `translateService.ts` | Tradução de e-mails (serviço externo). |
+| `aiAssistantService.ts` | Integração com IA para sugestões e respostas. |
+| `storagePath.ts` | Resolução de caminhos de armazenamento (userData do Electron). |
+| `legacyMigrationCore.ts` | Lógica de migração de pastas (reutilizável). |
+| `pop3Client.ts` | Cliente POP3 para contas que não suportam IMAP. |
+| `smtpEhlo.ts` | Verificação de capacidades SMTP via EHLO. |
+| `tlsTrust.ts` | Gerenciamento de certificados TLS confiáveis customizados. |
+| `mailboxCopy.ts` | Cópia de mailbox (.PST/.MBOX) em lotes uma vez por dia. |
+| `astro/astroStore.ts` | Store do Astro Respostas Inteligentes (pares pergunta→resposta). |
+| `astro/astroLearning.ts` | Motor de aprendizado do Astro (análise de histórico). |
+
+#### `src/renderer/` — Processo Renderer (React)
+- **`App.tsx`** — Componente raiz. Gerencia estado global, roteamento entre views, integração com IPC, App Lock, Astro Daily Panel, sincronizações.
+- **`main.tsx`** — Entry point do renderer (monta React).
+- **`index.css`** — Estilos globais e variáveis CSS de tema.
+
+#### `src/renderer/components/` — Componentes Principais
+| Componente | Função |
+|------------|--------|
+| `Sidebar.tsx` | Painel lateral com lista de contas, pastas IMAP e navegação. |
+| `EmailList.tsx` | Lista de e-mails de uma pasta com virtualização e ordenação. |
+| `EmailView.tsx` | Visualizador de e-mail com renderização segura de HTML. |
+| `ComposeModal.tsx` | Editor de nova mensagem (rich text, assinatura, anexos, agendamento). |
+| `SettingsModal.tsx` | Modal de configurações com múltiplas abas. |
+| `AppRail.tsx` | Barra lateral de módulos (Mail, Calendário, Tarefas, etc.). |
+| `TitleBar.tsx` | Barra de título customizada (Electron frameless). |
+| `CommandPalette.tsx` | Paleta de comandos (busca global, atalhos). |
+| `CalendarView.tsx` | Visualização de calendário integrado. |
+| `ContactsView.tsx` | Gerenciamento de contatos corporativos. |
+| `TasksView.tsx` | Lista de tarefas integrada. |
+| `AccountSetupWizardView.tsx` | Wizard de configuração de nova conta. |
+| `ProductivityDashboardView.tsx` | Dashboard de produtividade (métricas de e-mails). |
+| `CommercialDashboard.tsx` | Dashboard comercial (CRM leve). |
+| `AstroDailyPanel.tsx` | Painel diário do Astro (resumo do dia). |
+| `AstroAgendaPanel.tsx` | Agenda e pendências do Astro. |
+| `SkinGalleryPanel.tsx` / `SkinSelectorModal.tsx` | Seletor de temas/skins. |
+| `RulesModal.tsx` | Regras de filtragem de e-mails. |
+| `ForceUpdateModal.tsx` | Modal de atualização obrigatória. |
+| `RescueUpdateBanner.tsx` | Banner de resgate para versões bloqueadas. |
+| `LockScreen.tsx` | Tela de bloqueio (App Lock). |
+| `SplashScreenView.tsx` | Tela de abertura animada. |
+| `NotificationPopupView.tsx` | Popup de notificação de novo e-mail. |
+| `FloatingWindowShell.tsx` | Shell para janelas flutuantes do Astro. |
+| `WebAppPanel.tsx` | Painel de aplicativos web integrados (Dropbox, Drive, OneDrive, iCloud). |
+| `WhatsAppPanel.tsx` | Painel de WhatsApp Web integrado. |
+| `MailImportStep.tsx` | Interface de importação de .PST/.MBOX/.EML. |
+| `NetworkSyncPanel.tsx` | Configuração da sincronização em rede. |
+| `PrivacyCenterPanel.tsx` | Central de privacidade e segurança. |
+| `SignatureEditorPanel.tsx` | Editor e gerador de assinatura de e-mail. |
+| `Ribbon.tsx` | Faixa/banner motivacional. |
+
+#### `src/renderer/services/` — Serviços do Renderer
+| Arquivo | Função |
+|---------|--------|
+| `themeService.ts` | Sistema de 17 skins (2 padrão + 7 claros + 8 escuros). Variáveis CSS, integração sonora. |
+| `soundService.ts` | Efeitos sonoros por tema/skin. |
+| `emailBodyCache.ts` | Cache de corpos de e-mails para renderização rápida. |
+| `stationeryCompiler.ts` | Compilador de papéis de carta (backgrounds animados) para o ComposeModal. |
+| `rulesService.ts` | Lógica de regras de filtragem aplicadas localmente. |
+| `quickRepliesService.ts` | Snippets/respostas rápidas configuráveis. |
+| `motivationalQuotesService.ts` | Frases motivacionais diárias. |
+
+#### `src/renderer/utils/` — Utilitários do Renderer
+| Arquivo | Função |
+|---------|--------|
+| `providerBadges.ts` | **CRÍTICO:** Selos visuais próprios por provedor. Nunca usar logos de Gmail/Outlook/etc. |
+| `phishingDetector.ts` | Detector de phishing e e-mails suspeitos com alerta visual. |
+| `massSend.ts` | Envio em massa com lotes e intervalos. |
+| `sendLimits.ts` | Limites de envio por conta (por hora e por dia). |
+| `contactGroups.ts` | Grupos de contatos para envio em massa. |
+| `appLock.ts` | App Lock (bloqueio por senha/PIN). |
+| `mailHygiene.ts` | Limpeza automática e purga de e-mails antigos. |
+| `vipContacts.ts` | Contatos VIP com prioridade na caixa de entrada. |
+| `threadUtils.ts` | Agrupamento de e-mails em conversas/threads. |
+| `astroAgenda.ts` | Lógica de agenda e pendências do Astro. |
+| `astroCleanup.ts` | Sugestões de limpeza de caixa pelo Astro. |
+| `assistantInsights.ts` | Insights rápidos do assistente (data, horário, contexto). |
+| `gmailRateLimit.ts` | Detecção e formatação de erros de rate limit do Gmail. |
+| `icsRsvpUtils.ts` | RSVP de convites de calendário (.ics). |
+| `composeDraftUtils.ts` | Gerenciamento de rascunhos do ComposeModal. |
+| `emailDedupe.ts` | Deduplicação de e-mails importados. |
+| `importMerge.ts` / `importReconcile.ts` | Reconciliação de e-mails importados com os já existentes. |
+| `dashboardMetrics.ts` / `dashboardModel.ts` | Métricas e modelo do dashboard de produtividade. |
+| `commercialMetrics.ts` | Detecção e métricas de contas comerciais (CRM). |
+| `builtInApps.ts` | Lista de aplicativos web integrados (Dropbox, Drive, etc.). |
+| `secureSettingsStorage.ts` | Armazenamento seguro de configurações via safeStorage do Electron. |
+| `pgpKeyring.ts` | Gerenciamento do keyring PGP local. |
+| `smimeStore.ts` | Armazenamento de certificados S/MIME. |
+| `richTextUtils.ts` | Utilitários para o editor rich text. |
+| `imageShrink.ts` | Redimensionamento de imagens antes do envio. |
+| `serverFolderSync.ts` | Sincronização de pastas IMAP com o servidor. |
+| `newMailDetect.ts` | Detecção de novos e-mails para notificações. |
+| `smartDarkEmail.ts` | Modo escuro inteligente para e-mails recebidos com fundo branco. |
+
+#### `src/renderer/hooks/` — Hooks React
+| Hook | Função |
+|------|--------|
+| `useImapServerSync.ts` | Sincronização IMAP periódica e ao focar a janela. |
+| `useMailPersistence.ts` | Persistência de e-mails no store local. |
+| `useMailBackfill.ts` | Backfill de e-mails antigos em background. |
+| `useAstroAutoLearning.ts` | Aprendizado automático do Astro em background. |
+| `useAstroAgenda.ts` | Agenda e pendências do Astro. |
+| `useKeyboardShortcuts.ts` | Atalhos globais de teclado. |
+| `useDraggableDialog.ts` | Janelas de diálogo arrastáveis. |
+| `useBackgroundMailImport.ts` | Importação de e-mails em background. |
+
+#### `src/shared/` — Código Compartilhado (Desktop + Mobile)
+- **`src/shared/astro/`** — Todo o núcleo do Astro Respostas Inteligentes:
+  - `replyEngine.ts` — Motor de decisão de respostas
+  - `replyConfig.ts` — Configuração e normalização
+  - `replyGuard.ts` — Travas de segurança e chaves de thread
+  - `patternSearch.ts` — Busca de casos parecidos (RAG local)
+  - `pairing.ts` — Pareamento de histórico de e-mails
+  - `styleProfile.ts` — Perfil de estilo de escrita do usuário
+  - `feedback.ts` — Comparação de rascunhos com sugestão
+  - `categorize.ts` — Categorização de e-mails
+  - `textClean.ts` — Limpeza de texto de e-mails
+  - `htmlText.ts` — Extração de texto de HTML
+  - `leakGuard.ts` — Proteção contra vazamento de dados
+  - `labels.ts` — Rótulos e categorias
+  - `previewText.ts` — Texto de preview de e-mails
+- **`src/shared/text/`** — Utilitários de texto compartilhados
+
+#### `src/types/` — Tipos TypeScript Globais
+- `electron.d.ts` — Tipagem da API do Electron exposta pelo preload
+- `images.d.ts` — Tipagem de imports de imagens
+
+#### Arquivos Raiz
+| Arquivo | Função |
+|---------|--------|
+| `package.json` | Configuração do projeto, scripts, dependências e configuração do electron-builder. |
+| `vite.config.ts` | Configuração do Vite para o renderer. |
+| `tsconfig.json` | TypeScript para o renderer. |
+| `tsconfig.electron.json` | TypeScript para o processo main. |
+| `tailwind.config.js` | Configuração do Tailwind CSS. |
+| `update-policy.json` | Canal de resgate remoto — versões bloqueadas e mensagem de emergência. |
+| `AGENTS.md` | Regras obrigatórias para IAs que trabalham no projeto. |
+| `build/installer.nsh` | Script NSIS do instalador (encerra app antigo antes de instalar). |
+| `build/installer-ui.ps1` | UI PowerShell da tela de instalação/atualização. |
+
+---
+
+## 5. O Que Já Está Pronto e Funcionando
+
+### Core de E-mail
+- Suporte a múltiplas contas simultaneamente (IMAP + SMTP + POP3)
+- IMAP IDLE (notificações em tempo real de novos e-mails)
+- OAuth 2.0 para Gmail e Outlook
+- Autodiscovery de servidores por domínio
+- Envio, resposta, encaminhamento, responder a todos
+- Pastas customizadas e subpastas com ordem alfabética automática
+- Caixa Unificada (todos os e-mails de todas as contas)
+- Threads/conversas (agrupamento por assunto)
+- Busca full-text local via MiniSearch
+- Importação de .PST (Outlook), .MBOX e .EML em background
+- Exportação para .EML
+- Rascunhos com persistência (sem rascunhos fantasma)
+
+### Segurança
+- Criptografia PGP (OpenPGP.js)
+- Criptografia S/MIME (node-forge)
+- Detector de phishing e e-mails suspeitos com alerta visual piscante
+- Sanitização de HTML com DOMPurify
+- Mark of the Web para anexos baixados
+- Bloqueio de extensões perigosas em anexos
+- Detecção de executáveis disfarçados
+- TLS Trust customizado
+- App Lock (bloqueio por senha/PIN)
+- Proxy server configurável
+
+### Envio Avançado
+- Envio em massa com lotes e intervalos configuráveis
+- Limites de envio por conta (por hora e por dia) com log de uso
+- Grupos de Contatos para envio em massa
+- Agendamento de envio
+- Confirmação de leitura (read receipt)
+
+### Interface e UX
+- 17 skins (temas): 2 padrão, 7 claros, 8 escuros
+- Efeitos sonoros por skin
+- Modo escuro inteligente para e-mails recebidos com fundo branco
+- Barra de título customizada (frameless Electron)
+- Command Palette (busca global e atalhos)
+- Zoom configurável
+- Pastas com ordem alfabética automática
+- Caixa de Entrada começa recolhida (exceto primeira conta)
+- Botões fixos do Astro na barra superior (Resumo do dia e Pendências)
+- Ícones de abrir/visualizar nos Anexos Inteligentes
+- Tooltips nos botões de ação
+- Selos visuais próprios por provedor (nunca logos de terceiros)
+
+### Astro Respostas Inteligentes (IA Local)
+- Aprendizado automático baseado no histórico de e-mails enviados
+- Motor de decisão com modo sombra (shadow mode) para validação
+- Busca de casos parecidos (RAG local com MiniSearch)
+- Perfil de estilo de escrita do usuário
+- Painel diário (Resumo do dia)
+- Painel de agenda e pendências
+- Janelas flutuantes arrastáveis para o Astro
+- Separação de pendências por conta
+- Núcleo em `src/shared/` (reutilizável no mobile)
+
+### Calendário e Produtividade
+- Calendário integrado com visualização
+- RSVP de convites .ICS
+- Tarefas integradas
+- Dashboard de produtividade com métricas
+- Dashboard comercial (CRM leve com detecção de contas comerciais)
+
+### Configurações
+- Regras de filtragem de e-mails
+- Editor e gerador de assinatura com logo
+- Snippets/Respostas Rápidas customizáveis
+- Contatos corporativos com grupos
+- Contatos VIP com prioridade
+- Notificações nativas do sistema
+- Central de Privacidade e Segurança
+- Configurações de Backup
+- Configurações de Proxy
+- Configurações de Calendário
+- Configurações de Sons e Aparência
+
+### Aplicativos Integrados
+- Dropbox (painel integrado)
+- Google Drive (painel integrado)
+- OneDrive (painel integrado)
+- iCloud Drive (painel integrado)
+- WhatsApp Web (painel integrado)
+
+### Sincronização
+- NetworkSync: snapshots criptografados em pasta de rede compartilhada (equipes)
+- CloudSync: sincronização via IMAP (usa conta de e-mail como storage)
+- Cópia automática de mailbox (.PST/.MBOX) em lotes uma vez por dia
+
+### Atualização e Distribuição
+- Auto-updater via GitHub Releases (electron-updater)
+- Canal de resgate remoto (`update-policy.json`) para bloquear versões defeituosas
+- Tela de instalação personalizada (UI PowerShell) igual à abertura do app
+- Migração automática de pastas da instalação antiga ("Anectta MAIL" → "alloM@il")
+- Instalador NSIS one-click (encerra versão antiga antes de instalar)
+
+---
+
+## 6. Histórico de Problemas e Soluções
+
+### Atualização Automática (Crítico — várias iterações)
+- **Problema v1.0.220–1.0.225:** Updater destruía janelas antes do instalador iniciar → `window-all-closed` → `app.quit()` → processo morria antes do spawn. **Solução:** R1 — apenas ocultar janelas (`prepareForInstall`), nunca destruir.
+- **Problema v1.0.224→1.0.225:** Instalador era processo filho do app → era encerrado junto com o app. **Solução:** R5 — iniciar instalador via `cmd /c start` (processo independente), nunca via `autoUpdater.quitAndInstall()`.
+- **Regras R1–R5 no `updater.ts`** documentam os erros históricos para evitar regressões.
+- **Versões bloqueadas remotamente** via `update-policy.json` para versões 220–225.
+
+### App Travou e E-mails Sumiram (v1.0.449 → v1.0.450+)
+- **Problema:** Implementação da Intranet (v1.0.450–1.0.456) corrompeu o app completamente.
+- **Solução:** Revert completo via `git reset --hard 57d2672` + `git clean -fd` + `git push --force` + deleção das releases v1.0.450–1.0.456 no GitHub. Projeto restaurado para v1.0.449.
+
+### Duplicidade de E-mails
+- **Problema v1.0.411:** E-mails independentes com mesmo assunto viravam thread indevida.
+- **Solução:** `threadUtils.ts` com chave de thread baseada em Message-ID, não só no assunto.
+
+### Envio — Itens Enviados
+- **Problema v1.0.434–1.0.435:** Anexos e registro de envio não apareciam nos Itens Enviados (POP3/IMAP).
+- **Solução:** Garantir gravação no store antes do SMTP confirmar, com recuperação automática de falha.
+
+### Rate Limit do Gmail
+- **Problema:** Gmail retorna erro específico após muitos envios. App não identificava corretamente.
+- **Solução:** `gmailRateLimit.ts` com detecção e formatação de mensagem amigável.
+
+### Rascunhos Fantasma
+- **Problema v1.0.427:** Abertura de outra mensagem sobrescrevia rascunho em edição.
+- **Solução:** `composeDraftUtils.ts` com mutex de rascunho ativo.
+
+### Contraste em Temas Claros
+- **Problema v1.0.437:** Texto com cor preta padrão no HTML de e-mails ficava invisível em temas escuros.
+- **Solução:** `smartDarkEmail.ts` que detecta e inverte cores de e-mails com fundo claro/branco.
+
+### Falso Erro de Envio no Terra
+- **Problema v1.0.355:** Teste de conta acusava erro de envio no Terra mesmo funcionando.
+- **Solução:** `smtpEhlo.ts` com verificação de capacidades SMTP real antes de julgar erro.
+
+### Colar Imagens e Arrastar Arquivos
+- **Problema v1.0.441:** Ctrl+V e drag-and-drop de arquivos no editor pararam de funcionar após refatoração.
+- **Solução:** Revisão dos handlers de evento no `ComposeModal.tsx`.
+
+---
+
+## 7. O Que NÃO Fazer (Restrições)
+
+### Arquitetura
+- **NÃO criar servidor próprio, VPS ou backend.** Tudo deve rodar localmente no computador do usuário.
+- **NÃO colocar lógica de atualização fora de `updater.ts`.** O arquivo é isolado por razão.
+- **NÃO usar `autoUpdater.quitAndInstall()`.** O instalador deve ser iniciado como processo independente (R5).
+- **NÃO destruir janelas antes de iniciar o instalador** (R1). Apenas ocultar.
+- **NÃO adicionar `setTimeout` entre download concluído e instalação** (R3).
+
+### Visual e Marca
+- **NÃO usar logotipos de Gmail, Outlook, Apple Mail, Yahoo, Hotmail ou qualquer provedor de terceiros.** Usar apenas selos próprios de `providerBadges.ts`.
+- **NÃO copiar layouts, identidades visuais ou textos de concorrentes.**
+- **NÃO usar emojis sem pedido explícito do usuário.**
+
+### Código
+- **NÃO incluir tokens, credenciais ou binários na pasta `release/`** em commits (está no `.gitignore`).
+- **NÃO promover releases para Latest** sem pedido explícito do usuário.
+- **NÃO alterar `update-policy.json`** sem pedido explícito.
+- **NÃO usar `npm run dist`** no PowerShell — usar `npm.cmd run dist`.
+- **Intranet está DEFINITIVAMENTE DESCARTADA** (v1.0.450–1.0.456): causou crash total do app e desaparecimento de todos os e-mails. Decisão tomada pelo usuário em 06/12/2026. **Nunca reimplementar, nunca sugerir.**
+
+### Comportamento
+- **NÃO responder em inglês.** Sempre português.
+- **NÃO usar pixel tracking ou rastreamento externo.**
+- **NÃO depender de internet para funcionalidades core** (e-mail funciona offline com dados já sincronizados).
+
+---
+
+## 8. Pendências e Próximos Passos
+
+### Status Atual
+- **Versão estável:** v1.0.449 (publicada como Latest no GitHub em 06/12/2026)
+- **Branch:** `main` (único branch ativo)
+- **Working tree:** limpo, sem pendências
+
+### Situação Pós-Revert
+A implementação da Intranet (v1.0.450–1.0.456) foi **completamente descartada** pois causou:
+- Travamento completo do app
+- Desaparecimento de e-mails de todas as pastas
+
+Todos os arquivos foram removidos (código-fonte, compilados em `dist-electron/`, releases no GitHub, tags git).
+
+### Próximos Passos Sugeridos (a priorizar com o usuário)
+1. ✅ **App funcionando normalmente** na v1.0.449 — confirmado pelo usuário em 06/12/2026.
+2. **Mobile (projeto separado):** Sincronizar `providerBadges.ts` com a versão mais recente do desktop se houver divergência.
+3. **Certificado de assinatura de código:** Atualmente a assinatura é pulada. Configurar certificado para evitar avisos do Windows Defender/SmartScreen.
+4. **Qualquer nova feature:** Seguir o fluxo — incrementar versão no `package.json` → implementar → `npm.cmd run dist` → commit → push → verificar se é pré-release ou liberar para clientes.
+
+> ⚠️ **Intranet:** funcionalidade **permanentemente cancelada** pelo usuário em 06/12/2026. Não está nos próximos passos e nunca estará.
+
+### Regras de Trabalho para a Próxima IA
+1. Sempre ler `AGENTS.md` antes de qualquer implementação.
+2. Incrementar versão + gerar instalador + commit + push ao finalizar qualquer alteração.
+3. Nunca promover release para Latest sem pedido explícito.
+4. Nunca alterar `updater.ts`, `installer.nsh` ou `installer-ui.ps1` sem avisar que exige teste N→N+1.
+5. Responder sempre em português.
+6. Nunca usar logos de terceiros — apenas `providerBadges.ts`.
+7. Zero servidor próprio — tudo local.
