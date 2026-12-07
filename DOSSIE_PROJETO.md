@@ -1,5 +1,5 @@
 # DOSSIÊ COMPLETO DO PROJETO — alloM@il Desktop
-> Versão atual no repositório: **v1.0.452** (pre-release) | Atualizado em: 06/12/2026
+> Versão atual no repositório: **v1.0.453** (pre-release) | Atualizado em: 06/12/2026
 
 ---
 
@@ -220,6 +220,7 @@
 | `vipContacts.ts` | Contatos VIP com prioridade na caixa de entrada. |
 | `threadUtils.ts` | Agrupamento de e-mails em conversas/threads. |
 | `astroAgenda.ts` | Lógica de agenda e pendências do Astro. |
+| `gtdUtils.ts` | Motor local do Modo Triagem GTD: Regra dos 2 Minutos, raias GTD nas tarefas, cálculo de prazo em dias úteis e rascunho de cobrança para delegados. |
 | `astroCleanup.ts` | Sugestões de limpeza de caixa pelo Astro. |
 | `assistantInsights.ts` | Insights rápidos do assistente (data, horário, contexto). |
 | `gmailRateLimit.ts` | Detecção e formatação de erros de rate limit do Gmail. |
@@ -355,7 +356,8 @@
 ### Calendário e Produtividade
 - Calendário integrado com visualização
 - RSVP de convites .ICS
-- Tarefas integradas
+- Tarefas integradas com visões `GTD` (`Próximas Ações`, `Aguardando Resposta`, `Algum Dia / Talvez`, `Concluídas`), `Kanban` e `Lista`
+- **Modo Triagem GTD (v1.0.453, opcional e independente do Astro):** botão `Modo Triagem GTD` na barra superior e em Configurações, seção recolhível `Organização GTD` na barra lateral com contadores, filtros `Tudo / Fazer (< 2 min) / Hoje / Aguardando` na lista, faixa de decisão em 1 clique no leitor (com delegação e cobrança rápida) e cartão `Tarefa vinculada`
 - Dashboard de produtividade com métricas
 - Dashboard comercial (CRM leve com detecção de contas comerciais)
 
@@ -391,10 +393,11 @@
 - Migração automática de pastas da instalação antiga ("Anectta MAIL" → "alloM@il")
 - Instalador NSIS one-click (encerra versão antiga antes de instalar)
 
-### Limpeza de Código e Blindagem (v1.0.450 – v1.0.452)
+### Limpeza de Código, Blindagem e Produtividade (v1.0.450 – v1.0.453)
 - **v1.0.450:** Bloco mock legado removido do `preload.ts`: `mockEmails` (8 e-mails fictícios de protótipo) e 7 funções inativas (`fetchEmails`, `sendEmail`, `archiveEmail`, `snoozeEmail`, `deleteEmail`, `markAsRead`, `simulateIncomingEmail`), além das tipagens correspondentes em `electron.d.ts`.
 - **v1.0.451:** Remoção dos ícones legados da marca antiga (`installerIcon.ico` e `uninstallerIcon.ico`).
-- **v1.0.452:** Blindagem cirúrgica do Electron e do visualizador de e-mails (`electronSecurity.ts`, `emailCssSanitizer.ts`, `main.ts`, `index.html`, `EmailView.tsx`) com suíte de 444 testes unitários aprovados.
+- **v1.0.452:** Blindagem cirúrgica do Electron e do visualizador de e-mails (`electronSecurity.ts`, `emailCssSanitizer.ts`, `main.ts`, `index.html`, `EmailView.tsx`).
+- **v1.0.453:** Modo Triagem GTD completo 100% local (`gtdUtils.ts`, `Sidebar.tsx`, `EmailList.tsx`, `EmailView.tsx`, `TasksView.tsx`, `SettingsModal.tsx`, `App.tsx`) preservando intacto o fluxo do Assistente Astro, com 450 testes unitários aprovados.
 
 ---
 
@@ -475,10 +478,10 @@
 ## 8. Pendências e Próximos Passos
 
 ### Status Atual
-- **Última versão no repositório:** v1.0.452 (publicada como pre-release/beta em 06/12/2026)
-- **Versão estável (Latest para clientes):** v1.0.449 (até promoção manual com `gh release edit v1.0.452 --prerelease=false --latest`)
+- **Última versão no repositório:** v1.0.453 (publicada como pre-release/beta em 06/12/2026)
+- **Versão estável (Latest para clientes):** v1.0.449 (até promoção manual com `gh release edit v1.0.453 --prerelease=false --latest`)
 - **Branch:** `main` (único branch ativo)
-- **Working tree:** limpo, 444 testes automatizados passando em 62 suítes
+- **Working tree:** limpo, 450 testes automatizados passando em 63 suítes
 
 ### Situação Pós-Revert
 A implementação da Intranet (v1.0.450–1.0.456) foi **completamente descartada** pois causou:
