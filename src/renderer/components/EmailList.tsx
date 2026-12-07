@@ -34,12 +34,15 @@ import {
   Bell,
   Trash2,
   Loader2,
+  Hourglass,
+  Calendar,
 } from 'lucide-react';
 import { CustomFolder, EmailItem, MailFolder, TimePeriod, TriageCategory } from '@/types/email';
 import { SenderAvatar } from './SenderAvatar';
 import { soundService } from '../services/soundService';
 import { AmorosoFace } from './NotifierMascot';
 import { filterRealAttachments } from '../utils/attachmentUtils';
+import { isTwoMinuteEmail } from '../utils/gtdUtils';
 import { getEmailTimestampMs, formatReceivedLabel } from '../utils/dateSortUtils';
 import {
   EMAIL_SORT_FIELDS,
@@ -106,6 +109,10 @@ interface EmailListProps {
   activeDomain?: string;
   attachmentsOnly?: boolean;
   onToggleAttachmentsOnly?: () => void;
+  gtdMode?: boolean;
+  gtdFilter?: 'all' | 'two_min' | 'today' | 'waiting';
+  onChangeGtdFilter?: (filter: 'all' | 'two_min' | 'today' | 'waiting') => void;
+  waitingEmailIds?: Set<string>;
   isUnifiedView?: boolean;
   savedContactEmails?: string[];
   accounts?: Array<{ id: string; email: string; color?: string }>;
@@ -171,6 +178,10 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
       activeDomain = '',
       attachmentsOnly = false,
       onToggleAttachmentsOnly,
+      gtdMode = false,
+      gtdFilter = 'all',
+      onChangeGtdFilter,
+      waitingEmailIds,
       isUnifiedView = false,
       savedContactEmails = [],
       accounts = [],
@@ -432,6 +443,21 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
           return false;
         }
 
+        if (gtdMode && gtdFilter !== 'all') {
+          if (gtdFilter === 'two_min' && !isTwoMinuteEmail(item)) {
+            return false;
+          }
+          if (gtdFilter === 'today' && item.period !== 'today') {
+            return false;
+          }
+          if (
+            gtdFilter === 'waiting' &&
+            !(waitingEmailIds?.has(item.id) || Boolean(item.followUpAt))
+          ) {
+            return false;
+          }
+        }
+
         // Triagem Inteligente
         if (triageFilter !== 'all') {
           const cat = classifyEmailTriage(item, vipEmails);
@@ -496,6 +522,9 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
       domainOnly,
       normalizedActiveDomain,
       attachmentsOnly,
+      gtdMode,
+      gtdFilter,
+      waitingEmailIds,
       searchQuery,
       ftsMatchedIds,
       activeTab,
@@ -660,6 +689,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
       peopleOnly ? 'p' : '',
       domainOnly ? activeDomain : '',
       attachmentsOnly ? 'a' : '',
+      gtdMode ? gtdFilter : '',
     ].join('|');
     const [renderLimitState, setRenderLimitState] = useState({ key: listContextKey, limit: LIST_RENDER_PAGE });
     const renderLimit = renderLimitState.key === listContextKey ? renderLimitState.limit : LIST_RENDER_PAGE;
@@ -1292,6 +1322,40 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
               )}
             </div>
           </div>
+
+          {/* Filtros rápidos GTD (Tudo | Fazer < 2 min | Hoje | Aguardando) */}
+          {gtdMode && onChangeGtdFilter && (
+            <div className="flex items-center flex-wrap gap-1 pt-0.5">
+              {[
+                { id: 'all' as const, label: 'Tudo', icon: null, title: 'Mostrar todas as mensagens' },
+                { id: 'two_min' as const, label: 'Fazer (< 2 min)', icon: Zap, title: 'Regra dos 2 Minutos: mensagens rápidas de responder' },
+                { id: 'today' as const, label: 'Hoje', icon: Calendar, title: 'Mensagens recebidas hoje' },
+                { id: 'waiting' as const, label: 'Aguardando', icon: Hourglass, title: 'E-mails delegados ou aguardando retorno' },
+              ].map((chip) => {
+                const active = gtdFilter === chip.id;
+                const Icon = chip.icon;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    title={chip.title}
+                    onClick={() => {
+                      soundService.play('pop');
+                      onChangeGtdFilter(chip.id);
+                    }}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-brand-600/25 text-brand-200 border-brand-500/50'
+                        : 'bg-slate-900/60 text-slate-400 border-slate-700/70 hover:text-slate-200 hover:border-slate-600'
+                    }`}
+                  >
+                    {Icon && <Icon className="w-3 h-3 shrink-0" />}
+                    <span>{chip.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* Download completo automático em segundo plano (todas as pastas e contas) */}
           {backfillProgress && (() => {
@@ -1968,14 +2032,25 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                             </div>
 
                             {/* Subject Line */}
-                            <div
-                              className={`text-xs mb-1 truncate ${
-                                isUnread
-                                  ? 'font-semibold text-slate-100'
-                                  : 'text-slate-300'
-                              }`}
-                            >
-                              {email.subject}
+                            <div className="flex items-center gap-1.5 mb-1 min-w-0">
+                              <div
+                                className={`text-xs truncate flex-1 min-w-0 ${
+                                  isUnread
+                                    ? 'font-semibold text-slate-100'
+                                    : 'text-slate-300'
+                                }`}
+                              >
+                                {email.subject}
+                              </div>
+                              {gtdMode && isTwoMinuteEmail(email) && (
+                                <span
+                                  title="Regra dos 2 Minutos (GTD): resposta rápida estimada"
+                                  className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-px rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                                >
+                                  <Zap className="w-2.5 h-2.5" />
+                                  2 min
+                                </span>
+                              )}
                             </div>
 
                             {/* Snippet */}

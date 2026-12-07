@@ -38,8 +38,12 @@ import {
   Languages,
   Copy,
   Award,
+  Zap,
+  Hourglass,
+  Lightbulb,
+  Folder,
 } from 'lucide-react';
-import { CustomFolder, EmailItem, MailFolder } from '@/types/email';
+import { CustomFolder, EmailItem, MailFolder, TaskItem } from '@/types/email';
 import { SenderAvatar } from './SenderAvatar';
 import { AssistantCard, AssistantChip, readAssistantCollapsed, saveAssistantCollapsed } from './AssistantCard';
 import { AstroReplySuggestion, astroReplyStatus, useAstroDecision } from './AstroReplySuggestion';
@@ -83,6 +87,7 @@ import { soundService } from '../services/soundService';
 import { filterRealAttachments } from '../utils/attachmentUtils';
 import DOMPurify from 'dompurify';
 import { stripExternalCssUrls } from '../utils/emailCssSanitizer';
+import { isTwoMinuteEmail } from '../utils/gtdUtils';
 import { formatReceivedLabel } from '../utils/dateSortUtils';
 import { linkifyHtml, splitLinks } from '../utils/linkify';
 import { senderInList } from '../utils/mailHygiene';
@@ -276,6 +281,13 @@ interface EmailViewProps {
   astroMyAddresses?: string[];
   onUseAstroDraft?: (email: EmailItem, decision: AstroDecisionView) => void;
   onOpenEmailById?: (id: string) => void;
+  /** Modo Triagem GTD (separado do Astro) */
+  gtdMode?: boolean;
+  linkedTask?: TaskItem | null;
+  onOpenLinkedTask?: (task: TaskItem) => void;
+  onGtdCreateNextAction?: (email: EmailItem) => void;
+  onGtdDelegate?: (email: EmailItem, delegatedTo: string, businessDays: number, openForward: boolean) => void;
+  onGtdSaveSomeday?: (email: EmailItem) => void;
 }
 
 export const EmailView: React.FC<EmailViewProps> = ({
@@ -336,7 +348,17 @@ export const EmailView: React.FC<EmailViewProps> = ({
   astroMyAddresses = [],
   onUseAstroDraft,
   onOpenEmailById,
+  gtdMode = false,
+  linkedTask = null,
+  onOpenLinkedTask,
+  onGtdCreateNextAction,
+  onGtdDelegate,
+  onGtdSaveSomeday,
 }) => {
+  const [gtdDelegateOpen, setGtdDelegateOpen] = useState(false);
+  const [gtdDelegateTo, setGtdDelegateTo] = useState('');
+  const [gtdDelegateDays, setGtdDelegateDays] = useState(3);
+  const [gtdDelegateForward, setGtdDelegateForward] = useState(true);
   // Só no modo de desenvolvimento (some da versão instalável): simula um erro para testar a proteção
   if ((import.meta as any).env?.DEV && email && (window as any).__simularErroLeitura === email.id) {
     throw new Error('Erro simulado na leitura (teste da proteção)');
@@ -2612,6 +2634,246 @@ export const EmailView: React.FC<EmailViewProps> = ({
             wide
           />
         )}
+
+        {/* Faixa de Decisão GTD (1 clique) — independente do Assistente Astro */}
+        {gtdMode && !['drafts', 'sent', 'outbox'].includes(String(email.folder)) && (() => {
+          const isQuickTwoMin = isTwoMinuteEmail(email);
+          const handleGtdSnoozeTomorrow = () => {
+            soundService.play('pop');
+            if (onSnoozeWithTime) {
+              const tomorrow = new Date();
+              tomorrow.setDate(tomorrow.getDate() + 1);
+              tomorrow.setHours(9, 0, 0, 0);
+              onSnoozeWithTime(email.id, tomorrow.getTime(), 'amanhã às 9h');
+            } else {
+              onSnooze(email.id);
+            }
+          };
+          return (
+            <div className="space-y-2.5">
+              <div className="flex items-center flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundService.play('pop');
+                    onArchive(email.id);
+                  }}
+                  title="Concluir e tirar da Caixa de Entrada (Arquivar)"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 transition-colors cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span>Concluir / Arquivar</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundService.play('pop');
+                    onReply(email);
+                  }}
+                  title="Regra dos 2 Minutos: responder imediatamente"
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                    isQuickTwoMin
+                      ? 'border-amber-400/60 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200'
+                      : 'border-slate-700/80 bg-slate-900/70 hover:bg-slate-800 text-slate-200'
+                  }`}
+                >
+                  <Zap className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                  <span>Ação Rápida (&lt;2m)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundService.play('pop');
+                    if (onGtdCreateNextAction) {
+                      onGtdCreateNextAction(email);
+                    } else {
+                      onCreateTaskFromEmail?.(email);
+                    }
+                  }}
+                  title="Transformar em Próxima Ação em Tarefas e tirar da Caixa de Entrada"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-700/80 bg-slate-900/70 hover:bg-slate-800 text-slate-200 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                  <span>Criar Tarefa</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleGtdSnoozeTomorrow}
+                  title="Adiar para amanhã às 09:00 (Snooze)"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-700/80 bg-slate-900/70 hover:bg-slate-800 text-slate-200 transition-colors cursor-pointer"
+                >
+                  <Clock className="w-3.5 h-3.5 shrink-0 text-sky-400" />
+                  <span>Adiar (Snooze)</span>
+                </button>
+
+                {onGtdDelegate && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundService.play('pop');
+                      setGtdDelegateTo('');
+                      setGtdDelegateDays(3);
+                      setGtdDelegateForward(true);
+                      setGtdDelegateOpen(true);
+                    }}
+                    title="Delegar e monitorar em Aguardando Resposta"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-700/80 bg-slate-900/70 hover:bg-slate-800 text-slate-200 transition-colors cursor-pointer"
+                  >
+                    <Hourglass className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+                    <span>Aguardando</span>
+                  </button>
+                )}
+
+                {onGtdSaveSomeday && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundService.play('pop');
+                      onGtdSaveSomeday(email);
+                    }}
+                    title="Guardar em Algum Dia / Talvez sem poluir o dia"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-700/80 bg-slate-900/70 hover:bg-slate-800 text-slate-200 transition-colors cursor-pointer"
+                  >
+                    <Lightbulb className="w-3.5 h-3.5 shrink-0 text-yellow-300" />
+                    <span>Algum dia</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundService.play('pop');
+                    onArchive(email.id);
+                  }}
+                  title="Guardar em Arquivo / Referência"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-700/80 bg-slate-900/70 hover:bg-slate-800 text-slate-200 transition-colors cursor-pointer"
+                >
+                  <Folder className="w-3.5 h-3.5 shrink-0 text-amber-400/90" />
+                  <span>Referência</span>
+                </button>
+              </div>
+
+              {/* Cartão discreto de Tarefa Vinculada (quando o e-mail já virou tarefa/delegação) */}
+              {linkedTask && (
+                <div className="flex items-center justify-between gap-3 flex-wrap px-3 py-2 rounded-lg bg-slate-900/85 border border-brand-500/35">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <CheckCircle className="w-4 h-4 text-brand-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-brand-300">
+                        Tarefa vinculada ·{' '}
+                        {linkedTask.status === 'done'
+                          ? 'Concluída'
+                          : linkedTask.gtdBucket === 'waiting'
+                          ? `Aguardando${linkedTask.delegatedTo ? ` (${linkedTask.delegatedTo})` : ''}`
+                          : linkedTask.gtdBucket === 'someday'
+                          ? 'Algum Dia / Talvez'
+                          : 'Próxima Ação'}
+                      </div>
+                      <div className="text-xs font-semibold text-slate-100 truncate">
+                        {linkedTask.title}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {linkedTask.dueDate && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-[11px] font-mono text-slate-200">
+                        <Calendar className="w-3 h-3 text-brand-400" />
+                        {linkedTask.dueDate.split('-').reverse().slice(0, 2).join('/')}
+                      </span>
+                    )}
+                    {onOpenLinkedTask && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenLinkedTask(linkedTask)}
+                        className="px-2.5 py-1 rounded-md bg-brand-600/25 hover:bg-brand-600/40 border border-brand-500/40 text-[11px] font-semibold text-brand-200 transition-colors cursor-pointer"
+                      >
+                        Abrir tarefa
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Mini-modal inline para Delegar / Aguardando Resposta */}
+              {gtdDelegateOpen && onGtdDelegate && (
+                <div className="p-3.5 rounded-xl bg-slate-900 border border-amber-500/40 shadow-xl space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-amber-200 flex items-center gap-1.5">
+                      <Hourglass className="w-3.5 h-3.5 text-amber-400" />
+                      Delegar e monitorar em Aguardando Resposta
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setGtdDelegateOpen(false)}
+                      className="text-slate-400 hover:text-slate-200 cursor-pointer"
+                      aria-label="Fechar"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <label className="sm:col-span-2 block text-[11px] text-slate-300">
+                      Responsável (e-mail ou nome)
+                      <input
+                        type="text"
+                        value={gtdDelegateTo}
+                        onChange={(e) => setGtdDelegateTo(e.target.value)}
+                        placeholder="Ex.: financeiro@empresa.com.br"
+                        className="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+                      />
+                    </label>
+                    <label className="block text-[11px] text-slate-300">
+                      Cobrar após
+                      <select
+                        value={gtdDelegateDays}
+                        onChange={(e) => setGtdDelegateDays(Number(e.target.value) || 3)}
+                        className="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+                      >
+                        <option value={1}>1 dia útil</option>
+                        <option value={2}>2 dias úteis</option>
+                        <option value={3}>3 dias úteis</option>
+                        <option value={5}>5 dias úteis</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={gtdDelegateForward}
+                        onChange={(e) => setGtdDelegateForward(e.target.checked)}
+                        className="accent-amber-400"
+                      />
+                      <span>Abrir encaminhamento deste e-mail</span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setGtdDelegateOpen(false)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onGtdDelegate(email, gtdDelegateTo.trim(), gtdDelegateDays, gtdDelegateForward);
+                          setGtdDelegateOpen(false);
+                        }}
+                        className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer"
+                      >
+                        Salvar em Aguardando
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Cartão Interativo de Convite de Reunião (.ics / RSVP) */}
         {email.calendarInvite && (

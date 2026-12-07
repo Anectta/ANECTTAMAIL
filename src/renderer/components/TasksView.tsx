@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckSquare,
   Plus,
@@ -13,8 +13,13 @@ import {
   List as ListIcon,
   Flag,
   ArrowRight,
+  Zap,
+  Hourglass,
+  Lightbulb,
+  Send,
 } from 'lucide-react';
-import { PriorityLevel, TaskItem } from '@/types/email';
+import { GtdBucket, PriorityLevel, TaskItem } from '@/types/email';
+import { getTaskGtdBucket } from '../utils/gtdUtils';
 
 interface TasksViewProps {
   tasks: TaskItem[];
@@ -23,6 +28,9 @@ interface TasksViewProps {
   onDeleteTask: (id: string) => void;
   onOpenSourceEmail?: (emailId: string) => void;
   onSyncTaskToCalendar?: (task: TaskItem) => void;
+  gtdMode?: boolean;
+  initialGtdFocus?: GtdBucket | null;
+  onFollowUpDelegatedTask?: (task: TaskItem) => void;
 }
 
 const PRIORITY_STYLES: Record<PriorityLevel, { label: string; badge: string; dot: string }> = {
@@ -50,8 +58,14 @@ export const TasksView: React.FC<TasksViewProps> = ({
   onDeleteTask,
   onOpenSourceEmail,
   onSyncTaskToCalendar,
+  gtdMode = false,
+  initialGtdFocus = null,
+  onFollowUpDelegatedTask,
 }) => {
-  const [viewMode, setViewMode] = useState<'list' | 'kanban'>('kanban');
+  const [viewMode, setViewMode] = useState<'gtd' | 'kanban' | 'list'>(
+    gtdMode || initialGtdFocus ? 'gtd' : 'kanban'
+  );
+  const [focusedBucket, setFocusedBucket] = useState<GtdBucket | null>(initialGtdFocus);
   const [filterMode, setFilterMode] = useState<'all' | 'open' | 'done' | 'from_email'>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -59,9 +73,18 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newPriority, setNewPriority] = useState<PriorityLevel>('medium');
+  const [newGtdBucket, setNewGtdBucket] = useState<GtdBucket>('next_action');
+  const [newDelegatedTo, setNewDelegatedTo] = useState('');
   const [newDueDate, setNewDueDate] = useState('');
   const [newDueTime, setNewDueTime] = useState('09:00');
   const [showExtraFields, setShowExtraFields] = useState(false);
+
+  useEffect(() => {
+    if (initialGtdFocus) {
+      setViewMode('gtd');
+      setFocusedBucket(initialGtdFocus);
+    }
+  }, [initialGtdFocus]);
 
   const filteredTasks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -99,12 +122,17 @@ export const TasksView: React.FC<TasksViewProps> = ({
       description: newDesc.trim() || undefined,
       status: 'todo',
       priority: newPriority,
+      gtdBucket: viewMode === 'gtd' ? newGtdBucket : undefined,
+      delegatedTo: viewMode === 'gtd' && newGtdBucket === 'waiting' && newDelegatedTo.trim()
+        ? newDelegatedTo.trim()
+        : undefined,
       dueDate: newDueDate || undefined,
       dueTime: newDueDate ? newDueTime || '09:00' : undefined,
     });
     setNewTitle('');
     setNewDesc('');
     setNewDueDate('');
+    setNewDelegatedTo('');
     setNewPriority('medium');
     setShowExtraFields(false);
   };
@@ -295,6 +323,21 @@ export const TasksView: React.FC<TasksViewProps> = ({
           <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
             <button
               type="button"
+              onClick={() => {
+                setViewMode('gtd');
+                setFocusedBucket(null);
+              }}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+                viewMode === 'gtd'
+                  ? 'bg-white text-indigo-700 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Zap className="w-3.5 h-3.5" />
+              <span>GTD</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setViewMode('kanban')}
               className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
                 viewMode === 'kanban'
@@ -343,6 +386,27 @@ export const TasksView: React.FC<TasksViewProps> = ({
               <option value="medium">Média</option>
               <option value="low">Baixa</option>
             </select>
+            {viewMode === 'gtd' && (
+              <select
+                value={newGtdBucket}
+                onChange={(e) => setNewGtdBucket(e.target.value as GtdBucket)}
+                className="px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700"
+                title="Raia GTD"
+              >
+                <option value="next_action">Próxima Ação</option>
+                <option value="waiting">Aguardando Resposta</option>
+                <option value="someday">Algum Dia / Talvez</option>
+              </select>
+            )}
+            {viewMode === 'gtd' && newGtdBucket === 'waiting' && (
+              <input
+                type="text"
+                value={newDelegatedTo}
+                onChange={(e) => setNewDelegatedTo(e.target.value)}
+                placeholder="Responsável (e-mail/nome)"
+                className="px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 w-44"
+              />
+            )}
             <input
               type="date"
               value={newDueDate}
@@ -413,6 +477,82 @@ export const TasksView: React.FC<TasksViewProps> = ({
             <p className="text-xs text-slate-500 mt-1">
               Crie uma tarefa acima ou clique em <strong>Transformar em Tarefa</strong> ao abrir qualquer e-mail.
             </p>
+          </div>
+        ) : viewMode === 'gtd' ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
+            {(
+              [
+                { key: 'next_action', title: 'Próximas Ações', color: 'bg-amber-500', icon: Zap },
+                { key: 'waiting', title: 'Aguardando Resposta', color: 'bg-sky-500', icon: Hourglass },
+                { key: 'someday', title: 'Algum Dia / Talvez', color: 'bg-violet-500', icon: Lightbulb },
+                { key: 'done', title: 'Concluídas', color: 'bg-emerald-500', icon: CheckCircle2 },
+              ] as const
+            ).map((col) => {
+              const colItems = filteredTasks.filter((t) => getTaskGtdBucket(t) === col.key);
+              const isHighlighted = focusedBucket && col.key === focusedBucket;
+              return (
+                <div
+                  key={col.key}
+                  className={`rounded-2xl p-3 space-y-2.5 min-h-[260px] border transition-colors ${
+                    isHighlighted
+                      ? 'bg-indigo-50/70 border-indigo-300 ring-2 ring-indigo-500/20'
+                      : 'bg-slate-100/80 border-slate-200/80'
+                  }`}
+                >
+                  <div className="flex items-center justify-between px-1">
+                    <div className="flex items-center gap-2">
+                      <span className={`w-2.5 h-2.5 rounded-full ${col.color}`} />
+                      <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                        {col.title}
+                      </h3>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-bold text-slate-600">
+                      {colItems.length}
+                    </span>
+                  </div>
+                  <div className="space-y-2.5">
+                    {colItems.map((task) => (
+                      <div key={task.id} className="space-y-1.5">
+                        {renderTaskCard(task)}
+                        {col.key === 'waiting' && (
+                          <div className="flex items-center justify-between gap-1.5 px-1">
+                            {task.delegatedTo ? (
+                              <span className="text-[11px] text-slate-500 truncate">
+                                Com: <strong className="text-slate-700">{task.delegatedTo}</strong>
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">Aguardando retorno</span>
+                            )}
+                            {onFollowUpDelegatedTask && (
+                              <button
+                                type="button"
+                                onClick={() => onFollowUpDelegatedTask(task)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-semibold shrink-0 transition-colors cursor-pointer"
+                              >
+                                <Send className="w-3 h-3" />
+                                Cobrar agora
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        {col.key === 'someday' && (
+                          <div className="flex justify-end px-1">
+                            <button
+                              type="button"
+                              onClick={() => onUpdateTask(task.id, { gtdBucket: 'next_action' })}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-semibold transition-colors cursor-pointer"
+                            >
+                              <Zap className="w-3 h-3" />
+                              Mover para Próximas Ações
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         ) : viewMode === 'kanban' ? (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">

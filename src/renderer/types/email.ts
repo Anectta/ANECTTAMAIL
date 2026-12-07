@@ -168,6 +168,8 @@ export interface EmailTemplateItem {
   createdAt: string;
 }
 
+export type GtdBucket = 'next_action' | 'waiting' | 'someday';
+
 export interface TaskItem {
   id: string;
   title: string;
@@ -180,6 +182,10 @@ export interface TaskItem {
   sourceEmailSubject?: string;
   sourceEmailSender?: string;
   tags?: string[];
+  /** Classificação opcional do método GTD (Próxima Ação, Aguardando/Delegado ou Algum dia). */
+  gtdBucket?: GtdBucket;
+  /** E-mail ou nome do responsável quando delegada no GTD (Aguardando). */
+  delegatedTo?: string;
   syncedToCalendar?: boolean;
   createdAt: string;
   completedAt?: string;

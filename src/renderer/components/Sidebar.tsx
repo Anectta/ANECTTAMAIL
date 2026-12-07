@@ -41,6 +41,9 @@ import {
   EyeOff,
   GripVertical,
   BarChart3,
+  Zap,
+  Hourglass,
+  Lightbulb,
 } from 'lucide-react';
 import { CustomFolder, EmailItem, FavoriteFolder, MailFolder, UserAccount } from '@/types/email';
 import { AccountSettings, AppsSettings } from '@/types/settings';
@@ -108,6 +111,16 @@ interface SidebarProps {
   showUnifiedInbox?: boolean;
   onToggleUnifiedInbox?: (show: boolean) => void;
   onReorderAccounts?: (reorderedAccounts: AccountSettings[]) => void;
+  gtdMode?: boolean;
+  gtdCounts?: {
+    inbox: number;
+    nextAction: number;
+    waiting: number;
+    snoozed: number;
+    someday: number;
+    archive: number;
+  };
+  onSelectGtdSection?: (section: 'inbox' | 'next_action' | 'waiting' | 'snooze' | 'someday' | 'archive') => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -149,7 +162,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   showUnifiedInbox = true,
   onToggleUnifiedInbox,
   onReorderAccounts,
+  gtdMode = false,
+  gtdCounts,
+  onSelectGtdSection,
 }) => {
+  const [isGtdSectionExpanded, setIsGtdSectionExpanded] = useState<boolean>(true);
   // Todas as contas começam expandidas individualmente uma embaixo da outra
   // Bloco "Aplicativos" (E-mails, Calendário, Contatos...) recolhível; estado salvo entre sessões
   const [isQuickNavCollapsed, setIsQuickNavCollapsed] = useState<boolean>(() => {
@@ -1708,6 +1725,106 @@ export const Sidebar: React.FC<SidebarProps> = ({
             );
           })}
         </div>
+
+        {/* Seção recolhível Organização GTD (visível apenas quando Modo GTD está ligado) */}
+        {gtdMode && gtdCounts && onSelectGtdSection && (
+          <div className="mt-3 pt-2.5 border-t border-white/10">
+            <button
+              type="button"
+              onClick={() => setIsGtdSectionExpanded((v) => !v)}
+              aria-expanded={isGtdSectionExpanded}
+              className="w-full flex items-center justify-between px-2 py-1 rounded-md text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200 hover:bg-white/5 transition-colors"
+            >
+              <span className="flex items-center gap-1.5">
+                {isGtdSectionExpanded ? (
+                  <ChevronDown className="w-3 h-3" />
+                ) : (
+                  <ChevronRight className="w-3 h-3" />
+                )}
+                <span>Organização GTD</span>
+              </span>
+            </button>
+
+            {isGtdSectionExpanded && (
+              <div className="mt-1 space-y-0.5 text-xs">
+                {[
+                  {
+                    id: 'inbox' as const,
+                    label: 'Caixa de Entrada',
+                    count: gtdCounts.inbox,
+                    icon: Inbox,
+                    iconClass: 'text-emerald-400',
+                    active: activeModule === 'mail' && currentFolder === 'inbox',
+                  },
+                  {
+                    id: 'next_action' as const,
+                    label: 'Próximas Ações',
+                    count: gtdCounts.nextAction,
+                    icon: Zap,
+                    iconClass: 'text-amber-400',
+                    active: false,
+                  },
+                  {
+                    id: 'waiting' as const,
+                    label: 'Aguardando Resposta',
+                    count: gtdCounts.waiting,
+                    icon: Hourglass,
+                    iconClass: 'text-amber-300',
+                    active: false,
+                  },
+                  {
+                    id: 'snooze' as const,
+                    label: 'Agendado / Adiado',
+                    count: gtdCounts.snoozed,
+                    icon: Calendar,
+                    iconClass: 'text-rose-400',
+                    active: activeModule === 'mail' && currentFolder === 'snooze',
+                  },
+                  {
+                    id: 'someday' as const,
+                    label: 'Algum Dia / Talvez',
+                    count: gtdCounts.someday,
+                    icon: Lightbulb,
+                    iconClass: 'text-yellow-300',
+                    active: false,
+                  },
+                  {
+                    id: 'archive' as const,
+                    label: 'Arquivo / Referência',
+                    count: gtdCounts.archive,
+                    icon: Archive,
+                    iconClass: 'text-amber-400/90',
+                    active: activeModule === 'mail' && currentFolder === 'archive',
+                  },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectGtdSection(item.id)}
+                      className={`w-full flex items-center justify-between px-2 py-1.5 rounded-md transition-colors ${
+                        item.active
+                          ? 'bg-slate-800/90 text-white font-semibold'
+                          : 'text-slate-300 hover:text-white hover:bg-slate-800/50'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Icon className={`w-3.5 h-3.5 shrink-0 ${item.iconClass}`} />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {item.count > 0 && (
+                        <span className="ml-1.5 px-1.5 py-px rounded-full text-[10px] font-bold bg-brand-600/70 text-white shrink-0">
+                          {item.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Navegação Rápida (E-mails, Calendário, Contatos, Tarefas...) — recolhível */}

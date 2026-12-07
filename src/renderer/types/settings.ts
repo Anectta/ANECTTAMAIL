@@ -86,6 +86,8 @@ export interface AppearanceSettings {
   astroVipEnabled?: boolean;
   /** Astro: Resumo do dia ao abrir o app (padrão: ligado). */
   astroDailyEnabled?: boolean;
+  /** Modo GTD (Getting Things Done): faixa de decisão em 1 clique, filtro 2 min e raias GTD nas tarefas (padrão: ligado). */
+  gtdMode?: boolean;
 }
 
 export interface SecuritySettings {
