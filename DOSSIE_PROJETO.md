@@ -1,5 +1,5 @@
 # DOSSIÊ COMPLETO DO PROJETO — alloM@il Desktop
-> Versão atual no repositório: **v1.0.459** (pre-release) | Atualizado em: 07/12/2026
+> Versão atual no repositório: **v1.0.462** (pre-release) | Atualizado em: 07/12/2026
 
 ---
 
@@ -378,7 +378,7 @@
 - Dashboard comercial (CRM leve com detecção de contas comerciais)
 
 ### Configurações
-- Regras de filtragem de e-mails
+- Regras automáticas de filtragem de e-mails (`RulesModal.tsx`, `rulesService.ts` — v1.0.461–v1.0.462): filtro por conta, busca, ordem de prioridade (`#1`, `#2`, ...) com Subir/Descer/Duplicar, leitura natural `QUANDO/SE/ENTÃO` com edição inline, simulação ao vivo de e-mails atingidos, execução seletiva por regra/pasta, matching em `bodyHtml` e acentos, ação `copyToFolder`, resolução segura multi-conta e sincronização IMAP pré-regra via `seedServerBaselines`
 - Editor e gerador de assinatura com logo
 - Snippets/Respostas Rápidas customizáveis
 - Contatos corporativos com grupos
@@ -409,7 +409,7 @@
 - Migração automática de pastas da instalação antiga ("Anectta MAIL" → "alloM@il")
 - Instalador NSIS one-click (encerra versão antiga antes de instalar)
 
-### Limpeza de Código, Blindagem e IA Local (v1.0.450 – v1.0.459)
+### Limpeza de Código, Blindagem e IA Local (v1.0.450 – v1.0.462)
 - **v1.0.450:** Bloco mock legado removido do `preload.ts`: `mockEmails` (8 e-mails fictícios de protótipo) e 7 funções inativas (`fetchEmails`, `sendEmail`, `archiveEmail`, `snoozeEmail`, `deleteEmail`, `markAsRead`, `simulateIncomingEmail`), além das tipagens correspondentes em `electron.d.ts`.
 - **v1.0.451:** Remoção dos ícones legados da marca antiga (`installerIcon.ico` e `uninstallerIcon.ico`).
 - **v1.0.452:** Blindagem cirúrgica do Electron e do visualizador de e-mails (`electronSecurity.ts`, `emailCssSanitizer.ts`, `main.ts`, `index.html`, `EmailView.tsx`).
@@ -420,6 +420,9 @@
 - **v1.0.457:** Correção do erro `HTTP 400 exceed_context_size_error` na IA Local (limpeza de HTML/scripts/links longos, orçamento dinâmico por `contextSize` e retry automático em `localAiPrompts.ts` e `localAiRuntime.ts`).
 - **v1.0.458:** Remoção completa e definitiva do Modo GTD (decisão do usuário em 07/12/2026), mantendo intactos o Assistente Astro, a IA Local (Qwen 3) e o módulo de Tarefas (`Kanban` e `Lista` com suporte aos 17 temas), com 453 testes aprovados em 63 suítes.
 - **v1.0.459:** Busca IA "Pergunte à sua Caixa" sobre o índice `MiniSearch` com fontes clicáveis (`EmailList.tsx`, `localAiRag.ts`) e Criador de Regras por frase em português (`RulesModal.tsx`, `localAiRuleParser.ts`), além dos toggles `useInSearch` e `useInRules` em Configurações, com 460 testes aprovados em 65 suítes.
+- **v1.0.460:** Melhoria no "Pergunte à sua Caixa" (`localAiRag.ts`, `localAiPrompts.ts`, `EmailList.tsx`): priorização por recência via `getEmailTimestampMs`, suporte a buscas por termo/assunto além de perguntas específicas, decodificação de entidades HTML com recorte focado, `limit: 80` no FTS e datas formatadas em `dd/mm/aaaa HH:mm` (461 testes).
+- **v1.0.461:** Correção geral do motor de regras (`rulesService.ts`, `useImapServerSync.ts`, `RulesModal.tsx`, `App.tsx`): correção de closure desatualizada em "Salvar e executar", matching insensível a acentos e sobre `bodyHtml`, avaliação isolada de `sender`/`senderEmail`, implementação de `copyToFolder`, resolução segura de pastas em multi-conta e `seedServerBaselines` para refletir movimentações/flags no servidor IMAP (465 testes).
+- **v1.0.462:** Redesign da tela de Regras Automáticas (`RulesModal.tsx`, `rulesService.ts`, `App.tsx`): filtro por conta e busca, lista ordenada (`#1`, `#2`, ...) com Subir/Descer/Duplicar e botão rápido `Rodar`, leitor natural `QUANDO/SE/ENTÃO` com edição em 1 clique, formulário guiado em 2 passos com prévia ao vivo e sub-modal de execução seletiva por regra/pasta (466 testes em 66 suítes).
 
 ---
 
@@ -501,10 +504,10 @@
 ## 8. Pendências e Próximos Passos
 
 ### Status Atual
-- **Última versão no repositório:** v1.0.459 (publicada como pre-release/beta em 07/12/2026)
-- **Versão estável (Latest para clientes):** v1.0.449 (até promoção manual com `gh release edit v1.0.459 --prerelease=false --latest`)
+- **Última versão no repositório:** v1.0.462 (publicada como pre-release/beta em 07/12/2026)
+- **Versão estável (Latest para clientes):** v1.0.449 (até promoção manual com `gh release edit v1.0.462 --prerelease=false --latest`)
 - **Branch:** `main` (único branch ativo)
-- **Working tree:** limpo, 460 testes automatizados passando em 65 suítes
+- **Working tree:** limpo, 466 testes automatizados passando em 66 suítes
 
 ### Situação Pós-Revert
 A implementação da Intranet (v1.0.450–1.0.456) foi **completamente descartada** pois causou:
