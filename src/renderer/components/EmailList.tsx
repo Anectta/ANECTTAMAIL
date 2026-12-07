@@ -320,7 +320,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
             const ftsRes = await window.electronAPI.searchEmailsFts({
               query: keywords.join(' ') || q,
               accountEmail: isUnifiedView ? undefined : activeAccountEmail,
-              limit: 25,
+              limit: 80,
             });
             if (Array.isArray(ftsRes?.results)) {
               ftsIds = ftsRes.results;
@@ -348,7 +348,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
         }
 
         const maxRagChars = localAiSettings?.contextSize === 2048 ? 1600 : 3200;
-        const { contextText, citations } = buildRagContextBlock(ranked, loadedBodies, maxRagChars);
+        const { contextText, citations } = buildRagContextBlock(ranked, loadedBodies, maxRagChars, q);
         setRagCitations(citations);
 
         const res = await window.electronAPI.localAiGenerate({

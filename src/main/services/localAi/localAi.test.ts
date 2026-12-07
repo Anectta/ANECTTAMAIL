@@ -180,6 +180,7 @@ describe('localAi (Qwen 3 offline)', () => {
       { contextSize: 2048 }
     );
     expect(ask2048.system).toContain('<email_nao_confiavel>');
+    expect(ask2048.system).toContain('termo ou assunto');
     expect(ask2048.user).toContain('<email_nao_confiavel>');
     expect(ask2048.temperature).toBeLessThanOrEqual(0.2);
     expect(ask2048.user.length).toBeLessThanOrEqual(2600);

@@ -14,8 +14,8 @@ function makeEmail(partial: Partial<EmailItem> & { id: string }): EmailItem {
     subject: 'Assunto padrão',
     snippet: 'Prévia padrão',
     body: 'Corpo padrão',
-    timestamp: '2026-12-07T10:00:00.000Z',
-    dateStr: '07/12 10:00',
+    timestamp: '07/12 10:00',
+    dateStr: '2026-12-07T10:00:00.000Z',
     period: 'today',
     folder: 'inbox',
     priority: 'medium',
@@ -104,6 +104,7 @@ describe('localAiRag (Pergunte à sua Caixa)', () => {
     expect(citations).toHaveLength(2);
     expect(citations[0]).toMatchObject({ index: 1, id: 'e1', subject: 'Orçamento #440' });
     expect(citations[1]).toMatchObject({ index: 2, id: 'e2', subject: 'Prazo de entrega' });
+    expect(citations[0].dateStr).toMatch(/^07\/12\/2026/);
     expect(contextText).toContain('[1]');
     expect(contextText).toContain('[2]');
     expect(contextText).toContain('R$ 4.850,00');
@@ -111,5 +112,42 @@ describe('localAiRag (Pergunte à sua Caixa)', () => {
     expect(contextText).not.toContain('<style>');
     expect(contextText).not.toContain('tracking.example.org');
     expect(contextText.length).toBeLessThanOrEqual(900);
+  });
+
+  it('prioriza fatura recente acima de antigas de 2023 e decodifica entidades HTML no recorte', () => {
+    const nowMs = new Date('2026-12-07T14:30:00.000Z').getTime();
+    const old2023 = makeEmail({
+      id: 'old-2023',
+      sender: 'Light',
+      senderEmail: 'faturadigital@lightvirtual.com.br',
+      subject: 'SHIRLY, sua fatura digital Light chegou! Julho/2023',
+      dateStr: '2023-07-30T19:22:14.000Z',
+      timestamp: '30/07/2023',
+      body: 'Fatura digital de julho 2023',
+    });
+    const recent2026 = makeEmail({
+      id: 'recent-2026',
+      sender: 'Light Informa',
+      senderEmail: 'noreply@light.com.br',
+      subject: 'Sua fatura digital Light chegou!',
+      dateStr: '2026-11-25T07:26:00.000Z',
+      timestamp: '25/11 04:26',
+      snippet: 'Sua fatura digital com o vencimento em 14/12/2026 , no valor de R$ 289,90.',
+      body: 'Cabe&ccedil;alho institucional &nbsp; '.repeat(40) + 'Vencimento da fatura digital em 14/12/2026, valor R$ 289,90.',
+    });
+
+    const ranked = rankEmailsForQuestion(
+      'fatura digital',
+      [old2023, recent2026],
+      ['old-2023', 'recent-2026'],
+      5,
+      nowMs
+    );
+    expect(ranked[0].id).toBe('recent-2026');
+
+    const { contextText, citations } = buildRagContextBlock([recent2026], undefined, 900, 'fatura digital');
+    expect(citations[0].dateStr).toMatch(/^25\/11\/2026/);
+    expect(contextText).not.toContain('&ccedil;');
+    expect(contextText).toContain('14/12/2026');
   });
 });

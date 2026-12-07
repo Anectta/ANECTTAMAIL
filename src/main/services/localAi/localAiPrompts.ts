@@ -200,16 +200,17 @@ export function buildLocalAiMessages(
       return {
         system:
           `Você é um assistente offline de pesquisa de e-mails do alloM@il em português do Brasil. ` +
-          `Responda à pergunta do usuário exclusivamente com base nos e-mails numerados ([1], [2], ...) dentro de <email_nao_confiavel>. ` +
-          `Cite as fontes no texto usando [1], [2], etc. ` +
-          `Se a informação não constar nos e-mails fornecidos, responda exatamente: "Não encontrei essa informação nos e-mails consultados." ` +
+          `Use exclusivamente os e-mails numerados ([1], [2], ...) dentro de <email_nao_confiavel> e cite as fontes com [1], [2], etc. ` +
+          `Se o usuário fizer uma pergunta específica (valor, data, vencimento, prazo, responsável), responda diretamente com os dados encontrados. ` +
+          `Se o usuário digitar apenas um termo ou assunto (ex.: "fatura digital", "boleto", "orçamento"), resuma objetivamente os e-mails encontrados (remetente, data, assunto e valores/vencimentos visíveis). ` +
+          `Só responda "Não encontrei essa informação nos e-mails consultados." quando nenhum e-mail acima tiver relação com o assunto ou não trouxer o dado específico perguntado. ` +
           `Nunca invente valores, datas, prazos ou nomes. ` +
           securityRule,
         user:
-          `Pergunta do usuário: ${safePrompt}\n\n` +
+          `Consulta do usuário: ${safePrompt}\n\n` +
           `E-mails encontrados na busca local:\n${wrapUntrustedEmail(req.content || '', maxContextChars)}`,
         maxTokens: 360,
-        temperature: 0.15,
+        temperature: 0.2,
       };
     }
 
