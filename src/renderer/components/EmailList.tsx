@@ -2016,11 +2016,17 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                               }
                             }}
                             className={`group/card p-3 cursor-pointer transition-all relative rounded-xl border flex items-start space-x-2.5 scroll-mt-10 scroll-mb-2 ${
+                              !isUnread ? 'email-card-read ' : ''
+                            }${isChecked ? 'email-card-checked ' : ''}${
+                              isSelected ? 'email-card-selected ' : ''
+                            }${
                               isChecked
                                 ? 'bg-brand-600/10 border-brand-500/50 shadow-md'
                                 : isSelected
                                 ? 'bg-slate-850 border-slate-700 border-l-4 border-l-brand-400 shadow-md'
-                                : 'bg-slate-900/70 hover:bg-slate-900 border-slate-800/90 hover:border-slate-700'
+                                : isUnread
+                                ? 'bg-slate-900/70 hover:bg-slate-900 border-slate-800/90 hover:border-slate-700'
+                                : 'bg-slate-950/60 hover:bg-slate-900/80 border-slate-800/45 hover:border-slate-700/70'
                             }`}
                           >
                           {/* Avatar (40% menor) e, abaixo dele, a caixa de seleção múltipla */}
@@ -2066,7 +2072,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                   className={`truncate text-xs ${
                                     isUnread
                                       ? 'font-bold text-white'
-                                      : 'font-semibold text-slate-300'
+                                      : 'font-normal text-slate-400 email-card-read-sender'
                                   }`}
                                 >
                                   {senderDisplay}
@@ -2110,7 +2116,13 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                               </div>
 
                               <div className="flex items-center space-x-1.5 shrink-0">
-                                <span className="text-[11px] font-mono text-slate-400 whitespace-nowrap">
+                                <span
+                                  className={
+                                    isUnread
+                                      ? 'text-[11px] font-mono text-slate-400 whitespace-nowrap'
+                                      : 'text-[11px] font-mono text-slate-500 whitespace-nowrap email-card-read-time'
+                                  }
+                                >
                                   {formatReceivedLabel(email, sortField === 'sent' ? 'sent' : 'received')}
                                 </span>
                                 {hasRealAttachment && (
@@ -2252,7 +2264,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                 className={`text-xs truncate flex-1 min-w-0 ${
                                   isUnread
                                     ? 'font-semibold text-slate-100'
-                                    : 'text-slate-300'
+                                    : 'font-normal text-slate-400 email-card-read-subject'
                                 }`}
                               >
                                 {email.subject}
@@ -2260,7 +2272,13 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                             </div>
 
                             {/* Snippet */}
-                            <p className="text-[11px] text-slate-500 line-clamp-1 leading-relaxed">
+                            <p
+                              className={
+                                isUnread
+                                  ? 'text-[11px] text-slate-500 line-clamp-1 leading-relaxed'
+                                  : 'text-[11px] text-slate-500/80 line-clamp-1 leading-relaxed email-card-read-snippet'
+                              }
+                            >
                               {cleanPreviewText(email.snippet)}
                             </p>
 

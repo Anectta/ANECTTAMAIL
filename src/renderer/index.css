@@ -2045,3 +2045,47 @@ button:hover > span > .shield-tile-danger { filter: brightness(1.08); }
 .email-body-sanitized ul { list-style: disc; padding-left: 1.5em; margin: 0 0 0.75em; }
 .email-body-sanitized ol { list-style: decimal; padding-left: 1.5em; margin: 0 0 0.75em; }
 .email-body-sanitized blockquote { border-left: 3px solid #cbd5e1; padding-left: 0.75em; margin: 0 0 0.75em; }
+
+/* Cards de e-mails já lidos: fundo discreto/esmaecido e tipografia mais fina */
+.dark .email-card-read:not(.email-card-selected):not(.email-card-checked) {
+  background-color: color-mix(in srgb, var(--bg-surface) 38%, var(--bg-app) 62%) !important;
+  border-color: color-mix(in srgb, var(--border-subtle) 48%, transparent) !important;
+}
+.dark .email-card-read:not(.email-card-selected):not(.email-card-checked):hover {
+  background-color: color-mix(in srgb, var(--bg-surface) 78%, var(--bg-app) 22%) !important;
+  border-color: var(--border-subtle) !important;
+}
+.dark .email-card-read .email-card-read-sender {
+  font-weight: 400 !important;
+  color: color-mix(in srgb, var(--text-primary) 68%, var(--text-muted) 32%) !important;
+}
+.dark .email-card-read .email-card-read-subject {
+  font-weight: 400 !important;
+  color: var(--text-secondary) !important;
+}
+.dark .email-card-read .email-card-read-snippet,
+.dark .email-card-read .email-card-read-time {
+  color: var(--text-muted) !important;
+}
+
+.clean-white .email-card-read:not(.email-card-selected):not(.email-card-checked) {
+  background-color: color-mix(in srgb, var(--bg-sidebar) 75%, var(--bg-app) 25%) !important;
+  border-color: color-mix(in srgb, var(--border-subtle) 58%, transparent) !important;
+}
+.clean-white .email-card-read:not(.email-card-selected):not(.email-card-checked):hover {
+  background-color: var(--bg-surface) !important;
+  border-color: var(--border-subtle) !important;
+}
+.clean-white .email-card-read .email-card-read-sender {
+  font-weight: 400 !important;
+  color: var(--text-secondary, #475569) !important;
+}
+.clean-white .email-card-read .email-card-read-subject {
+  font-weight: 400 !important;
+  color: var(--text-muted, #64748b) !important;
+}
+.clean-white .email-card-read .email-card-read-snippet,
+.clean-white .email-card-read .email-card-read-time {
+  color: var(--text-muted, #64748b) !important;
+  opacity: 0.85;
+}
