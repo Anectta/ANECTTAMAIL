@@ -64,6 +64,8 @@ interface QuickNavItem {
   onClick: () => void;
   title?: string;
   hoverClass?: string;
+  /** Quando definido, exibe um indicador visual de ligado/desligado (Ativo / Off) à direita do item. */
+  toggleState?: boolean;
 }
 
 interface SidebarProps {
@@ -112,6 +114,7 @@ interface SidebarProps {
   onToggleUnifiedInbox?: (show: boolean) => void;
   onReorderAccounts?: (reorderedAccounts: AccountSettings[]) => void;
   gtdMode?: boolean;
+  onToggleGtdMode?: () => void;
   gtdCounts?: {
     inbox: number;
     nextAction: number;
@@ -163,6 +166,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleUnifiedInbox,
   onReorderAccounts,
   gtdMode = false,
+  onToggleGtdMode,
   gtdCounts,
   onSelectGtdSection,
 }) => {
@@ -867,6 +871,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
               >
                 <BarChart3 className="w-4 h-4 text-violet-400" />
               </button>
+              {(appsSettings?.enableGtdApp ?? true) && onToggleGtdMode && (
+                <button
+                  type="button"
+                  onClick={onToggleGtdMode}
+                  title={gtdMode ? 'Modo GTD: Ativo (clique para desativar)' : 'Modo GTD: Off (clique para ativar)'}
+                  className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${
+                    gtdMode
+                      ? 'bg-white/10 text-amber-300'
+                      : 'text-slate-400 hover:text-white hover:bg-white/5'
+                  }`}
+                >
+                  <Zap className={`w-4 h-4 ${gtdMode ? 'text-amber-400' : 'text-slate-500'}`} />
+                </button>
+              )}
               {appsSettings?.enableWhatsAppApp && (
                 <button
                   type="button"
@@ -1874,6 +1892,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
             active: activeModule === 'stats',
             onClick: () => onSelectModule('stats'),
           },
+          ...((appsSettings?.enableGtdApp ?? true) && onToggleGtdMode
+            ? [{
+                key: 'gtd',
+                label: 'Modo GTD',
+                icon: Zap,
+                iconClass: gtdMode ? 'text-amber-400' : 'text-slate-500',
+                active: gtdMode,
+                toggleState: gtdMode,
+                onClick: onToggleGtdMode,
+                title: gtdMode
+                  ? 'Modo GTD ativo — clique para desativar (oculta Organização GTD e faixa de triagem)'
+                  : 'Modo GTD desativado — clique para ativar',
+              }]
+            : []),
           ...(appsSettings?.enableWhatsAppApp
             ? [{
                 key: 'whatsapp',
@@ -1964,14 +1996,34 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       type="button"
                       onClick={item.onClick}
                       title={item.title}
-                      className={`w-full flex items-center space-x-2.5 px-2.5 py-1.5 rounded-lg transition-colors ${
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg transition-colors ${
                         item.active
                           ? 'bg-white/10 text-white font-semibold'
                           : `text-slate-300 hover:text-white ${item.hoverClass || 'hover:bg-white/5'}`
                       }`}
                     >
-                      <Icon className={`w-3.5 h-3.5 shrink-0 ${item.iconClass}`} />
-                      <span className="truncate">{item.label}</span>
+                      <span className="flex items-center space-x-2.5 min-w-0">
+                        <Icon className={`w-3.5 h-3.5 shrink-0 ${item.iconClass}`} />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {typeof item.toggleState === 'boolean' && (
+                        <span className="inline-flex items-center gap-1.5 shrink-0">
+                          <span
+                            className={`text-[10px] font-semibold ${
+                              item.toggleState ? 'text-emerald-400' : 'text-slate-500'
+                            }`}
+                          >
+                            {item.toggleState ? 'Ativo' : 'Off'}
+                          </span>
+                          <span
+                            className={`inline-flex h-3.5 w-6 items-center rounded-full p-0.5 transition-colors ${
+                              item.toggleState ? 'bg-brand-500 justify-end' : 'bg-slate-700 justify-start'
+                            }`}
+                          >
+                            <span className="h-2.5 w-2.5 rounded-full bg-white shadow" />
+                          </span>
+                        </span>
+                      )}
                     </button>
                   );
                 })}

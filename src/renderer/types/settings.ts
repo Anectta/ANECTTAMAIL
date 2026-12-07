@@ -273,6 +273,8 @@ export interface AppsSettings {
   enableCalendarApp: boolean;
   enableContactsApp: boolean;
   enableWhatsAppApp: boolean;
+  /** Exibe o botão Modo GTD na seção Aplicativos da barra lateral (padrão: ligado). */
+  enableGtdApp?: boolean;
   /** Dropbox (app web pronto, em painel isolado). Padrão: desligado. */
   enableDropboxApp?: boolean;
   /** OneDrive (app web pronto). Padrão: desligado. */
@@ -462,6 +464,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     enableCalendarApp: true,
     enableContactsApp: true,
     enableWhatsAppApp: false,
+    enableGtdApp: true,
     customApps: [],
   },
   drafts: {

@@ -36,17 +36,17 @@ interface TasksViewProps {
 const PRIORITY_STYLES: Record<PriorityLevel, { label: string; badge: string; dot: string }> = {
   high: {
     label: 'Alta',
-    badge: 'bg-rose-50 text-rose-700 border-rose-200',
+    badge: 'bg-rose-500/15 text-rose-500 border-rose-500/35',
     dot: 'bg-rose-500',
   },
   medium: {
     label: 'Média',
-    badge: 'bg-amber-50 text-amber-700 border-amber-200',
+    badge: 'bg-amber-500/15 text-amber-500 border-amber-500/35',
     dot: 'bg-amber-500',
   },
   low: {
     label: 'Baixa',
-    badge: 'bg-slate-100 text-slate-600 border-slate-200',
+    badge: 'bg-[var(--bg-hover)] text-[var(--text-secondary)] border-[var(--border-subtle)]',
     dot: 'bg-slate-400',
   },
 };
@@ -163,22 +163,22 @@ export const TasksView: React.FC<TasksViewProps> = ({
     return (
       <div
         key={task.id}
-        className={`group rounded-xl border p-3.5 transition-all bg-white shadow-2xs hover:shadow-sm ${
+        className={`group rounded-xl border p-3.5 transition-all bg-[var(--bg-card)] shadow-2xs hover:shadow-sm ${
           task.status === 'done'
-            ? 'border-slate-200/80 bg-slate-50/70 opacity-75'
+            ? 'border-[var(--border-subtle)] opacity-70'
             : isOverdue
-            ? 'border-rose-200 bg-rose-50/20'
-            : 'border-slate-200'
+            ? 'border-rose-500/45 bg-rose-500/5'
+            : 'border-[var(--border-subtle)] hover:border-[var(--border-highlight)]'
         }`}
       >
         <div className="flex items-start gap-2.5">
           <button
             type="button"
             onClick={() => toggleDone(task)}
-            className={`mt-0.5 shrink-0 transition-colors ${
+            className={`mt-0.5 shrink-0 transition-colors cursor-pointer ${
               task.status === 'done'
-                ? 'text-emerald-600'
-                : 'text-slate-300 hover:text-blue-600'
+                ? 'text-emerald-500'
+                : 'text-[var(--text-muted)] hover:text-[var(--accent-primary)]'
             }`}
             title={task.status === 'done' ? 'Marcar como pendente' : 'Concluir tarefa'}
           >
@@ -193,7 +193,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
             <div className="flex items-start justify-between gap-2">
               <p
                 className={`text-xs font-semibold leading-snug ${
-                  task.status === 'done' ? 'line-through text-slate-400' : 'text-slate-900'
+                  task.status === 'done'
+                    ? 'line-through text-[var(--text-muted)]'
+                    : 'text-[var(--text-primary)]'
                 }`}
               >
                 {task.title}
@@ -207,7 +209,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
             </div>
 
             {task.description && (
-              <p className="text-[11px] text-slate-500 mt-1 line-clamp-2">{task.description}</p>
+              <p className="text-[11px] text-[var(--text-secondary)] mt-1 line-clamp-2">
+                {task.description}
+              </p>
             )}
 
             <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
@@ -215,8 +219,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 <span
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border ${
                     isOverdue
-                      ? 'bg-rose-50 text-rose-700 border-rose-200'
-                      : 'bg-slate-100 text-slate-600 border-slate-200'
+                      ? 'bg-rose-500/15 text-rose-500 border-rose-500/35'
+                      : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
                   }`}
                 >
                   <Clock className="w-2.5 h-2.5" />
@@ -229,7 +233,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenSourceEmail?.(task.sourceEmailId!)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors max-w-[200px] truncate"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-sky-500/15 text-sky-500 border border-sky-500/35 hover:bg-sky-500/25 transition-colors max-w-[200px] truncate cursor-pointer"
                   title={`Abrir e-mail de origem: ${task.sourceEmailSubject || ''}`}
                 >
                   <Mail className="w-2.5 h-2.5 shrink-0" />
@@ -240,18 +244,18 @@ export const TasksView: React.FC<TasksViewProps> = ({
               )}
 
               {task.syncedToCalendar && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/15 text-emerald-500 border border-emerald-500/35">
                   <CalendarIcon className="w-2.5 h-2.5" />
                   No Calendário
                 </span>
               )}
             </div>
 
-            <div className="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-slate-100">
+            <div className="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-[var(--border-subtle)]">
               <button
                 type="button"
                 onClick={() => cycleStatus(task)}
-                className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 hover:text-blue-600 transition-colors"
+                className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors cursor-pointer"
                 title="Avançar etapa"
               >
                 <ArrowRight className="w-3 h-3" />
@@ -269,7 +273,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onSyncTaskToCalendar(task)}
-                    className="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
+                    className="p-1 text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:bg-[var(--bg-hover)] rounded transition-colors cursor-pointer"
                     title="Adicionar prazo ao Calendário"
                   >
                     <CalendarIcon className="w-3.5 h-3.5" />
@@ -278,7 +282,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onDeleteTask(task.id)}
-                  className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
+                  className="p-1 text-[var(--text-muted)] hover:text-rose-500 hover:bg-rose-500/15 rounded transition-colors cursor-pointer"
                   title="Excluir tarefa"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -292,16 +296,16 @@ export const TasksView: React.FC<TasksViewProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-50 overflow-hidden">
+    <div className="flex-1 flex flex-col bg-[var(--bg-app)] text-[var(--text-primary)] overflow-hidden">
       {/* Header */}
-      <div className="px-6 py-4 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div className="px-6 py-4 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+          <div className="w-9 h-9 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-contrast)] flex items-center justify-center shadow-xs">
             <CheckSquare className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-base font-bold text-slate-900">Tarefas & Pendências</h1>
-            <p className="text-xs text-slate-500">
+            <h1 className="text-base font-bold text-[var(--text-primary)]">Tarefas & Pendências</h1>
+            <p className="text-xs text-[var(--text-secondary)]">
               {stats.todo} a fazer · {stats.inProgress} em andamento · {stats.done} concluída(s)
               {stats.overdue > 0 ? ` · ${stats.overdue} atrasada(s)` : ''}
             </p>
@@ -310,27 +314,27 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
         <div className="flex items-center gap-2">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar tarefas..."
-              className="pl-8 pr-3 py-1.5 text-xs bg-slate-100 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:bg-white w-48"
+              className="pl-8 pr-3 py-1.5 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border border-[var(--border-subtle)] rounded-lg focus:outline-none focus:border-[var(--border-highlight)] w-48"
             />
           </div>
 
-          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+          <div className="flex items-center bg-[var(--bg-app)] p-0.5 rounded-lg border border-[var(--border-subtle)]">
             <button
               type="button"
               onClick={() => {
                 setViewMode('gtd');
                 setFocusedBucket(null);
               }}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                 viewMode === 'gtd'
-                  ? 'bg-white text-indigo-700 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)] shadow-2xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Zap className="w-3.5 h-3.5" />
@@ -339,10 +343,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
             <button
               type="button"
               onClick={() => setViewMode('kanban')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                 viewMode === 'kanban'
-                  ? 'bg-white text-indigo-700 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)] shadow-2xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
@@ -351,10 +355,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
             <button
               type="button"
               onClick={() => setViewMode('list')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                 viewMode === 'list'
-                  ? 'bg-white text-indigo-700 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)] shadow-2xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <ListIcon className="w-3.5 h-3.5" />
@@ -365,7 +369,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
       </div>
 
       {/* Quick Create + Filter Bar */}
-      <div className="px-6 py-3 bg-white border-b border-slate-200/80 space-y-2.5 shrink-0">
+      <div className="px-6 py-3 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] space-y-2.5 shrink-0">
         <form onSubmit={handleQuickCreate} className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <input
@@ -374,12 +378,12 @@ export const TasksView: React.FC<TasksViewProps> = ({
               onChange={(e) => setNewTitle(e.target.value)}
               onFocus={() => setShowExtraFields(true)}
               placeholder="Nova tarefa... (ex.: Enviar contrato revisado para cliente)"
-              className="flex-1 min-w-[240px] px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:bg-white"
+              className="flex-1 min-w-[240px] px-3 py-2 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border border-[var(--border-subtle)] rounded-lg focus:outline-none focus:border-[var(--border-highlight)]"
             />
             <select
               value={newPriority}
               onChange={(e) => setNewPriority(e.target.value as PriorityLevel)}
-              className="px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700"
+              className="px-2.5 py-2 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-subtle)] rounded-lg focus:outline-none focus:border-[var(--border-highlight)]"
               title="Prioridade"
             >
               <option value="high">Alta</option>
@@ -390,7 +394,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
               <select
                 value={newGtdBucket}
                 onChange={(e) => setNewGtdBucket(e.target.value as GtdBucket)}
-                className="px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700"
+                className="px-2.5 py-2 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-subtle)] rounded-lg focus:outline-none focus:border-[var(--border-highlight)]"
                 title="Raia GTD"
               >
                 <option value="next_action">Próxima Ação</option>
@@ -404,14 +408,14 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 value={newDelegatedTo}
                 onChange={(e) => setNewDelegatedTo(e.target.value)}
                 placeholder="Responsável (e-mail/nome)"
-                className="px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 w-44"
+                className="px-2.5 py-2 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border border-[var(--border-subtle)] rounded-lg w-44 focus:outline-none focus:border-[var(--border-highlight)]"
               />
             )}
             <input
               type="date"
               value={newDueDate}
               onChange={(e) => setNewDueDate(e.target.value)}
-              className="px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700"
+              className="px-2.5 py-2 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-subtle)] rounded-lg focus:outline-none focus:border-[var(--border-highlight)]"
               title="Prazo"
             />
             {newDueDate && (
@@ -419,14 +423,14 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 type="time"
                 value={newDueTime}
                 onChange={(e) => setNewDueTime(e.target.value)}
-                className="px-2 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700"
+                className="px-2 py-2 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-subtle)] rounded-lg focus:outline-none focus:border-[var(--border-highlight)]"
                 title="Horário"
               />
             )}
             <button
               type="submit"
               disabled={!newTitle.trim()}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-[var(--accent-contrast)] text-xs font-semibold rounded-lg shadow-2xs transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Adicionar</span>
@@ -438,12 +442,12 @@ export const TasksView: React.FC<TasksViewProps> = ({
               value={newDesc}
               onChange={(e) => setNewDesc(e.target.value)}
               placeholder="Notas ou detalhes opcionais..."
-              className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:bg-white"
+              className="w-full px-3 py-1.5 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border border-[var(--border-subtle)] rounded-lg focus:outline-none focus:border-[var(--border-highlight)]"
             />
           )}
         </form>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
           {(
             [
               { id: 'all', label: 'Todas' },
@@ -456,10 +460,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
               key={f.id}
               type="button"
               onClick={() => setFilterMode(f.id)}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
                 filterMode === f.id
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)] border-transparent'
+                  : 'bg-[var(--bg-app)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
               }`}
             >
               {f.label}
@@ -471,11 +475,11 @@ export const TasksView: React.FC<TasksViewProps> = ({
       {/* Content */}
       <div className="flex-1 overflow-y-auto p-6">
         {filteredTasks.length === 0 ? (
-          <div className="max-w-md mx-auto mt-12 text-center bg-white rounded-2xl border border-slate-200 p-8">
-            <CheckSquare className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-            <h3 className="text-sm font-bold text-slate-800">Nenhuma tarefa encontrada</h3>
-            <p className="text-xs text-slate-500 mt-1">
-              Crie uma tarefa acima ou clique em <strong>Transformar em Tarefa</strong> ao abrir qualquer e-mail.
+          <div className="max-w-md mx-auto mt-12 text-center bg-[var(--bg-surface)] rounded-2xl border border-[var(--border-subtle)] p-8">
+            <CheckSquare className="w-10 h-10 text-[var(--text-muted)] mx-auto mb-3" />
+            <h3 className="text-sm font-bold text-[var(--text-primary)]">Nenhuma tarefa encontrada</h3>
+            <p className="text-xs text-[var(--text-secondary)] mt-1">
+              Crie uma tarefa acima ou clique em <strong>Criar Tarefa</strong> ao abrir qualquer e-mail.
             </p>
           </div>
         ) : viewMode === 'gtd' ? (
@@ -495,18 +499,18 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   key={col.key}
                   className={`rounded-2xl p-3 space-y-2.5 min-h-[260px] border transition-colors ${
                     isHighlighted
-                      ? 'bg-indigo-50/70 border-indigo-300 ring-2 ring-indigo-500/20'
-                      : 'bg-slate-100/80 border-slate-200/80'
+                      ? 'bg-[var(--selection-bg)] border-[var(--selection-border)]'
+                      : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]'
                   }`}
                 >
                   <div className="flex items-center justify-between px-1">
                     <div className="flex items-center gap-2">
                       <span className={`w-2.5 h-2.5 rounded-full ${col.color}`} />
-                      <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                      <h3 className="text-xs font-bold text-[var(--text-primary)] uppercase tracking-wider">
                         {col.title}
                       </h3>
                     </div>
-                    <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-bold text-slate-600">
+                    <span className="px-2 py-0.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[10px] font-bold text-[var(--text-secondary)]">
                       {colItems.length}
                     </span>
                   </div>
@@ -517,17 +521,17 @@ export const TasksView: React.FC<TasksViewProps> = ({
                         {col.key === 'waiting' && (
                           <div className="flex items-center justify-between gap-1.5 px-1">
                             {task.delegatedTo ? (
-                              <span className="text-[11px] text-slate-500 truncate">
-                                Com: <strong className="text-slate-700">{task.delegatedTo}</strong>
+                              <span className="text-[11px] text-[var(--text-secondary)] truncate">
+                                Com: <strong className="text-[var(--text-primary)]">{task.delegatedTo}</strong>
                               </span>
                             ) : (
-                              <span className="text-[11px] text-slate-400">Aguardando retorno</span>
+                              <span className="text-[11px] text-[var(--text-muted)]">Aguardando retorno</span>
                             )}
                             {onFollowUpDelegatedTask && (
                               <button
                                 type="button"
                                 onClick={() => onFollowUpDelegatedTask(task)}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-semibold shrink-0 transition-colors cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/25 text-amber-500 border border-amber-500/35 text-[11px] font-semibold shrink-0 transition-colors cursor-pointer"
                               >
                                 <Send className="w-3 h-3" />
                                 Cobrar agora
@@ -540,7 +544,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                             <button
                               type="button"
                               onClick={() => onUpdateTask(task.id, { gtdBucket: 'next_action' })}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-semibold transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--accent-primary)]/15 hover:bg-[var(--accent-primary)]/25 text-[var(--accent-primary)] border border-[var(--accent-primary)]/35 text-[11px] font-semibold transition-colors cursor-pointer"
                             >
                               <Zap className="w-3 h-3" />
                               Mover para Próximas Ações
@@ -567,16 +571,16 @@ export const TasksView: React.FC<TasksViewProps> = ({
               return (
                 <div
                   key={col.key}
-                  className="bg-slate-100/80 border border-slate-200/80 rounded-2xl p-3 space-y-2.5 min-h-[260px]"
+                  className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-3 space-y-2.5 min-h-[260px]"
                 >
                   <div className="flex items-center justify-between px-1">
                     <div className="flex items-center gap-2">
                       <span className={`w-2.5 h-2.5 rounded-full ${col.color}`} />
-                      <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                      <h3 className="text-xs font-bold text-[var(--text-primary)] uppercase tracking-wider">
                         {col.title}
                       </h3>
                     </div>
-                    <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-bold text-slate-600">
+                    <span className="px-2 py-0.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[10px] font-bold text-[var(--text-secondary)]">
                       {colItems.length}
                     </span>
                   </div>

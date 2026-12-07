@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
-import { RotateCw, MailPlus, SlidersHorizontal, Sun, Bell, Minus, Square, X, Zap } from 'lucide-react';
+import { RotateCw, MailPlus, SlidersHorizontal, Sun, Bell, Minus, Square, X } from 'lucide-react';
 import { ActiveModule } from '@/components/AppRail';
 import { Sidebar } from '@/components/Sidebar';
 import { ZoomControls } from '@/components/ZoomControls';
@@ -4394,8 +4394,9 @@ export const App: React.FC = () => {
     showToast('Astro ocultado. Para mostrar de novo: Configurações → Aparência e Assistente.');
   };
 
-  // Modo Triagem GTD (Getting Things Done) — independente do Assistente Astro
-  const gtdMode = settings.appearance?.gtdMode ?? true;
+  // Modo Triagem GTD (Getting Things Done) — parametrizado em Configurações → Aplicativos
+  const gtdAppEnabled = settings.apps?.enableGtdApp ?? true;
+  const gtdMode = gtdAppEnabled && (settings.appearance?.gtdMode ?? true);
   const [gtdListFilter, setGtdListFilter] = useState<'all' | 'two_min' | 'today' | 'waiting'>('all');
   const [tasksGtdFocus, setTasksGtdFocus] = useState<GtdBucket | null>(null);
 
@@ -6486,6 +6487,7 @@ export const App: React.FC = () => {
           showToast(show ? 'Caixa Unificada exibida' : 'Caixa Unificada ocultada');
         }}
         gtdMode={gtdMode}
+        onToggleGtdMode={handleToggleGtdMode}
         gtdCounts={gtdCounts}
         onSelectGtdSection={handleSelectGtdSection}
       />
@@ -6624,24 +6626,6 @@ export const App: React.FC = () => {
                     </button>
                   );
                 })()}
-
-                {/* Atalho: Modo Triagem GTD (liga/desliga em 1 clique) */}
-                <button
-                  type="button"
-                  onClick={handleToggleGtdMode}
-                  aria-pressed={gtdMode}
-                  title={
-                    gtdMode
-                      ? 'Modo Triagem GTD ativo — clique para desativar'
-                      : 'Ativar Modo Triagem GTD (Getting Things Done)'
-                  }
-                  className={`flex items-center space-x-1.5 px-3 py-1 border rounded-md text-xs font-semibold transition-colors shrink-0 ${
-                    gtdMode ? 'header-solid shadow-sm border-transparent' : 'header-ghost'
-                  }`}
-                >
-                  <Zap className="w-3.5 h-3.5" />
-                  <span>Modo Triagem GTD</span>
-                </button>
 
                 {/* Atalhos fixos do Astro: Resumo do dia e Pendências */}
                 {(settings.appearance?.showAssistant ?? true) &&
