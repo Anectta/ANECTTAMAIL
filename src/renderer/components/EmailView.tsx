@@ -2084,13 +2084,9 @@ export const EmailView: React.FC<EmailViewProps> = ({
                 );
               })()}
             </div>
-            {/* Direita: prioridade e hora; abaixo, o Astro recolhido (sempre neste canto) */}
+            {/* Direita: hora; abaixo, o Astro recolhido (sempre neste canto) */}
             <div className="absolute top-0 right-0 w-24 flex flex-col items-center gap-1">
             <div className="flex items-center space-x-2">
-              <span className="px-1.5 py-px rounded-sm text-[7px] leading-tight font-semibold uppercase tracking-wider bg-brand-500/15 text-brand-400 border border-brand-500/30">
-                {/* Selo de prioridade (compacto) */}
-                {email.priority === 'high' ? 'Prioridade Alta' : 'Normal'}
-              </span>
               {((email.trackingEnabled || email.requestReadReceipt) &&
                 (email.folder === 'sent' || (email.recipientTracking && email.recipientTracking.length > 0))) && (
                 (() => {

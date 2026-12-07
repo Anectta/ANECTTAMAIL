@@ -2281,25 +2281,6 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                   ))}
                               </div>
                             )}
-
-                            {/* Bottom Badges */}
-                            {(email.category || email.priority === 'high') && (
-                              <div className="flex items-center justify-between mt-1.5 pt-1">
-                                <div className="flex items-center space-x-1.5">
-                                  {email.category && (
-                                    <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700/60">
-                                      {email.category}
-                                    </span>
-                                  )}
-                                </div>
-
-                                <div className="flex items-center space-x-1.5 text-slate-500">
-                                  {email.priority === 'high' && (
-                                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                                  )}
-                                </div>
-                              </div>
-                            )}
                           </div>
                         </div>
                       );
