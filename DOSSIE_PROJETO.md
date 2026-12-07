@@ -1,5 +1,5 @@
 # DOSSIÊ COMPLETO DO PROJETO — alloM@il Desktop
-> Versão atual no repositório: **v1.0.453** (pre-release) | Atualizado em: 06/12/2026
+> Versão atual no repositório: **v1.0.456** (pre-release) | Atualizado em: 07/12/2026
 
 ---
 
@@ -154,6 +154,10 @@
 | `mailboxCopy.ts` | Cópia de mailbox (.PST/.MBOX) em lotes uma vez por dia. |
 | `astro/astroStore.ts` | Store do Astro Respostas Inteligentes (pares pergunta→resposta). |
 | `astro/astroLearning.ts` | Motor de aprendizado do Astro (análise de histórico). |
+| `localAi/localAiConfig.ts` | Catálogo Qwen 3 1.7B + runtime `llama.cpp`, hashes SHA-256 e detecção local de hardware. |
+| `localAi/localAiDownloader.ts` | Download HTTPS sob demanda com retomada (`Range`) e verificação SHA-256 em disco local. |
+| `localAi/localAiRuntime.ts` | Processo isolado `llama-server.exe` em loopback com token aleatório, streaming, fallback Vulkan -> CPU e auto-descarga de RAM. |
+| `localAi/localAiPrompts.ts` | Prompts corporativos em português com `enable_thinking: false` e proteção anti-injection. |
 
 #### `src/renderer/` — Processo Renderer (React)
 - **`App.tsx`** — Componente raiz. Gerencia estado global, roteamento entre views, integração com IPC, App Lock, Astro Daily Panel, sincronizações.
@@ -191,6 +195,7 @@
 | `WhatsAppPanel.tsx` | Painel de WhatsApp Web integrado. |
 | `MailImportStep.tsx` | Interface de importação de .PST/.MBOX/.EML. |
 | `NetworkSyncPanel.tsx` | Configuração da sincronização em rede. |
+| `LocalAiSettingsPanel.tsx` | Configuração e gestão da IA Local Offline (Qwen 3 1.7B). |
 | `PrivacyCenterPanel.tsx` | Central de privacidade e segurança. |
 | `SignatureEditorPanel.tsx` | Editor e gerador de assinatura de e-mail. |
 | `Ribbon.tsx` | Faixa/banner motivacional. |
@@ -356,8 +361,16 @@
 ### Calendário e Produtividade
 - Calendário integrado com visualização
 - RSVP de convites .ICS
-- Tarefas integradas com visões `GTD` (`Próximas Ações`, `Aguardando Resposta`, `Algum Dia / Talvez`, `Concluídas`), `Kanban` e `Lista`
-- **Modo Triagem GTD (v1.0.453, opcional e independente do Astro):** botão `Modo Triagem GTD` na barra superior e em Configurações, seção recolhível `Organização GTD` na barra lateral com contadores, filtros `Tudo / Fazer (< 2 min) / Hoje / Aguardando` na lista, faixa de decisão em 1 clique no leitor (com delegação e cobrança rápida) e cartão `Tarefa vinculada`
+- Tarefas integradas com visões `GTD` (`Próximas Ações`, `Aguardando Resposta`, `Algum Dia / Talvez`, `Concluídas`), `Kanban` e `Lista`, adaptadas às variáveis de tema dos 17 skins do aplicativo
+- **Modo Triagem GTD (v1.0.453–v1.0.455, opcional e independente do Astro):** parametrizado em `Configurações → Aplicativos` (`enableGtdApp`), botão `Modo GTD` com indicador `Ativo / Off` na seção `APLICATIVOS` da barra lateral (barra superior mantida limpa), seção recolhível `Organização GTD` na barra lateral com contadores, filtros `Tudo / Fazer (< 2 min) / Hoje / Aguardando` na lista, faixa de decisão em 1 clique no leitor (com delegação e cobrança rápida) e cartão `Tarefa vinculada`
+
+### IA Local Offline (Qwen 3 1.7B — Fase 1, v1.0.456)
+- Motor isolado `llama-server.exe` (`llama.cpp`, MIT) + modelo `Qwen3-1.7B-Q4_K_M.gguf` baixados sob demanda via HTTPS com retomada e validação obrigatória SHA-256 em disco local (`%APPDATA%\allomail\ai-local`, nunca em pasta UNC de rede)
+- Instalador Windows mantém ~127 MB; sem uso, o processo descarrega da RAM automaticamente (padrão 5 min -> `0 MB`), com fallback automático Vulkan -> CPU
+- Isolamento em loopback (`127.0.0.1` + porta efêmera + `--api-key` aleatório) e delimitação `<email_nao_confiavel>` contra *prompt injection* (sem autonomia de envio ou exclusão)
+- Aba **IA Local (Offline)** em `Configurações` (diagnóstico de hardware, download/desinstalação, teste rápido, chaves por área, tom/tamanho padrão e opções avançadas de memória/CPU/GPU)
+- **ComposeModal:** redator por intenção, correção gramatical, ajuste de tom, encurtamento e tradução offline com streaming e revisão antes de inserir
+- **EmailView:** botão `Resumir` (conversas/e-mails em 3 blocos offline com streaming, independente do Astro) e tradução 100% offline prioritária
 - Dashboard de produtividade com métricas
 - Dashboard comercial (CRM leve com detecção de contas comerciais)
 
@@ -393,11 +406,14 @@
 - Migração automática de pastas da instalação antiga ("Anectta MAIL" → "alloM@il")
 - Instalador NSIS one-click (encerra versão antiga antes de instalar)
 
-### Limpeza de Código, Blindagem e Produtividade (v1.0.450 – v1.0.453)
+### Limpeza de Código, Blindagem, GTD e IA Local (v1.0.450 – v1.0.456)
 - **v1.0.450:** Bloco mock legado removido do `preload.ts`: `mockEmails` (8 e-mails fictícios de protótipo) e 7 funções inativas (`fetchEmails`, `sendEmail`, `archiveEmail`, `snoozeEmail`, `deleteEmail`, `markAsRead`, `simulateIncomingEmail`), além das tipagens correspondentes em `electron.d.ts`.
 - **v1.0.451:** Remoção dos ícones legados da marca antiga (`installerIcon.ico` e `uninstallerIcon.ico`).
 - **v1.0.452:** Blindagem cirúrgica do Electron e do visualizador de e-mails (`electronSecurity.ts`, `emailCssSanitizer.ts`, `main.ts`, `index.html`, `EmailView.tsx`).
-- **v1.0.453:** Modo Triagem GTD completo 100% local (`gtdUtils.ts`, `Sidebar.tsx`, `EmailList.tsx`, `EmailView.tsx`, `TasksView.tsx`, `SettingsModal.tsx`, `App.tsx`) preservando intacto o fluxo do Assistente Astro, com 450 testes unitários aprovados.
+- **v1.0.453:** Modo Triagem GTD completo 100% local (`gtdUtils.ts`, `Sidebar.tsx`, `EmailList.tsx`, `EmailView.tsx`, `TasksView.tsx`, `SettingsModal.tsx`, `App.tsx`) preservando intacto o fluxo do Assistente Astro.
+- **v1.0.454:** Bloqueio completo de sincronização, download automático em segundo plano (`useMailBackfill`), push (`IMAP IDLE` + `mail:stop-idle`), sincronização de flags (`useImapServerSync`) e abertura de pasta em contas marcadas como Arquivo (`archiveOnly`).
+- **v1.0.455:** Parametrização do `Modo GTD` movida para `Configurações → Aplicativos` e seção `APLICATIVOS` da barra lateral com switch `Ativo / Off` (barra superior limpa) + `TasksView.tsx` adaptado às variáveis de tema dos 17 skins.
+- **v1.0.456:** Fase 1 da IA Local Offline com Qwen 3 (1.7B) via `llama-server.exe` isolado (`localAi/`), download sob demanda com SHA-256, painel em Configurações e integração com streaming no `ComposeModal` e `EmailView`, com 457 testes unitários aprovados.
 
 ---
 
@@ -478,10 +494,10 @@
 ## 8. Pendências e Próximos Passos
 
 ### Status Atual
-- **Última versão no repositório:** v1.0.453 (publicada como pre-release/beta em 06/12/2026)
-- **Versão estável (Latest para clientes):** v1.0.449 (até promoção manual com `gh release edit v1.0.453 --prerelease=false --latest`)
+- **Última versão no repositório:** v1.0.456 (publicada como pre-release/beta em 07/12/2026)
+- **Versão estável (Latest para clientes):** v1.0.449 (até promoção manual com `gh release edit v1.0.456 --prerelease=false --latest`)
 - **Branch:** `main` (único branch ativo)
-- **Working tree:** limpo, 450 testes automatizados passando em 63 suítes
+- **Working tree:** limpo, 457 testes automatizados passando em 64 suítes
 
 ### Situação Pós-Revert
 A implementação da Intranet (v1.0.450–1.0.456) foi **completamente descartada** pois causou:
