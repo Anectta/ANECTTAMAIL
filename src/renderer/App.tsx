@@ -166,12 +166,6 @@ import {
   syncInviteToLocalCalendar,
 } from './utils/icsRsvpUtils';
 import { parseUnsubscribeInfo } from './utils/triageAndTemplates';
-import type { GtdBucket } from '@/types/email';
-import {
-  buildDelegateFollowUpDraft,
-  computeFollowUpDueDate,
-  getTaskGtdBucket,
-} from './utils/gtdUtils';
 import {
   ComposeReplyMode,
   ReplyQuoteContext,
@@ -4394,183 +4388,6 @@ export const App: React.FC = () => {
     showToast('Astro ocultado. Para mostrar de novo: Configurações → Aparência e Assistente.');
   };
 
-  // Modo Triagem GTD (Getting Things Done) — parametrizado em Configurações → Aplicativos
-  const gtdAppEnabled = settings.apps?.enableGtdApp ?? true;
-  const gtdMode = gtdAppEnabled && (settings.appearance?.gtdMode ?? true);
-  const [gtdListFilter, setGtdListFilter] = useState<'all' | 'two_min' | 'today' | 'waiting'>('all');
-  const [tasksGtdFocus, setTasksGtdFocus] = useState<GtdBucket | null>(null);
-
-  const handleToggleGtdMode = () => {
-    soundService.play('pop');
-    const next = !gtdMode;
-    const updated: AppSettings = {
-      ...settings,
-      appearance: { ...settings.appearance, gtdMode: next },
-    };
-    setSettings(updated);
-    persistSettings(updated);
-    if (!next) setGtdListFilter('all');
-    showToast(next ? 'Modo Triagem GTD ativado.' : 'Modo Triagem GTD desativado.');
-  };
-
-  const waitingEmailIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const t of tasks) {
-      if (getTaskGtdBucket(t) === 'waiting' && t.sourceEmailId) {
-        ids.add(t.sourceEmailId);
-      }
-    }
-    return ids;
-  }, [tasks]);
-
-  const gtdCounts = useMemo(() => {
-    let inbox = 0;
-    let snoozed = 0;
-    let archive = 0;
-    for (const e of emails) {
-      if (!isUnifiedView && !isEmailForAccount(e, currentAccount)) continue;
-      if (e.folder === 'inbox') inbox += 1;
-      else if (e.folder === 'snooze') snoozed += 1;
-      else if (e.folder === 'archive') archive += 1;
-    }
-    let nextAction = 0;
-    let waiting = 0;
-    let someday = 0;
-    for (const t of tasks) {
-      const b = getTaskGtdBucket(t);
-      if (b === 'next_action') nextAction += 1;
-      else if (b === 'waiting') waiting += 1;
-      else if (b === 'someday') someday += 1;
-    }
-    return { inbox, nextAction, waiting, snoozed, someday, archive };
-  }, [emails, tasks, isUnifiedView, currentAccount]);
-
-  const handleSelectGtdSection = useCallback(
-    (section: 'inbox' | 'next_action' | 'waiting' | 'snooze' | 'someday' | 'archive') => {
-      soundService.play('click');
-      if (section === 'inbox' || section === 'snooze' || section === 'archive') {
-        setActiveModule('mail');
-        setCurrentFolder(section);
-        setGtdListFilter('all');
-        return;
-      }
-      setTasksGtdFocus(section);
-      setActiveModule('tasks');
-    },
-    []
-  );
-
-  const handleGtdCreateNextAction = useCallback(
-    (email: EmailItem) => {
-      const dueDate = computeFollowUpDueDate(1);
-      const created: TaskItem = {
-        id: `task-gtd-${Date.now()}`,
-        title: email.subject || '(Sem assunto)',
-        description: `De: ${email.sender} (${email.senderEmail}) — ${(email.snippet || '').slice(0, 140)}`,
-        status: 'todo',
-        priority: email.priority || 'medium',
-        gtdBucket: 'next_action',
-        dueDate,
-        dueTime: '09:00',
-        sourceEmailId: email.id,
-        sourceEmailSubject: email.subject,
-        sourceEmailSender: email.sender,
-        createdAt: new Date().toISOString(),
-      };
-      setTasks((prev) => [created, ...prev]);
-      setEmails((prev) => prev.map((e) => (e.id === email.id ? { ...e, isTask: true } : e)));
-      handleArchive(email.id);
-      showToast('Movido para Próximas Ações (GTD) e arquivado da Caixa de Entrada.');
-    },
-    [handleArchive]
-  );
-
-  const handleGtdDelegate = (
-    email: EmailItem,
-    delegatedTo: string,
-    businessDays: number,
-    openForward: boolean
-  ) => {
-    const dueDate = computeFollowUpDueDate(businessDays);
-    const followUpAtMs = new Date(`${dueDate}T09:00:00`).getTime();
-    const created: TaskItem = {
-      id: `task-wait-${Date.now()}`,
-      title: email.subject || '(Sem assunto)',
-      description: delegatedTo
-        ? `Delegado para ${delegatedTo} · Cobrança prevista para ${dueDate}`
-        : `Aguardando resposta · Cobrança prevista para ${dueDate}`,
-      status: 'todo',
-      priority: email.priority || 'medium',
-      gtdBucket: 'waiting',
-      delegatedTo: delegatedTo || undefined,
-      dueDate,
-      dueTime: '09:00',
-      sourceEmailId: email.id,
-      sourceEmailSubject: email.subject,
-      sourceEmailSender: email.sender,
-      createdAt: new Date().toISOString(),
-    };
-    setTasks((prev) => [created, ...prev]);
-    setEmails((prev) =>
-      prev.map((e) =>
-        e.id === email.id
-          ? { ...e, isTask: true, followUpAt: followUpAtMs, followUpNote: delegatedTo || 'Aguardando resposta' }
-          : e
-      )
-    );
-    if (openForward) {
-      void handleForward(email);
-    } else {
-      handleArchive(email.id);
-    }
-    showToast(
-      delegatedTo
-        ? `Delegado para ${delegatedTo} e monitorado em Aguardando Resposta.`
-        : 'Registrado em Aguardando Resposta (GTD).'
-    );
-  };
-
-  const handleGtdSaveSomeday = useCallback(
-    (email: EmailItem) => {
-      const created: TaskItem = {
-        id: `task-someday-${Date.now()}`,
-        title: email.subject || '(Sem assunto)',
-        description: `De: ${email.sender} (${email.senderEmail}) — Guardado em Algum Dia / Talvez`,
-        status: 'todo',
-        priority: 'low',
-        gtdBucket: 'someday',
-        sourceEmailId: email.id,
-        sourceEmailSubject: email.subject,
-        sourceEmailSender: email.sender,
-        createdAt: new Date().toISOString(),
-      };
-      setTasks((prev) => [created, ...prev]);
-      setEmails((prev) => prev.map((e) => (e.id === email.id ? { ...e, isTask: true } : e)));
-      handleArchive(email.id);
-      showToast('Guardado em Algum Dia / Talvez (GTD) e arquivado da Caixa.');
-    },
-    [handleArchive]
-  );
-
-  const handleFollowUpDelegatedTask = useCallback((task: TaskItem) => {
-    const draft = buildDelegateFollowUpDraft(task);
-    setComposeDraftId(undefined);
-    setComposeAccountId(undefined);
-    setComposeDefaults({
-      recipient: draft.to,
-      cc: '',
-      bcc: '',
-      subject: draft.subject,
-      body: draft.body,
-      bodyHtml: '',
-      inReplyTo: undefined,
-      references: undefined,
-      replyContext: undefined,
-      replyMode: undefined,
-    });
-    openFreshComposeWindow();
-  }, []);
-
   // Astro — pendências: e-mails aguardando sua resposta e enviados sem resposta
   const astroMyAddresses = useMemo(
     () => {
@@ -6486,10 +6303,6 @@ export const App: React.FC = () => {
           persistSettings(updated);
           showToast(show ? 'Caixa Unificada exibida' : 'Caixa Unificada ocultada');
         }}
-        gtdMode={gtdMode}
-        onToggleGtdMode={handleToggleGtdMode}
-        gtdCounts={gtdCounts}
-        onSelectGtdSection={handleSelectGtdSection}
       />
 
       {/* Divisor Redimensionável: Pastas <-> Área Principal */}
@@ -6801,10 +6614,6 @@ export const App: React.FC = () => {
                   }
                   attachmentsOnly={attachmentsOnly}
                   onToggleAttachmentsOnly={() => setAttachmentsOnly((v) => !v)}
-                  gtdMode={gtdMode}
-                  gtdFilter={gtdListFilter}
-                  onChangeGtdFilter={setGtdListFilter}
-                  waitingEmailIds={waitingEmailIds}
                   isUnifiedView={isUnifiedView}
                   savedContactEmails={contacts.map((c) => c.email)}
                   accounts={settings.accounts.map((a) => ({ id: a.id, email: a.email, color: a.color }))}
@@ -6931,16 +6740,6 @@ export const App: React.FC = () => {
                   astroMyAddresses={astroMyAddresses}
                   onUseAstroDraft={handleUseAstroDraft}
                   onOpenEmailById={handleOpenEmailInTab}
-                  gtdMode={gtdMode}
-                  linkedTask={readerEmail ? tasks.find((t) => t.sourceEmailId === readerEmail.id) || null : null}
-                  onOpenLinkedTask={(task) => {
-                    const b = getTaskGtdBucket(task);
-                    setTasksGtdFocus(b === 'done' ? null : b);
-                    setActiveModule('tasks');
-                  }}
-                  onGtdCreateNextAction={handleGtdCreateNextAction}
-                  onGtdDelegate={handleGtdDelegate}
-                  onGtdSaveSomeday={handleGtdSaveSomeday}
                   localAiSettings={settings.localAi}
                   onComposeNewEmail={() => {
                     const defaultAcc =
@@ -7059,9 +6858,6 @@ export const App: React.FC = () => {
               onUpdateTask={handleUpdateTask}
               onDeleteTask={handleDeleteTask}
               onSyncTaskToCalendar={handleSyncTaskToCalendar}
-              gtdMode={gtdMode}
-              initialGtdFocus={tasksGtdFocus}
-              onFollowUpDelegatedTask={handleFollowUpDelegatedTask}
               onOpenSourceEmail={(emailId) => {
                 setActiveModule('mail');
                 handleSelectEmail(emailId);

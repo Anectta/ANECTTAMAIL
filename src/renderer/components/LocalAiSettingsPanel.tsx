@@ -179,7 +179,7 @@ export const LocalAiSettingsPanel: React.FC<LocalAiSettingsPanelProps> = ({
         </h3>
         <p className="text-xs text-slate-400">
           Processamento 100% no seu computador, sem servidor próprio e sem enviar e-mails para a nuvem.
-          O Assistente Astro e o Modo GTD continuam funcionando normalmente mesmo se a IA Local estiver desligada.
+          O Assistente Astro continua funcionando normalmente mesmo se a IA Local estiver desligada.
         </p>
       </div>
 
@@ -386,11 +386,6 @@ export const LocalAiSettingsPanel: React.FC<LocalAiSettingsPanelProps> = ({
             key: 'useOfflineTranslation' as const,
             title: 'Tradução 100% offline',
             desc: 'Usa o Qwen 3 para traduzir e-mails recebidos e rascunhos sem enviar texto para fora do computador.',
-          },
-          {
-            key: 'useInGtd' as const,
-            title: 'Apoio ao GTD e Tarefas (Fase 2)',
-            desc: 'Preferência para extrair ação, prazo e responsável automaticamente nas próximas etapas.',
           },
           {
             key: 'useInDashboard' as const,

@@ -69,7 +69,6 @@ export interface LocalAiSettings {
   useInCompose: boolean;
   useInEmailView: boolean;
   useOfflineTranslation: boolean;
-  useInGtd: boolean;
   useInDashboard: boolean;
   defaultTone: 'corporate' | 'formal' | 'concise' | 'friendly';
   defaultLength: 'short' | 'medium' | 'detailed';
@@ -101,8 +100,6 @@ export interface AppearanceSettings {
   astroVipEnabled?: boolean;
   /** Astro: Resumo do dia ao abrir o app (padrão: ligado). */
   astroDailyEnabled?: boolean;
-  /** Modo GTD (Getting Things Done): faixa de decisão em 1 clique, filtro 2 min e raias GTD nas tarefas (padrão: ligado). */
-  gtdMode?: boolean;
 }
 
 export interface SecuritySettings {
@@ -288,8 +285,6 @@ export interface AppsSettings {
   enableCalendarApp: boolean;
   enableContactsApp: boolean;
   enableWhatsAppApp: boolean;
-  /** Exibe o botão Modo GTD na seção Aplicativos da barra lateral (padrão: ligado). */
-  enableGtdApp?: boolean;
   /** Dropbox (app web pronto, em painel isolado). Padrão: desligado. */
   enableDropboxApp?: boolean;
   /** OneDrive (app web pronto). Padrão: desligado. */
@@ -480,7 +475,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
     enableCalendarApp: true,
     enableContactsApp: true,
     enableWhatsAppApp: false,
-    enableGtdApp: true,
     customApps: [],
   },
   drafts: {
@@ -514,7 +508,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
     useInCompose: true,
     useInEmailView: true,
     useOfflineTranslation: true,
-    useInGtd: true,
     useInDashboard: true,
     defaultTone: 'corporate',
     defaultLength: 'short',

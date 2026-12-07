@@ -2158,7 +2158,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     enableCalendarApp: true,
                     enableContactsApp: true,
                     enableWhatsAppApp: false,
-                    enableGtdApp: true,
                     customApps: [],
                   }
                 }
