@@ -7,6 +7,7 @@ import {
 } from './localAiConfig';
 import {
   buildLocalAiMessages,
+  computeMaxInputChars,
   stripThinkBlocks,
   truncateForLocalAi,
 } from './localAiPrompts';
@@ -96,5 +97,74 @@ describe('localAi (Qwen 3 offline)', () => {
 
     const testPrompt = buildLocalAiMessages({ requestId: 'r5', task: 'quick_test' });
     expect(testPrompt.maxTokens).toBe(48);
+  });
+
+  it('remove HTML/scripts residuais e compacta URLs extensas de rastreamento', () => {
+    const noisy = [
+      '<style>.btn{color:red}</style><script>alert(1)</script>',
+      '<p>Olá, confira sua fatura em <https://trk.example.com/click/abc1234567890def1234567890?utm_source=newsletter&token=xyz987654321></p>',
+      'Acesse https://mail.tracker.example.org/r/v2/click?id=0123456789abcdef0123456789abcdef para cancelar.',
+      'Imagem: data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk',
+      'Token: ' + 'A1b2C3d4E5'.repeat(10),
+      'Link curto: https://allomail.app',
+    ].join('\n');
+
+    const cleaned = truncateForLocalAi(noisy, 2000);
+    expect(cleaned).not.toContain('<style>');
+    expect(cleaned).not.toContain('<script>');
+    expect(cleaned).not.toContain('alert(1)');
+    expect(cleaned).not.toContain('<p>');
+    expect(cleaned).not.toContain('trk.example.com');
+    expect(cleaned).not.toContain('mail.tracker.example.org');
+    expect(cleaned).not.toContain('iVBORw0KGgo');
+    expect(cleaned).toContain('[link]');
+    expect(cleaned).toContain('[dados]');
+    expect(cleaned).toContain('[codigo]');
+    expect(cleaned).toContain('Olá, confira sua fatura em');
+    expect(cleaned).toContain('https://allomail.app');
+  });
+
+  it('limita orçamento de entrada conforme contextSize (2048 e 4096) e maxInputCharsOverride', () => {
+    expect(computeMaxInputChars(4096, 240, 'compose_draft')).toBeLessThanOrEqual(2200);
+    expect(computeMaxInputChars(2048, 540, 'compose_draft')).toBeLessThanOrEqual(2200);
+    expect(computeMaxInputChars(4096, 280, 'summarize_thread')).toBeLessThanOrEqual(4500);
+    expect(computeMaxInputChars(2048, 280, 'summarize_thread')).toBeLessThan(2600);
+
+    const hugeEmail = ('Conteúdo extenso de newsletter https://track.example.com/' + 'x'.repeat(80) + ' fim. ').repeat(300);
+
+    const draft4096 = buildLocalAiMessages(
+      {
+        requestId: 'r-draft-4096',
+        task: 'compose_draft',
+        prompt: 'não quero mais receber este email',
+        content: hugeEmail,
+        length: 'short',
+      },
+      { contextSize: 4096 }
+    );
+    expect(draft4096.user.length).toBeLessThanOrEqual(2600);
+
+    const draftRetry = buildLocalAiMessages(
+      {
+        requestId: 'r-draft-retry',
+        task: 'compose_draft',
+        prompt: 'não quero mais receber este email',
+        content: hugeEmail,
+        length: 'short',
+      },
+      { contextSize: 4096, maxInputCharsOverride: 1000 }
+    );
+    expect(draftRetry.user.length).toBeLessThanOrEqual(1350);
+
+    const sum2048 = buildLocalAiMessages(
+      {
+        requestId: 'r-sum-2048',
+        task: 'summarize_thread',
+        subject: 'Newsletter semanal',
+        content: hugeEmail,
+      },
+      { contextSize: 2048 }
+    );
+    expect(sum2048.user.length).toBeLessThanOrEqual(2600);
   });
 });

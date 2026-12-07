@@ -30,6 +30,28 @@ interface RuntimeOptions {
   contextSize?: 2048 | 4096;
 }
 
+class LocalAiHttpError extends Error {
+  public readonly statusCode: number;
+  public readonly errorType?: string;
+  public readonly rawMessage?: string;
+
+  constructor(statusCode: number, errorType?: string, rawMessage?: string) {
+    super(`Motor IA retornou HTTP ${statusCode}${errorType ? ` (${errorType})` : ''}`);
+    this.name = 'LocalAiHttpError';
+    this.statusCode = statusCode;
+    this.errorType = errorType;
+    this.rawMessage = rawMessage;
+  }
+}
+
+function isExceedContextError(err: unknown): boolean {
+  if (err instanceof LocalAiHttpError) {
+    if (err.errorType === 'exceed_context_size_error') return true;
+    return String(err.rawMessage || '').includes('exceed_context_size_error');
+  }
+  return String((err as any)?.message || '').includes('exceed_context_size_error');
+}
+
 export function getLocalAiStatus(): LocalAiStatus {
   const runtimeDir = getLocalAiRuntimeDir();
   const exePath = findLlamaServerExe(runtimeDir);
@@ -55,6 +77,7 @@ export class LocalAiRuntime {
   private static port = 0;
   private static apiKey = '';
   private static activeConfigKey = '';
+  private static activeContextSize = 4096;
   private static activeBackend: 'vulkan' | 'cpu' | undefined;
   private static lastError: string | undefined;
   private static unloadTimer: NodeJS.Timeout | null = null;
@@ -162,6 +185,7 @@ export class LocalAiRuntime {
     const configKey = `${ctxSize}|${cpuProfile}|${gpuMode}`;
 
     if (this.isRunning() && this.activeConfigKey === configKey) {
+      this.activeContextSize = ctxSize;
       this.scheduleAutoUnload(opts.autoUnloadMinutes);
       return;
     }
@@ -169,6 +193,7 @@ export class LocalAiRuntime {
     if (this.startingPromise) {
       await this.startingPromise;
       if (this.isRunning() && this.activeConfigKey === configKey) {
+        this.activeContextSize = ctxSize;
         this.scheduleAutoUnload(opts.autoUnloadMinutes);
         return;
       }
@@ -193,6 +218,7 @@ export class LocalAiRuntime {
         }
       }
       this.activeConfigKey = configKey;
+      this.activeContextSize = ctxSize;
       this.scheduleAutoUnload(opts.autoUnloadMinutes);
     })();
 
@@ -319,20 +345,37 @@ export class LocalAiRuntime {
         contextSize: req.options?.contextSize,
       });
 
-      const prompt = buildLocalAiMessages(req);
-      const bodyJson = JSON.stringify({
-        model: 'qwen3-1.7b',
-        stream: true,
-        temperature: prompt.temperature,
-        max_tokens: prompt.maxTokens,
-        chat_template_kwargs: { enable_thinking: false },
-        messages: [
-          { role: 'system', content: prompt.system },
-          { role: 'user', content: prompt.user },
-        ],
-      });
+      const effectiveCtx = this.activeContextSize || req.options?.contextSize || 4096;
+      const executePrompt = async (maxInputCharsOverride?: number): Promise<string> => {
+        const prompt = buildLocalAiMessages(req, {
+          contextSize: effectiveCtx,
+          maxInputCharsOverride,
+        });
+        const bodyJson = JSON.stringify({
+          model: 'qwen3-1.7b',
+          stream: true,
+          temperature: prompt.temperature,
+          max_tokens: prompt.maxTokens,
+          chat_template_kwargs: { enable_thinking: false },
+          messages: [
+            { role: 'system', content: prompt.system },
+            { role: 'user', content: prompt.user },
+          ],
+        });
+        return this.postChatStream(req.requestId, bodyJson, ac.signal, onChunk);
+      };
 
-      const rawText = await this.postChatStream(req.requestId, bodyJson, ac.signal, onChunk);
+      let rawText: string;
+      try {
+        rawText = await executePrompt();
+      } catch (firstErr: any) {
+        if (ac.signal.aborted || !isExceedContextError(firstErr)) {
+          throw firstErr;
+        }
+        // Retry automático com orçamento mais restrito caso a tokenização ainda ultrapasse o n_ctx
+        rawText = await executePrompt(1000);
+      }
+
       const cleaned = stripThinkBlocks(rawText);
       this.scheduleAutoUnload(req.options?.autoUnloadMinutes);
 
@@ -346,7 +389,15 @@ export class LocalAiRuntime {
       if (ac.signal.aborted) {
         return { success: false, cancelled: true, error: 'Geração cancelada pelo usuário.' };
       }
-      this.lastError = err?.message || 'Falha ao gerar resposta com a IA Local.';
+      if (isExceedContextError(err)) {
+        this.lastError =
+          'O conteúdo do e-mail excedeu o limite de contexto da IA Local mesmo após compactação. ' +
+          'Tente encurtar o texto ou aumentar o contexto em Configurações -> IA Local.';
+      } else if (err instanceof LocalAiHttpError) {
+        this.lastError = `O motor da IA Local retornou um erro ao processar o pedido (HTTP ${err.statusCode}). Tente novamente.`;
+      } else {
+        this.lastError = err?.message || 'Falha ao gerar resposta com a IA Local.';
+      }
       return { success: false, error: this.lastError };
     } finally {
       this.activeRequests.delete(req.requestId);
@@ -380,8 +431,29 @@ export class LocalAiRuntime {
         (res) => {
           if ((res.statusCode || 0) >= 400) {
             let errBody = '';
-            res.on('data', (d) => (errBody += d.toString('utf8')));
-            res.on('end', () => reject(new Error(`Motor IA retornou HTTP ${res.statusCode}: ${errBody.slice(0, 200)}`)));
+            res.on('data', (d) => {
+              if (errBody.length < 1000) {
+                errBody += d.toString('utf8');
+              }
+            });
+            res.on('end', () => {
+              let errorType: string | undefined;
+              let rawMessage: string | undefined;
+              try {
+                const parsed = JSON.parse(errBody);
+                errorType = parsed?.error?.type;
+                rawMessage = parsed?.error?.message;
+              } catch {
+                // body não era JSON
+              }
+              reject(
+                new LocalAiHttpError(
+                  res.statusCode || 500,
+                  errorType,
+                  rawMessage || errBody.slice(0, 300)
+                )
+              );
+            });
             return;
           }
 
