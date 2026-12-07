@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { CustomFolder, EmailItem } from '@/types/email';
 import {
   applyRulesToEmails,
+  countRuleMatches,
+  duplicateRule,
   evaluateRulesForEmail,
+  reorderRules,
   type MailRule,
 } from './rulesService';
 
@@ -169,5 +172,41 @@ describe('rulesService (Motor de Regras Automáticas)', () => {
     const resNoOrphan = evaluateRulesForEmail(emailAcc2, [moveToOnlyAcc1], folders);
     expect(resNoOrphan.email.folder).toBe('inbox');
     expect(resNoOrphan.email.isRead).toBe(true);
+  });
+
+  it('reordena regras (up/down), duplica com IDs únicos e simula correspondências', () => {
+    const r1 = makeRule({ id: 'r1', name: 'Primeira' });
+    const r2 = makeRule({ id: 'r2', name: 'Segunda', enabled: false });
+    const r3 = makeRule({ id: 'r3', name: 'Terceira' });
+
+    const upTop = reorderRules([r1, r2, r3], 'r1', 'up');
+    expect(upTop.map((r) => r.id)).toEqual(['r1', 'r2', 'r3']);
+
+    const movedDown = reorderRules([r1, r2, r3], 'r1', 'down');
+    expect(movedDown.map((r) => r.id)).toEqual(['r2', 'r1', 'r3']);
+
+    const { rules: afterDup, duplicated } = duplicateRule(movedDown, 'r1');
+    expect(duplicated).not.toBeNull();
+    expect(afterDup.map((r) => r.name)).toEqual(['Segunda', 'Primeira', 'Primeira (cópia)', 'Terceira']);
+    expect(duplicated?.id).not.toBe('r1');
+    expect(duplicated?.conditions[0].id).not.toBe('c1');
+
+    const inboxMail = makeEmail({ id: 'e1', folder: 'inbox', subject: 'Teste 1' });
+    const archMail = makeEmail({ id: 'e2', folder: 'archive', subject: 'Teste 2' });
+    const trashMail = makeEmail({ id: 'e3', folder: 'trash', subject: 'Teste 3' });
+
+    expect(countRuleMatches([inboxMail, archMail, trashMail], r2, undefined, 'inbox')).toBe(0);
+    expect(
+      countRuleMatches([inboxMail, archMail, trashMail], r2, undefined, {
+        folderScope: 'inbox',
+        ignoreEnabled: true,
+      })
+    ).toBe(1);
+    expect(
+      countRuleMatches([inboxMail, archMail, trashMail], r2, undefined, {
+        folderScope: 'all_non_trash',
+        ignoreEnabled: true,
+      })
+    ).toBe(2);
   });
 });

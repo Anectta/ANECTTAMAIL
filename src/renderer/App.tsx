@@ -2946,11 +2946,26 @@ export const App: React.FC = () => {
     showToast('✓ Regras automáticas salvas!');
   };
 
-  const handleRunRulesNow = async (rulesOverride?: MailRule[]) => {
-    const effectiveRules = Array.isArray(rulesOverride) ? rulesOverride : rulesRef.current;
+  const handleRunRulesNow = async (
+    rulesOverride?: MailRule[],
+    options?: {
+      ruleIds?: string[];
+      folderScope?: 'inbox' | 'all_non_trash';
+      skipConfirm?: boolean;
+    }
+  ) => {
+    const baseRules = Array.isArray(rulesOverride) ? rulesOverride : rulesRef.current;
+    const selectedRuleIdSet =
+      options?.ruleIds && options.ruleIds.length > 0 ? new Set(options.ruleIds) : null;
+    const effectiveRules = selectedRuleIdSet
+      ? baseRules
+          .filter((r) => selectedRuleIdSet.has(r.id))
+          .map((r) => ({ ...r, enabled: true }))
+      : baseRules;
+
     const activeRules = effectiveRules.filter((r) => r.enabled);
     if (activeRules.length === 0) {
-      showToast('Nenhuma regra ativa cadastrada.');
+      showToast('Nenhuma regra ativa selecionada.');
       return;
     }
 
@@ -2958,8 +2973,8 @@ export const App: React.FC = () => {
       ...DEFAULT_CONFIRMATION_SETTINGS,
       ...(settings.notifications?.confirmations || {}),
     };
-    if (conf.askBeforeApplyRuleOnMessages) {
-      if (!window.confirm('Deseja aplicar as regras ativas nas mensagens da Caixa de Entrada agora?')) {
+    if (!options?.skipConfirm && conf.askBeforeApplyRuleOnMessages) {
+      if (!window.confirm('Deseja aplicar as regras selecionadas agora?')) {
         return;
       }
     }
@@ -2968,17 +2983,18 @@ export const App: React.FC = () => {
     const hasExplicitFolderRule = activeRules.some((r) =>
       (r.conditions || []).some((c) => c.field === 'folder')
     );
+    const scope = options?.folderScope || (hasExplicitFolderRule ? 'all_non_trash' : 'inbox');
     const targetIds = new Set(
       currentEmails
         .filter((e) =>
-          hasExplicitFolderRule
+          scope === 'all_non_trash'
             ? e.folder !== 'drafts' && e.folder !== 'outbox' && e.folder !== 'trash'
             : e.folder === 'inbox'
         )
         .map((e) => e.id)
     );
     if (targetIds.size === 0) {
-      showToast('Nenhuma mensagem na Caixa de Entrada para processar.');
+      showToast('Nenhuma mensagem para processar no escopo escolhido.');
       return;
     }
 
@@ -7296,6 +7312,7 @@ export const App: React.FC = () => {
             isOpen={isRulesModalOpen}
             onClose={() => setIsRulesModalOpen(false)}
             rules={rules}
+            emails={emails}
             onSaveRules={handleSaveRules}
             onRunRulesNow={handleRunRulesNow}
             customFolders={customFolders}

@@ -362,3 +362,85 @@ export function applyRulesToEmails(
 
   return { emails: nextEmails, affectedCount };
 }
+
+/**
+ * Move uma regra uma posição acima ou abaixo na ordem de execução.
+ */
+export function reorderRules(
+  rules: MailRule[],
+  ruleId: string,
+  direction: 'up' | 'down'
+): MailRule[] {
+  const idx = rules.findIndex((r) => r.id === ruleId);
+  if (idx === -1) return rules;
+  const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+  if (targetIdx < 0 || targetIdx >= rules.length) return rules;
+  const copy = [...rules];
+  const [moved] = copy.splice(idx, 1);
+  copy.splice(targetIdx, 0, moved);
+  return copy;
+}
+
+/**
+ * Clona uma regra com novos IDs para regra e condições e insere logo abaixo da original.
+ */
+export function duplicateRule(
+  rules: MailRule[],
+  ruleId: string
+): { rules: MailRule[]; duplicated: MailRule | null } {
+  const idx = rules.findIndex((r) => r.id === ruleId);
+  if (idx === -1) return { rules, duplicated: null };
+  const source = rules[idx];
+  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const duplicated: MailRule = {
+    ...source,
+    id: `rule-${stamp}`,
+    name: source.name.endsWith('(cópia)') ? source.name : `${source.name} (cópia)`,
+    conditions: (source.conditions || []).map((c, cIdx) => ({
+      ...c,
+      id: `cond-${stamp}-${cIdx}`,
+    })),
+    actions: { ...source.actions },
+    createdAt: new Date().toISOString(),
+  };
+  const next = [...rules];
+  next.splice(idx + 1, 0, duplicated);
+  return { rules: next, duplicated };
+}
+
+/**
+ * Simula quantos e-mails atuais combinam com uma regra sem alterar nenhuma mensagem.
+ */
+export function countRuleMatches(
+  emails: EmailItem[],
+  rule: MailRule,
+  customFolders?: CustomFolder[],
+  scopeOrOpts:
+    | 'inbox'
+    | 'all_non_trash'
+    | { folderScope?: 'inbox' | 'all_non_trash'; ignoreEnabled?: boolean } = 'inbox'
+): number {
+  if (!emails || emails.length === 0) return 0;
+  const folderScope =
+    typeof scopeOrOpts === 'string' ? scopeOrOpts : scopeOrOpts.folderScope || 'inbox';
+  const ignoreEnabled =
+    typeof scopeOrOpts === 'object' ? Boolean(scopeOrOpts.ignoreEnabled) : false;
+
+  const evalRule = ignoreEnabled ? { ...rule, enabled: true } : rule;
+  let count = 0;
+  for (const email of emails) {
+    if (folderScope === 'inbox') {
+      if (email.folder !== 'inbox') continue;
+    } else if (
+      email.folder === 'drafts' ||
+      email.folder === 'outbox' ||
+      email.folder === 'trash'
+    ) {
+      continue;
+    }
+    if (matchesRule(email, evalRule, customFolders)) {
+      count++;
+    }
+  }
+  return count;
+}
