@@ -813,6 +813,8 @@ export type LocalAiTaskType =
   | 'compose_rewrite'
   | 'translate'
   | 'summarize_thread'
+  | 'ask_inbox'
+  | 'parse_rule'
   | 'quick_test';
 
 export interface LocalAiGenerateRequest {

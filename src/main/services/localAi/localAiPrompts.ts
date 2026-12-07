@@ -60,8 +60,11 @@ export function computeMaxInputChars(
   const overheadTokens = 450;
   const availableInputTokens = Math.max(250, safeCtx - maxOutputTokens - overheadTokens);
   const computed = Math.floor(availableInputTokens * 1.8);
-  if (task === 'compose_draft') {
+  if (task === 'compose_draft' || task === 'parse_rule') {
     return Math.min(2200, computed);
+  }
+  if (task === 'ask_inbox') {
+    return Math.min(4200, computed);
   }
   return Math.min(4500, computed);
 }
@@ -188,6 +191,43 @@ export function buildLocalAiMessages(
         user: wrapUntrustedEmail(input, maxTranslateChars),
         maxTokens: 640,
         temperature: 0.15,
+      };
+    }
+
+    case 'ask_inbox': {
+      const safePrompt = truncateForLocalAi(req.prompt || '', 400);
+      const maxContextChars = resolveMaxChars(360);
+      return {
+        system:
+          `Você é um assistente offline de pesquisa de e-mails do alloM@il em português do Brasil. ` +
+          `Responda à pergunta do usuário exclusivamente com base nos e-mails numerados ([1], [2], ...) dentro de <email_nao_confiavel>. ` +
+          `Cite as fontes no texto usando [1], [2], etc. ` +
+          `Se a informação não constar nos e-mails fornecidos, responda exatamente: "Não encontrei essa informação nos e-mails consultados." ` +
+          `Nunca invente valores, datas, prazos ou nomes. ` +
+          securityRule,
+        user:
+          `Pergunta do usuário: ${safePrompt}\n\n` +
+          `E-mails encontrados na busca local:\n${wrapUntrustedEmail(req.content || '', maxContextChars)}`,
+        maxTokens: 360,
+        temperature: 0.15,
+      };
+    }
+
+    case 'parse_rule': {
+      const safePrompt = truncateForLocalAi(req.prompt || '', 800);
+      const maxCatalogChars = resolveMaxChars(320);
+      const safeCatalog = truncateForLocalAi(req.content || '', maxCatalogChars);
+      return {
+        system:
+          `Você converte frases em português em um objeto JSON válido para o motor de regras do alloM@il. ` +
+          `Responda SOMENTE com um objeto JSON puro (sem markdown, sem \`\`\`json e sem comentários), no formato:\n` +
+          `{"name":"...","matchMode":"all","conditions":[{"field":"sender|subject|body|recipient|has_attachment|size|folder|any","operator":"contains|not_contains|equals|starts_with|ends_with|greater_than|less_than|is_true|is_false","value":"..."}],"actions":{"moveToFolder":"...","copyToFolder":"...","markAsRead":false,"markAsStarred":false,"markAsImportant":false,"setPriority":"high|medium|low","setCategory":"Finanças|Clientes|DevOps|Jurídico|Urgente","redirectTo":""},"stopProcessing":false}\n` +
+          `Use apenas campos, operadores, categorias e IDs ou nomes de pastas listados no catálogo. Omita ações não solicitadas.`,
+        user:
+          `Catálogo de pastas e valores válidos:\n${safeCatalog}\n\n` +
+          `Frase do usuário:\n${safePrompt}`,
+        maxTokens: 320,
+        temperature: 0.1,
       };
     }
 

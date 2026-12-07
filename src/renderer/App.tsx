@@ -6642,6 +6642,13 @@ export const App: React.FC = () => {
                       ? { label: activeDashboardFocus.label, onClear: () => setDashboardFocus(null) }
                       : undefined
                   }
+                  localAiSettings={settings.localAi}
+                  ragEmails={
+                    isUnifiedView
+                      ? emails
+                      : emails.filter((e) => isEmailForAccount(e, currentAccount))
+                  }
+                  onOpenRagSourceEmail={handleOpenEmailInTab}
                 />
               )}
 
@@ -7228,6 +7235,7 @@ export const App: React.FC = () => {
             askBeforeDeleteRule={
               settings.notifications?.confirmations?.askBeforeDeleteRule ?? true
             }
+            localAiSettings={settings.localAi}
           />
         </Suspense>
       )}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
   Plus,
@@ -14,6 +14,8 @@ import {
   Star,
   Copy,
   Forward,
+  Cpu,
+  Loader2,
 } from 'lucide-react';
 import {
   MailRule,
@@ -22,7 +24,8 @@ import {
   RuleConditionOperator,
 } from '../services/rulesService';
 import { CustomFolder, EmailItem, MailFolder, PriorityLevel } from '../types/email';
-import { AccountSettings } from '../types/settings';
+import type { AccountSettings, LocalAiSettings } from '../types/settings';
+import { buildRuleParserCatalog, parseLocalAiRuleJson } from '../utils/localAiRuleParser';
 
 interface RulesModalProps {
   isOpen: boolean;
@@ -33,6 +36,7 @@ interface RulesModalProps {
   customFolders: CustomFolder[];
   accounts: AccountSettings[];
   askBeforeDeleteRule?: boolean;
+  localAiSettings?: LocalAiSettings;
 }
 
 const CATEGORIES: Array<NonNullable<EmailItem['category']>> = [
@@ -88,6 +92,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
   customFolders,
   accounts,
   askBeforeDeleteRule = true,
+  localAiSettings,
 }) => {
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -106,9 +111,40 @@ export const RulesModal: React.FC<RulesModalProps> = ({
   const [redirectTo, setRedirectTo] = useState('');
   const [stopProcessing, setStopProcessing] = useState(false);
 
+  const [localAiInstalled, setLocalAiInstalled] = useState(false);
+  const [aiPhrase, setAiPhrase] = useState('');
+  const [aiParsing, setAiParsing] = useState(false);
+  const [aiRuleNotice, setAiRuleNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const aiRequestIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || !localAiSettings?.enabled) {
+      setLocalAiInstalled(false);
+      return;
+    }
+    let cancelled = false;
+    window.electronAPI
+      ?.localAiStatus?.()
+      .then((st) => {
+        if (!cancelled) setLocalAiInstalled(Boolean(st?.installed));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, localAiSettings?.enabled]);
+
   if (!isOpen) return null;
 
+  const canUseQwenRules = Boolean(
+    localAiInstalled && localAiSettings?.enabled && (localAiSettings?.useInRules ?? true)
+  );
+
   const resetForm = () => {
+    if (aiParsing && aiRequestIdRef.current) {
+      void window.electronAPI?.localAiCancelGenerate?.(aiRequestIdRef.current);
+      aiRequestIdRef.current = null;
+    }
     setEditingRuleId(null);
     setName('');
     setAccountId('');
@@ -123,6 +159,76 @@ export const RulesModal: React.FC<RulesModalProps> = ({
     setSetCategory('');
     setRedirectTo('');
     setStopProcessing(false);
+    setAiPhrase('');
+    setAiParsing(false);
+    setAiRuleNotice(null);
+  };
+
+  const handleBuildRuleWithAi = async () => {
+    const phrase = aiPhrase.trim();
+    if (!phrase || aiParsing || !canUseQwenRules || !window.electronAPI?.localAiGenerate) return;
+    const requestId = `rule-${Date.now()}`;
+    aiRequestIdRef.current = requestId;
+    setAiParsing(true);
+    setAiRuleNotice(null);
+
+    try {
+      const res = await window.electronAPI.localAiGenerate({
+        requestId,
+        task: 'parse_rule',
+        prompt: phrase,
+        content: buildRuleParserCatalog(customFolders),
+        options: {
+          autoUnloadMinutes: localAiSettings?.autoUnloadMinutes,
+          cpuProfile: localAiSettings?.cpuProfile,
+          gpuMode: localAiSettings?.gpuMode,
+          contextSize: localAiSettings?.contextSize,
+        },
+      });
+
+      if (res.cancelled) {
+        setAiRuleNotice({ ok: false, text: 'Montagem com IA cancelada.' });
+        return;
+      }
+
+      if (!res.success || !res.text) {
+        setAiRuleNotice({ ok: false, text: res.error || 'A IA Local não conseguiu processar a frase.' });
+        return;
+      }
+
+      const draft = parseLocalAiRuleJson(res.text, customFolders);
+      if (!draft) {
+        setAiRuleNotice({
+          ok: false,
+          text: 'Não foi possível extrair condições válidas da frase. Tente detalhar remetente, assunto ou ação.',
+        });
+        return;
+      }
+
+      setName(draft.name);
+      setMatchMode(draft.matchMode);
+      setConditions(draft.conditions);
+      setMoveToFolder(draft.moveToFolder);
+      setCopyToFolder(draft.copyToFolder);
+      setMarkAsRead(draft.markAsRead);
+      setMarkAsStarred(draft.markAsStarred);
+      setMarkAsImportant(draft.markAsImportant);
+      setSetPriority(draft.setPriority);
+      setSetCategory(draft.setCategory);
+      setRedirectTo(draft.redirectTo);
+      setStopProcessing(draft.stopProcessing);
+      setAiRuleNotice({
+        ok: true,
+        text: 'Formulário preenchido pela IA Local. Confira as condições e ações abaixo antes de salvar.',
+      });
+    } catch (err: any) {
+      setAiRuleNotice({ ok: false, text: err?.message || 'Erro ao montar regra com IA Local.' });
+    } finally {
+      if (aiRequestIdRef.current === requestId) {
+        aiRequestIdRef.current = null;
+      }
+      setAiParsing(false);
+    }
   };
 
   const openNewForm = () => {
@@ -316,6 +422,68 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                   Cancelar
                 </button>
               </div>
+
+              {canUseQwenRules && (
+                <div className="p-3 rounded-xl bg-slate-900/90 border border-indigo-500/35 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-indigo-300 flex items-center gap-1.5">
+                      <Cpu className="w-3.5 h-3.5" />
+                      Montar regra por frase (IA Local offline)
+                    </span>
+                    <span className="text-[10px] text-slate-400">Preenche os campos para você revisar</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      type="text"
+                      value={aiPhrase}
+                      onChange={(e) => setAiPhrase(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && aiPhrase.trim() && !aiParsing) {
+                          e.preventDefault();
+                          void handleBuildRuleWithAi();
+                        }
+                      }}
+                      placeholder="Ex.: Todo e-mail da @vivo.com.br com fatura no assunto e anexo vai para Financeiro"
+                      className="flex-1 min-w-[240px] px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-indigo-400"
+                    />
+                    {aiParsing ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (aiRequestIdRef.current) {
+                            void window.electronAPI?.localAiCancelGenerate?.(aiRequestIdRef.current);
+                          }
+                        }}
+                        className="px-3 py-2 bg-rose-600/80 hover:bg-rose-500 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Cancelar</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!aiPhrase.trim()}
+                        onClick={() => void handleBuildRuleWithAi()}
+                        className="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <Cpu className="w-3.5 h-3.5" />
+                        <span>Montar com IA</span>
+                      </button>
+                    )}
+                  </div>
+                  {aiRuleNotice && (
+                    <div
+                      className={`text-[11px] px-2.5 py-1.5 rounded-lg border ${
+                        aiRuleNotice.ok
+                          ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-200'
+                          : 'bg-rose-500/10 border-rose-500/35 text-rose-200'
+                      }`}
+                    >
+                      {aiRuleNotice.text}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>

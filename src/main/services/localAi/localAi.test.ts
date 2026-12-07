@@ -167,4 +167,34 @@ describe('localAi (Qwen 3 offline)', () => {
     );
     expect(sum2048.user.length).toBeLessThanOrEqual(2600);
   });
+
+  it('gera prompts seguros para ask_inbox (RAG) e parse_rule (JSON de regra)', () => {
+    const huge = 'Trecho relevante. '.repeat(2000);
+    const ask2048 = buildLocalAiMessages(
+      {
+        requestId: 'r-ask-2048',
+        task: 'ask_inbox',
+        prompt: 'Qual o valor da fatura da Vivo?',
+        content: huge,
+      },
+      { contextSize: 2048 }
+    );
+    expect(ask2048.system).toContain('<email_nao_confiavel>');
+    expect(ask2048.user).toContain('<email_nao_confiavel>');
+    expect(ask2048.temperature).toBeLessThanOrEqual(0.2);
+    expect(ask2048.user.length).toBeLessThanOrEqual(2600);
+
+    const parseRule = buildLocalAiMessages(
+      {
+        requestId: 'r-rule-1',
+        task: 'parse_rule',
+        prompt: 'Todo email da @vivo.com.br com anexo vai para Financeiro',
+        content: 'Pastas: Financeiro, inbox, archive',
+      },
+      { contextSize: 4096 }
+    );
+    expect(parseRule.system).toContain('JSON');
+    expect(parseRule.temperature).toBeLessThanOrEqual(0.15);
+    expect(parseRule.user).toContain('@vivo.com.br');
+  });
 });

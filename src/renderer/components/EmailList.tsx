@@ -34,13 +34,21 @@ import {
   Bell,
   Trash2,
   Loader2,
+  Cpu,
 } from 'lucide-react';
 import { CustomFolder, EmailItem, MailFolder, TimePeriod, TriageCategory } from '@/types/email';
+import type { LocalAiSettings } from '@/types/settings';
 import { SenderAvatar } from './SenderAvatar';
 import { soundService } from '../services/soundService';
 import { AmorosoFace } from './NotifierMascot';
 import { filterRealAttachments } from '../utils/attachmentUtils';
 import { getEmailTimestampMs, formatReceivedLabel } from '../utils/dateSortUtils';
+import {
+  buildRagContextBlock,
+  extractRagKeywords,
+  rankEmailsForQuestion,
+  type RagCitation,
+} from '../utils/localAiRag';
 import {
   EMAIL_SORT_FIELDS,
   EmailSortField,
@@ -130,6 +138,9 @@ interface EmailListProps {
   onOpenAstro?: () => void;
   /** Filtro aberto pelo Dashboard ("clique para agir"): a lista mostra exatamente estes e-mails. */
   focusFilter?: { label: string; onClear: () => void };
+  localAiSettings?: LocalAiSettings;
+  ragEmails?: EmailItem[];
+  onOpenRagSourceEmail?: (emailId: string) => void;
 }
 
 const AUTOMATED_SENDER_REGEX =
@@ -190,6 +201,9 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
       onOpenAstro,
       vipEmails,
       focusFilter,
+      localAiSettings,
+      ragEmails,
+      onOpenRagSourceEmail,
     },
     ref
   ) => {
@@ -244,6 +258,128 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
     const [ftsMatchedIds, setFtsMatchedIds] = useState<string[] | null>(null);
     const [searchLatencyMs, setSearchLatencyMs] = useState<number | null>(null);
     const [openTrackingId, setOpenTrackingId] = useState<string | null>(null);
+    const [localAiInstalled, setLocalAiInstalled] = useState(false);
+    const [isRagOpen, setIsRagOpen] = useState(false);
+    const [ragQuestion, setRagQuestion] = useState('');
+    const [ragLoading, setRagLoading] = useState(false);
+    const [ragAnswer, setRagAnswer] = useState('');
+    const [ragError, setRagError] = useState<string | null>(null);
+    const [ragCitations, setRagCitations] = useState<RagCitation[]>([]);
+    const ragRequestIdRef = useRef<string | null>(null);
+
+    useEffect(() => {
+      if (!localAiSettings?.enabled) {
+        setLocalAiInstalled(false);
+        return;
+      }
+      let cancelled = false;
+      window.electronAPI
+        ?.localAiStatus?.()
+        .then((st) => {
+          if (!cancelled) setLocalAiInstalled(Boolean(st?.installed));
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }, [localAiSettings?.enabled]);
+
+    useEffect(() => {
+      const off = window.electronAPI?.onLocalAiStreamChunk?.((chunk) => {
+        if (!chunk || chunk.requestId !== ragRequestIdRef.current) return;
+        if (chunk.delta) {
+          setRagAnswer((prev) => prev + chunk.delta);
+        }
+      });
+      return () => {
+        off?.();
+      };
+    }, []);
+
+    const canUseQwenSearch = Boolean(
+      localAiInstalled && localAiSettings?.enabled && (localAiSettings?.useInSearch ?? true)
+    );
+
+    const handleAskInbox = async (customQuestion?: string) => {
+      const q = (customQuestion ?? ragQuestion).trim();
+      if (!q || ragLoading || !canUseQwenSearch || !window.electronAPI?.localAiGenerate) return;
+      if (customQuestion !== undefined) setRagQuestion(customQuestion);
+
+      const requestId = `rag-${Date.now()}`;
+      ragRequestIdRef.current = requestId;
+      setRagLoading(true);
+      setRagAnswer('');
+      setRagError(null);
+      setRagCitations([]);
+
+      try {
+        const keywords = extractRagKeywords(q);
+        let ftsIds: string[] | null = null;
+        if (window.electronAPI?.searchEmailsFts) {
+          try {
+            const ftsRes = await window.electronAPI.searchEmailsFts({
+              query: keywords.join(' ') || q,
+              accountEmail: isUnifiedView ? undefined : activeAccountEmail,
+              limit: 25,
+            });
+            if (Array.isArray(ftsRes?.results)) {
+              ftsIds = ftsRes.results;
+            }
+          } catch {
+            // Segue com ranqueamento local em memória
+          }
+        }
+
+        const pool = ragEmails && ragEmails.length > 0 ? ragEmails : emails;
+        const ranked = rankEmailsForQuestion(q, pool, ftsIds, 5);
+        if (ranked.length === 0) {
+          setRagError('Não encontrei e-mails relacionados a essa pergunta nesta conta.');
+          return;
+        }
+
+        let loadedBodies: Record<string, { body?: string; bodyHtml?: string }> = {};
+        const missingBodyIds = ranked.filter((e) => !(e.body || '').trim()).map((e) => e.id);
+        if (missingBodyIds.length > 0 && window.electronAPI?.storeGetBodies) {
+          try {
+            loadedBodies = (await window.electronAPI.storeGetBodies(missingBodyIds)) || {};
+          } catch {
+            loadedBodies = {};
+          }
+        }
+
+        const maxRagChars = localAiSettings?.contextSize === 2048 ? 1600 : 3200;
+        const { contextText, citations } = buildRagContextBlock(ranked, loadedBodies, maxRagChars);
+        setRagCitations(citations);
+
+        const res = await window.electronAPI.localAiGenerate({
+          requestId,
+          task: 'ask_inbox',
+          prompt: q,
+          content: contextText,
+          options: {
+            autoUnloadMinutes: localAiSettings?.autoUnloadMinutes,
+            cpuProfile: localAiSettings?.cpuProfile,
+            gpuMode: localAiSettings?.gpuMode,
+            contextSize: localAiSettings?.contextSize,
+          },
+        });
+
+        if (res.cancelled) {
+          setRagError('Consulta cancelada.');
+        } else if (res.success && typeof res.text === 'string') {
+          setRagAnswer(res.text);
+        } else {
+          setRagError(res.error || 'Falha ao consultar a IA Local.');
+        }
+      } catch (err: any) {
+        setRagError(err?.message || 'Erro ao pesquisar com a IA Local.');
+      } finally {
+        if (ragRequestIdRef.current === requestId) {
+          ragRequestIdRef.current = null;
+        }
+        setRagLoading(false);
+      }
+    };
 
     useEffect(() => {
       if (!openTrackingId) return;
@@ -764,7 +900,9 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                   ? `Pesquisar em ${activeAccountEmail}...`
                   : 'Pesquisar mensagens...'
               }
-              className="w-full bg-slate-900 border border-slate-800 rounded-lg pl-8 pr-20 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-brand-500 transition-all"
+              className={`w-full bg-slate-900 border border-slate-800 rounded-lg pl-8 ${
+                canUseQwenSearch ? 'pr-28' : 'pr-20'
+              } py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-brand-500 transition-all`}
             />
             <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
               {searchLatencyMs !== null ? (
@@ -779,6 +917,21 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                 <kbd className="px-1.5 py-0.5 text-[9px] font-mono bg-slate-800 text-slate-400 rounded border border-slate-700">
                   /
                 </kbd>
+              )}
+              {canUseQwenSearch && (
+                <button
+                  type="button"
+                  onClick={() => setIsRagOpen((v) => !v)}
+                  title="Pergunte à sua Caixa (IA Local offline sobre MiniSearch)"
+                  className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-md border text-[10px] font-semibold transition-colors ${
+                    isRagOpen
+                      ? 'bg-indigo-600/30 text-indigo-200 border-indigo-400/60'
+                      : 'bg-slate-800/80 text-indigo-300 hover:text-white border-slate-700'
+                  }`}
+                >
+                  <Cpu className="w-3 h-3" />
+                  <span>IA</span>
+                </button>
               )}
               <button
                 type="button"
@@ -870,6 +1023,132 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                   <span>Não lidos</span>
                 </label>
               </div>
+            </div>
+          )}
+
+          {/* Painel Pergunte à sua Caixa (RAG local com Qwen 3 + MiniSearch) */}
+          {canUseQwenSearch && isRagOpen && (
+            <div className="p-2.5 rounded-xl bg-slate-900/95 border border-indigo-500/40 space-y-2 text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-1">
+                  <Cpu className="w-3 h-3" />
+                  Pergunte à sua Caixa (Qwen 3 · offline)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (ragLoading && ragRequestIdRef.current) {
+                      void window.electronAPI?.localAiCancelGenerate?.(ragRequestIdRef.current);
+                    }
+                    setIsRagOpen(false);
+                  }}
+                  className="text-slate-400 hover:text-white"
+                  title="Fechar Pergunte à sua Caixa"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={ragQuestion}
+                  onChange={(e) => setRagQuestion(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && ragQuestion.trim() && !ragLoading) {
+                      e.preventDefault();
+                      void handleAskInbox();
+                    }
+                  }}
+                  placeholder="Ex.: Qual foi o valor do último orçamento?"
+                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-400"
+                />
+                {ragLoading ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (ragRequestIdRef.current) {
+                        void window.electronAPI?.localAiCancelGenerate?.(ragRequestIdRef.current);
+                      }
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-500 text-white font-semibold shrink-0"
+                  >
+                    Cancelar
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!ragQuestion.trim()}
+                    onClick={() => void handleAskInbox()}
+                    className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 text-white font-semibold shrink-0"
+                  >
+                    Perguntar
+                  </button>
+                )}
+              </div>
+
+              {!ragAnswer && !ragLoading && !ragError && (
+                <div className="flex flex-wrap gap-1">
+                  {[
+                    'Qual o prazo combinado?',
+                    'Quando vence o boleto?',
+                    'Resumo do último orçamento',
+                  ].map((ex) => (
+                    <button
+                      key={ex}
+                      type="button"
+                      onClick={() => void handleAskInbox(ex)}
+                      className="px-2 py-0.5 rounded bg-slate-950/90 hover:bg-slate-800 border border-slate-800 text-[10px] text-slate-300"
+                    >
+                      {ex}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {ragError && (
+                <div className="p-2 rounded-lg bg-rose-500/10 border border-rose-500/35 text-rose-200">
+                  {ragError}
+                </div>
+              )}
+
+              {(ragLoading || ragAnswer) && (
+                <div className="p-2 rounded-lg bg-slate-950 border border-slate-800 space-y-1.5">
+                  <div className="text-[10px] font-semibold text-indigo-300 flex items-center gap-1">
+                    {ragLoading && <Loader2 className="w-3 h-3 animate-spin" />}
+                    <span>{ragLoading ? 'Consultando e-mails localmente...' : 'Resposta baseada nos seus e-mails'}</span>
+                  </div>
+                  <div className="max-h-40 overflow-y-auto whitespace-pre-wrap leading-relaxed text-slate-200 custom-scroll">
+                    {ragAnswer || 'Analisando os trechos encontrados...'}
+                  </div>
+                </div>
+              )}
+
+              {ragCitations.length > 0 && (
+                <div className="space-y-1 pt-0.5">
+                  <div className="text-[10px] font-semibold text-slate-400">Fontes consultadas (clique para abrir):</div>
+                  <div className="flex flex-col gap-1 max-h-28 overflow-y-auto custom-scroll">
+                    {ragCitations.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          if (onOpenRagSourceEmail) onOpenRagSourceEmail(c.id);
+                          else onSelectEmail(c.id);
+                        }}
+                        className="w-full text-left px-2 py-1 rounded bg-slate-950 hover:bg-indigo-500/15 border border-slate-800 hover:border-indigo-500/40 transition-colors"
+                      >
+                        <div className="text-[10px] font-semibold text-indigo-300 truncate">
+                          [{c.index}] {c.subject}
+                        </div>
+                        <div className="text-[9px] text-slate-400 truncate">
+                          {c.sender} {c.dateStr ? `· ${c.dateStr}` : ''}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

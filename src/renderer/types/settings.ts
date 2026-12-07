@@ -69,6 +69,8 @@ export interface LocalAiSettings {
   useInCompose: boolean;
   useInEmailView: boolean;
   useOfflineTranslation: boolean;
+  useInSearch?: boolean;
+  useInRules?: boolean;
   useInDashboard: boolean;
   defaultTone: 'corporate' | 'formal' | 'concise' | 'friendly';
   defaultLength: 'short' | 'medium' | 'detailed';
@@ -508,6 +510,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     useInCompose: true,
     useInEmailView: true,
     useOfflineTranslation: true,
+    useInSearch: true,
+    useInRules: true,
     useInDashboard: true,
     defaultTone: 'corporate',
     defaultLength: 'short',

@@ -149,23 +149,26 @@ export const LocalAiSettingsPanel: React.FC<LocalAiSettingsPanelProps> = ({
     }
   };
 
-  const toggleSwitch = (key: keyof LocalAiSettings) => (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={Boolean(localAi[key])}
-      onClick={() => onChangeLocalAi({ ...localAi, [key]: !localAi[key] })}
-      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ${
-        localAi[key] ? 'bg-brand-500' : 'bg-slate-700'
-      }`}
-    >
-      <span
-        className={`pointer-events-none inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition duration-200 ${
-          localAi[key] ? 'translate-x-4' : 'translate-x-0.5'
+  const toggleSwitch = (key: keyof LocalAiSettings) => {
+    const isOn = key === 'enabled' ? Boolean(localAi[key]) : Boolean(localAi[key] ?? true);
+    return (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={isOn}
+        onClick={() => onChangeLocalAi({ ...localAi, [key]: !isOn })}
+        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ${
+          isOn ? 'bg-brand-500' : 'bg-slate-700'
         }`}
-      />
-    </button>
-  );
+      >
+        <span
+          className={`pointer-events-none inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition duration-200 ${
+            isOn ? 'translate-x-4' : 'translate-x-0.5'
+          }`}
+        />
+      </button>
+    );
+  };
 
   const installed = Boolean(status?.installed);
   const hw = status?.hardware;
@@ -386,6 +389,16 @@ export const LocalAiSettingsPanel: React.FC<LocalAiSettingsPanelProps> = ({
             key: 'useOfflineTranslation' as const,
             title: 'Tradução 100% offline',
             desc: 'Usa o Qwen 3 para traduzir e-mails recebidos e rascunhos sem enviar texto para fora do computador.',
+          },
+          {
+            key: 'useInSearch' as const,
+            title: 'Pergunte à sua Caixa (Busca IA sobre MiniSearch)',
+            desc: 'Botão IA na busca para responder perguntas usando apenas seus e-mails locais, com fontes clicáveis.',
+          },
+          {
+            key: 'useInRules' as const,
+            title: 'Criador de Regras por frase (RulesModal)',
+            desc: 'Descreva uma regra em português para preencher filtros e ações automaticamente antes de salvar.',
           },
           {
             key: 'useInDashboard' as const,
