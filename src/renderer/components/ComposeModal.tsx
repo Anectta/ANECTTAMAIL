@@ -42,6 +42,9 @@ import {
   ChevronUp,
   MailOpen,
   ExternalLink,
+  Cpu,
+  Loader2,
+  Languages,
 } from 'lucide-react';
 import { PriorityLevel } from '@/types/email';
 import { adaptHtmlForLight, isSimpleEmailHtml } from '../utils/smartDarkEmail';
@@ -50,6 +53,7 @@ import {
   EmailSignature,
   ConfirmationSettings,
   DEFAULT_CONFIRMATION_SETTINGS,
+  LocalAiSettings,
 } from '@/types/settings';
 import { RecentFileItem } from '../../types/electron';
 import { EmailSending } from './animated-icons';
@@ -227,6 +231,7 @@ interface ComposeModalProps {
   minimizedOffsetRight?: number;
   replyContext?: ReplyQuoteContext;
   defaultReplyMode?: ComposeReplyMode;
+  localAiSettings?: LocalAiSettings;
 }
 
 const DRAFT_STORAGE_KEY = 'anectta-compose-draft-v1';
@@ -376,6 +381,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
   minimizedOffsetRight = 16,
   replyContext,
   defaultReplyMode,
+  localAiSettings,
 }) => {
   const [internalMinimized, setInternalMinimized] = useState(false);
   const resolvedMinimized = isMinimized !== undefined ? isMinimized : internalMinimized;
@@ -467,7 +473,130 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
   const [newTemplateName, setNewTemplateName] = useState('');
   const [isAiAssistOpen, setIsAiAssistOpen] = useState(false);
   const [aiPrompt, setAiPrompt] = useState('');
+  const [localAiInstalled, setLocalAiInstalled] = useState(false);
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiPreviewText, setAiPreviewText] = useState('');
+  const [aiErrorText, setAiErrorText] = useState<string | null>(null);
+  const [aiToneOverride, setAiToneOverride] = useState<NonNullable<LocalAiSettings['defaultTone']>>(
+    localAiSettings?.defaultTone || 'corporate'
+  );
+  const [aiTranslateTarget, setAiTranslateTarget] = useState<'en' | 'es' | 'pt'>('en');
+  const aiRequestIdRef = useRef<string | null>(null);
   const [pgpEncryptEnabled, setPgpEncryptEnabled] = useState(false);
+
+  const canUseQwenCompose = Boolean(
+    localAiInstalled && localAiSettings?.enabled && (localAiSettings?.useInCompose ?? true)
+  );
+
+  useEffect(() => {
+    if (!isOpen || !localAiSettings?.enabled) {
+      setLocalAiInstalled(false);
+      return;
+    }
+    let cancelled = false;
+    window.electronAPI?.localAiStatus?.().then((st) => {
+      if (!cancelled) setLocalAiInstalled(Boolean(st?.installed));
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, localAiSettings?.enabled]);
+
+  useEffect(() => {
+    const off = window.electronAPI?.onLocalAiStreamChunk?.((chunk) => {
+      if (!chunk || chunk.requestId !== aiRequestIdRef.current) return;
+      if (chunk.delta) {
+        setAiPreviewText((prev) => prev + chunk.delta);
+      }
+    });
+    return () => off?.();
+  }, []);
+
+  const runLocalAiCompose = async (params: {
+    task: 'compose_draft' | 'compose_rewrite' | 'translate';
+    prompt?: string;
+    rewriteMode?: 'grammar' | 'formal' | 'friendly' | 'concise';
+    targetLang?: string;
+    fallbackAction?: AiComposeAction;
+  }) => {
+    const live = getLiveEditorContent();
+    setAiErrorText(null);
+    setAiPreviewText('');
+
+    if (!canUseQwenCompose || !window.electronAPI?.localAiGenerate) {
+      // Fallback imediato local sem LLM
+      if (params.fallbackAction) {
+        const res = composeAssistLocal({
+          action: params.fallbackAction,
+          currentText: live.text,
+          subject,
+          recipient,
+          prompt: params.prompt,
+        });
+        if (res.suggestedSubject && !subject.trim()) setSubject(res.suggestedSubject);
+        setAiPreviewText(res.text);
+      } else {
+        setAiErrorText('Ative e baixe a IA Local em Configurações -> IA Local para usar esta função.');
+      }
+      return;
+    }
+
+    const requestId = `cmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    aiRequestIdRef.current = requestId;
+    setAiGenerating(true);
+
+    try {
+      const res = await window.electronAPI.localAiGenerate({
+        requestId,
+        task: params.task,
+        prompt: params.prompt,
+        subject,
+        content:
+          params.task === 'compose_draft'
+            ? ((replyContext?.body || '').trim() ||
+                (replyContext?.bodyHtml ? htmlToPlainText(replyContext.bodyHtml) : ''))
+            : live.text,
+        rewriteMode: params.rewriteMode,
+        targetLang: params.targetLang,
+        tone: aiToneOverride,
+        length: localAiSettings?.defaultLength || 'short',
+        options: {
+          autoUnloadMinutes: localAiSettings?.autoUnloadMinutes,
+          cpuProfile: localAiSettings?.cpuProfile,
+          gpuMode: localAiSettings?.gpuMode,
+          contextSize: localAiSettings?.contextSize,
+        },
+      });
+      if (res.success && res.text) {
+        setAiPreviewText(res.text);
+      } else if (!res.cancelled) {
+        setAiErrorText(res.error || 'Falha ao gerar texto com a IA Local.');
+      }
+    } finally {
+      setAiGenerating(false);
+      aiRequestIdRef.current = null;
+    }
+  };
+
+  const applyAiPreview = (mode: 'insert' | 'replace') => {
+    const clean = aiPreviewText.trim();
+    if (!clean) return;
+    if (mode === 'insert') {
+      handleInsertSnippet(clean);
+    } else {
+      const html = plainTextToEditorHtml(clean);
+      if (editorRef.current) {
+        editorRef.current.innerHTML = html;
+        syncEditorFromDom();
+      } else {
+        setBody(clean);
+        setBodyHtml(html);
+      }
+    }
+    setAiPreviewText('');
+    setAiPrompt('');
+    setIsAiAssistOpen(false);
+  };
   const [pgpSignEnabled, setPgpSignEnabled] = useState(false);
   const [pgpPassphraseInput, setPgpPassphraseInput] = useState('');
   const [smimeMode, setSmimeMode] = useState<'none' | 'sign' | 'encrypt'>('none');
@@ -2233,6 +2362,31 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
               <span>Respostas rápidas ({snippets.length})</span>
             </button>
 
+            {canUseQwenCompose && (
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  saveSelection();
+                }}
+                onClick={() => {
+                  closeRichPopovers();
+                  setIsSnippetPickerOpen(false);
+                  setIsEmojiPickerOpen(false);
+                  setIsAiAssistOpen((v) => !v);
+                }}
+                className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-all ${
+                  isAiAssistOpen
+                    ? 'bg-brand-600 text-white border-brand-500 shadow-sm'
+                    : 'bg-slate-900 text-slate-200 hover:text-white border-slate-800 hover:border-brand-500/50'
+                }`}
+                title="IA Local (Qwen 3 offline): gerar rascunho, revisar ou traduzir"
+              >
+                <Cpu className="w-3.5 h-3.5 text-brand-400" />
+                <span>IA Local</span>
+              </button>
+            )}
+
             {/* Solicitação de Confirmação de Leitura (desmarcado por padrão) */}
             <button
               type="button"
@@ -3344,14 +3498,20 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
               </button>
 
               {isAiAssistOpen && (
-                <div className="absolute bottom-full left-0 mb-2 w-72 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl p-3 z-50 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-fuchsia-300 uppercase tracking-wider flex items-center gap-1">
-                      <Sparkles className="w-3 h-3" /> Assistente de Redação IA
+                <div className="absolute bottom-full left-0 mb-2 w-80 sm:w-96 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl p-3 z-50 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold text-brand-300 uppercase tracking-wider flex items-center gap-1.5">
+                      {canUseQwenCompose ? <Cpu className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
+                      <span>{canUseQwenCompose ? 'IA Local Offline (Qwen 3 1.7B)' : 'Assistente de Redação IA'}</span>
                     </span>
                     <button
                       type="button"
-                      onClick={() => setIsAiAssistOpen(false)}
+                      onClick={() => {
+                        if (aiGenerating && aiRequestIdRef.current) {
+                          void window.electronAPI?.localAiCancelGenerate?.(aiRequestIdRef.current);
+                        }
+                        setIsAiAssistOpen(false);
+                      }}
                       className="text-slate-400 hover:text-white"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -3363,76 +3523,152 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
                       type="text"
                       value={aiPrompt}
                       onChange={(e) => setAiPrompt(e.target.value)}
-                      placeholder="Sobre o que escrever? (ex.: cobrar retorno)"
-                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-200 focus:outline-none focus:border-fuchsia-500"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && aiPrompt.trim() && !aiGenerating) {
+                          e.preventDefault();
+                          void runLocalAiCompose({
+                            task: 'compose_draft',
+                            prompt: aiPrompt,
+                            fallbackAction: 'generate',
+                          });
+                        }
+                      }}
+                      placeholder="Descreva o que responder (ex.: confirmar entrega sexta)"
+                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-200 focus:outline-none focus:border-brand-500"
                     />
                     <button
                       type="button"
-                      onClick={() => {
-                        const live = getLiveEditorContent();
-                        const res = composeAssistLocal({
-                          action: 'generate',
-                          currentText: live.text,
-                          subject,
-                          recipient,
+                      disabled={aiGenerating}
+                      onClick={() =>
+                        void runLocalAiCompose({
+                          task: 'compose_draft',
                           prompt: aiPrompt,
-                        });
-                        if (res.suggestedSubject && !subject.trim()) {
-                          setSubject(res.suggestedSubject);
-                        }
-                        const html = plainTextToEditorHtml(res.text);
-                        if (editorRef.current) {
-                          editorRef.current.innerHTML = html;
-                          syncEditorFromDom();
-                        } else {
-                          setBody(res.text);
-                          setBodyHtml(html);
-                        }
-                        setAiPrompt('');
-                        setIsAiAssistOpen(false);
-                      }}
-                      className="px-2.5 py-1.5 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-500 text-white text-[11px] font-semibold"
+                          fallbackAction: 'generate',
+                        })
+                      }
+                      className="px-2.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white text-[11px] font-semibold inline-flex items-center gap-1"
                     >
-                      Gerar
+                      {aiGenerating ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
+                      <span>Gerar</span>
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800">
+                  <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                    <span>Tom:</span>
+                    <select
+                      value={aiToneOverride}
+                      onChange={(e) => setAiToneOverride(e.target.value as any)}
+                      className="px-2 py-1 rounded bg-slate-950 border border-slate-700 text-[11px] text-slate-200 focus:outline-none"
+                    >
+                      <option value="corporate">Corporativo</option>
+                      <option value="formal">Formal</option>
+                      <option value="concise">Direto / Objetivo</option>
+                      <option value="friendly">Cordial</option>
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-slate-800">
                     {(
                       [
-                        { id: 'formal', label: 'Mais formal' },
-                        { id: 'friendly', label: 'Mais cordial' },
-                        { id: 'shorter', label: 'Encurtar texto' },
-                        { id: 'polish', label: 'Revisar estrutura' },
-                      ] as Array<{ id: AiComposeAction; label: string }>
+                        { id: 'grammar', fallback: 'polish', label: 'Corrigir português' },
+                        { id: 'formal', fallback: 'formal', label: 'Mais formal' },
+                        { id: 'friendly', fallback: 'friendly', label: 'Mais cordial' },
+                        { id: 'concise', fallback: 'shorter', label: 'Encurtar texto' },
+                      ] as const
                     ).map((act) => (
                       <button
                         key={act.id}
                         type="button"
-                        onClick={() => {
-                          const live = getLiveEditorContent();
-                          const res = composeAssistLocal({
-                            action: act.id,
-                            currentText: live.text,
-                            subject,
-                            recipient,
-                          });
-                          const html = plainTextToEditorHtml(res.text);
-                          if (editorRef.current) {
-                            editorRef.current.innerHTML = html;
-                            syncEditorFromDom();
-                          } else {
-                            setBody(res.text);
-                            setBodyHtml(html);
-                          }
-                          setIsAiAssistOpen(false);
-                        }}
-                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium text-left transition-colors"
+                        disabled={aiGenerating}
+                        onClick={() =>
+                          void runLocalAiCompose({
+                            task: 'compose_rewrite',
+                            rewriteMode: act.id,
+                            fallbackAction: act.fallback,
+                          })
+                        }
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-[11px] font-medium text-left transition-colors"
                       >
                         {act.label}
                       </button>
                     ))}
                   </div>
+
+                  {canUseQwenCompose && (localAiSettings?.useOfflineTranslation ?? true) && (
+                    <div className="flex items-center gap-1.5 pt-1 border-t border-slate-800">
+                      <Languages className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                      <select
+                        value={aiTranslateTarget}
+                        onChange={(e) => setAiTranslateTarget(e.target.value as 'en' | 'es' | 'pt')}
+                        className="flex-1 px-2 py-1 rounded bg-slate-950 border border-slate-700 text-[11px] text-slate-200 focus:outline-none"
+                      >
+                        <option value="en">Traduzir para Inglês</option>
+                        <option value="es">Traduzir para Espanhol</option>
+                        <option value="pt">Traduzir para Português</option>
+                      </select>
+                      <button
+                        type="button"
+                        disabled={aiGenerating}
+                        onClick={() =>
+                          void runLocalAiCompose({
+                            task: 'translate',
+                            targetLang: aiTranslateTarget,
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/40 text-sky-200 text-[11px] font-semibold"
+                      >
+                        Traduzir
+                      </button>
+                    </div>
+                  )}
+
+                  {aiErrorText && (
+                    <div className="p-2 rounded-lg bg-rose-500/10 border border-rose-500/35 text-[11px] text-rose-200">
+                      {aiErrorText}
+                    </div>
+                  )}
+
+                  {(aiGenerating || aiPreviewText) && (
+                    <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
+                      <div className="flex items-center justify-between text-[10px] font-semibold text-slate-400">
+                        <span>{aiGenerating ? 'Gerando localmente...' : 'Prévia gerada'}</span>
+                        {aiGenerating && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (aiRequestIdRef.current) {
+                                void window.electronAPI?.localAiCancelGenerate?.(aiRequestIdRef.current);
+                              }
+                            }}
+                            className="text-rose-300 hover:text-rose-200 underline"
+                          >
+                            Cancelar
+                          </button>
+                        )}
+                      </div>
+                      <div className="max-h-36 overflow-y-auto text-[11px] text-slate-200 whitespace-pre-wrap leading-relaxed custom-scroll">
+                        {aiPreviewText || 'Carregando resposta...'}
+                      </div>
+                      {!aiGenerating && aiPreviewText.trim() && (
+                        <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-slate-800">
+                          <button
+                            type="button"
+                            onClick={() => applyAiPreview('insert')}
+                            className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold"
+                          >
+                            Inserir no cursor
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => applyAiPreview('replace')}
+                            className="px-2.5 py-1 rounded-md bg-brand-600 hover:bg-brand-500 text-white text-[11px] font-semibold"
+                          >
+                            Substituir texto
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

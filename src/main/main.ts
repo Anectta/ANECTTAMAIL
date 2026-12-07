@@ -44,6 +44,9 @@ import {
 } from './services/mailImport';
 import { randomUUID } from 'crypto';
 import { AIAssistantService } from './services/aiAssistantService';
+import { LocalAiDownloader } from './services/localAi/localAiDownloader';
+import { LocalAiRuntime, getLocalAiStatus } from './services/localAi/localAiRuntime';
+import type { LocalAiGenerateRequest } from '../types/electron';
 import { AstroStore } from './services/astro/astroStore';
 import { runLearning, type LearningStatus } from './services/astro/astroLearning';
 import { PairIndexCache } from '../shared/astro/patternSearch';
@@ -2997,6 +3000,68 @@ ipcMain.handle('ai:suggest-replies', async (_event, payload: { content: string }
   return AIAssistantService.suggestReplies(payload?.content || '');
 });
 
+// ---- IA Local Offline (Qwen 3 1.7B via llama-server isolado) ----
+ipcMain.handle('local-ai:status', async () => {
+  return getLocalAiStatus();
+});
+
+ipcMain.handle('local-ai:download', async (event, opts?: { gpuMode?: 'auto' | 'cpu' }) => {
+  return await LocalAiDownloader.downloadAll(opts?.gpuMode || 'auto', (progress) => {
+    if (!event.sender.isDestroyed()) {
+      event.sender.send('local-ai:download-progress', progress);
+    }
+  });
+});
+
+ipcMain.handle('local-ai:cancel-download', async () => {
+  return LocalAiDownloader.cancel();
+});
+
+ipcMain.handle('local-ai:uninstall', async () => {
+  LocalAiRuntime.stop();
+  return LocalAiDownloader.uninstall();
+});
+
+ipcMain.handle('local-ai:generate', async (event, req: LocalAiGenerateRequest) => {
+  return await LocalAiRuntime.generate(req, (chunk) => {
+    if (!event.sender.isDestroyed()) {
+      event.sender.send('local-ai:stream-chunk', chunk);
+    }
+  });
+});
+
+ipcMain.handle('local-ai:cancel-generate', async (_event, requestId?: string) => {
+  return LocalAiRuntime.cancelGenerate(requestId);
+});
+
+ipcMain.handle('local-ai:unload', async () => {
+  LocalAiRuntime.stop();
+  return true;
+});
+
+ipcMain.handle(
+  'local-ai:test',
+  async (
+    _event,
+    opts?: {
+      cpuProfile?: 'eco' | 'balanced' | 'max';
+      gpuMode?: 'auto' | 'cpu';
+      contextSize?: 2048 | 4096;
+    }
+  ) => {
+    return await LocalAiRuntime.generate({
+      requestId: `test-${Date.now()}`,
+      task: 'quick_test',
+      options: {
+        autoUnloadMinutes: 5,
+        cpuProfile: opts?.cpuProfile,
+        gpuMode: opts?.gpuMode,
+        contextSize: opts?.contextSize,
+      },
+    });
+  }
+);
+
 // Interactive Notifications & Dynamic Badge
 ipcMain.handle('notifications:show', async (_event, payload: { title: string; body: string; emailId?: string }) => {
   if (Notification.isSupported()) {
@@ -4270,9 +4335,13 @@ if (!gotTheLock) {
 
 app.on('before-quit', () => {
   isQuitting = true;
+  LocalAiDownloader.cancel();
+  LocalAiRuntime.stop();
 });
 
 app.on('will-quit', () => {
+  LocalAiDownloader.cancel();
+  LocalAiRuntime.stop();
   globalShortcut.unregisterAll();
   MailStore.get().close();
   if (systemTray && !systemTray.isDestroyed()) {

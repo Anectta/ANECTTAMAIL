@@ -757,6 +757,95 @@ export interface ElectronAPI {
   }>;
   getPathForFile?: (file: File) => string;
   readClipboardImage?: () => Promise<string | null>;
+
+  // ---- IA Local Offline (Qwen 3 1.7B) ----
+  localAiStatus?: () => Promise<LocalAiStatus>;
+  localAiDownload?: (opts?: { gpuMode?: 'auto' | 'cpu' }) => Promise<{ success: boolean; error?: string; cancelled?: boolean }>;
+  localAiCancelDownload?: () => Promise<boolean>;
+  localAiUninstall?: () => Promise<{ success: boolean; error?: string }>;
+  localAiGenerate?: (req: LocalAiGenerateRequest) => Promise<LocalAiGenerateResponse>;
+  localAiCancelGenerate?: (requestId?: string) => Promise<boolean>;
+  localAiUnload?: () => Promise<boolean>;
+  localAiTest?: (opts?: {
+    cpuProfile?: 'eco' | 'balanced' | 'max';
+    gpuMode?: 'auto' | 'cpu';
+    contextSize?: 2048 | 4096;
+  }) => Promise<LocalAiGenerateResponse>;
+  onLocalAiDownloadProgress?: (cb: (progress: LocalAiDownloadProgress) => void) => () => void;
+  onLocalAiStreamChunk?: (cb: (chunk: LocalAiStreamChunk) => void) => () => void;
+}
+
+export interface LocalAiHardwareInfo {
+  totalRamGb: number;
+  freeRamGb: number;
+  cpuCores: number;
+  freeDiskGb: number;
+  storageDir: string;
+  recommended: boolean;
+  warning?: string;
+  defaultContextSize: 2048 | 4096;
+}
+
+export interface LocalAiStatus {
+  installed: boolean;
+  runtimeInstalled: boolean;
+  modelInstalled: boolean;
+  running: boolean;
+  downloading: boolean;
+  activeBackend?: 'vulkan' | 'cpu';
+  modelName: string;
+  installedSizeBytes: number;
+  hardware: LocalAiHardwareInfo;
+  lastError?: string;
+}
+
+export interface LocalAiDownloadProgress {
+  stage: 'runtime' | 'model' | 'extracting' | 'verifying' | 'done' | 'error' | 'cancelled';
+  downloadedBytes: number;
+  totalBytes: number;
+  percent: number;
+  speedBytesPerSec?: number;
+  message: string;
+}
+
+export type LocalAiTaskType =
+  | 'compose_draft'
+  | 'compose_rewrite'
+  | 'translate'
+  | 'summarize_thread'
+  | 'quick_test';
+
+export interface LocalAiGenerateRequest {
+  requestId: string;
+  task: LocalAiTaskType;
+  prompt?: string;
+  content?: string;
+  subject?: string;
+  rewriteMode?: 'grammar' | 'formal' | 'friendly' | 'concise';
+  targetLang?: string;
+  tone?: 'corporate' | 'formal' | 'concise' | 'friendly';
+  length?: 'short' | 'medium' | 'detailed';
+  options?: {
+    autoUnloadMinutes?: number;
+    cpuProfile?: 'eco' | 'balanced' | 'max';
+    gpuMode?: 'auto' | 'cpu';
+    contextSize?: 2048 | 4096;
+  };
+}
+
+export interface LocalAiGenerateResponse {
+  success: boolean;
+  text?: string;
+  error?: string;
+  durationMs?: number;
+  backend?: 'vulkan' | 'cpu';
+  cancelled?: boolean;
+}
+
+export interface LocalAiStreamChunk {
+  requestId: string;
+  delta: string;
+  done?: boolean;
 }
 
 export interface NetSyncPublicConfig {

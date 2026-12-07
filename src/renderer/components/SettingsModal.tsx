@@ -35,6 +35,7 @@ import {
   Pencil,
   Archive,
   Send,
+  Cpu,
 } from 'lucide-react';
 import {
   isArchiveAccount,
@@ -42,7 +43,7 @@ import {
   convertAccountToArchive,
 } from '../utils/accountProtocolUtils';
 import { EmailItem } from '@/types/email';
-import { AccountSettings, AppSettings, EmailSignature } from '@/types/settings';
+import { AccountSettings, AppSettings, DEFAULT_SETTINGS, EmailSignature } from '@/types/settings';
 import type { SendUsageInfo } from '../utils/sendLimits';
 import { OUTGOING_ANIMATIONS, normalizeOutgoingAnimation } from '../services/stationeryCompiler';
 import { QuickRepliesService, QuickSnippetItem } from '../services/quickRepliesService';
@@ -64,6 +65,7 @@ import { StorageSettingsPanel } from './StorageSettingsPanel';
 import { VersionSettingsPanel } from './VersionSettingsPanel';
 import { NetworkSyncPanel } from './NetworkSyncPanel';
 import { ProxySettingsPanel } from './ProxySettingsPanel';
+import { LocalAiSettingsPanel } from './LocalAiSettingsPanel';
 import logoImg from '../assets/logo.png';
 import { BrandWordmark } from './BrandLogo';
 
@@ -83,6 +85,7 @@ type SettingsTabId =
   | 'version'
   | 'proxy'
   | 'motivational'
+  | 'localAi'
   | 'network';
 
 function normalizeInitialTab(
@@ -481,6 +484,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     isActive: activeTab === 'apps',
                     activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
                     onClick: () => setActiveTab('apps'),
+                  },
+                  {
+                    key: 'localAi',
+                    label: 'IA Local (Offline)',
+                    icon: <Cpu className="w-4 h-4" />,
+                    isActive: activeTab === 'localAi',
+                    activeClass: 'bg-brand-600/20 text-brand-400 font-semibold border border-brand-500/30',
+                    onClick: () => setActiveTab('localAi'),
                   },
                 ],
               },
@@ -2153,6 +2164,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 }
                 onChangeApps={(nextApps) =>
                   setFormData({ ...formData, apps: nextApps })
+                }
+              />
+            )}
+
+            {/* ================= TAB: IA LOCAL (OFFLINE) ================= */}
+            {activeTab === 'localAi' && (
+              <LocalAiSettingsPanel
+                localAi={formData.localAi || DEFAULT_SETTINGS.localAi!}
+                onChangeLocalAi={(nextLocalAi) =>
+                  setFormData({ ...formData, localAi: nextLocalAi })
                 }
               />
             )}

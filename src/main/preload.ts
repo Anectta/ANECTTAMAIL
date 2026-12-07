@@ -350,6 +350,26 @@ const electronAPI = {
     return () => ipcRenderer.removeListener('app:prepare-close', listener);
   },
   confirmAppClose: () => ipcRenderer.send('app:confirm-close'),
+
+  // ---- IA Local Offline (Qwen 3 1.7B) ----
+  localAiStatus: () => ipcRenderer.invoke('local-ai:status'),
+  localAiDownload: (opts?: { gpuMode?: 'auto' | 'cpu' }) => ipcRenderer.invoke('local-ai:download', opts),
+  localAiCancelDownload: () => ipcRenderer.invoke('local-ai:cancel-download'),
+  localAiUninstall: () => ipcRenderer.invoke('local-ai:uninstall'),
+  localAiGenerate: (req: any) => ipcRenderer.invoke('local-ai:generate', req),
+  localAiCancelGenerate: (requestId?: string) => ipcRenderer.invoke('local-ai:cancel-generate', requestId),
+  localAiUnload: () => ipcRenderer.invoke('local-ai:unload'),
+  localAiTest: (opts?: any) => ipcRenderer.invoke('local-ai:test', opts),
+  onLocalAiDownloadProgress: (callback: (progress: any) => void) => {
+    const listener = (_event: any, progress: any) => callback(progress);
+    ipcRenderer.on('local-ai:download-progress', listener);
+    return () => ipcRenderer.removeListener('local-ai:download-progress', listener);
+  },
+  onLocalAiStreamChunk: (callback: (chunk: any) => void) => {
+    const listener = (_event: any, chunk: any) => callback(chunk);
+    ipcRenderer.on('local-ai:stream-chunk', listener);
+    return () => ipcRenderer.removeListener('local-ai:stream-chunk', listener);
+  },
 };
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI);

@@ -42,8 +42,10 @@ import {
   Hourglass,
   Lightbulb,
   Folder,
+  Cpu,
 } from 'lucide-react';
 import { CustomFolder, EmailItem, MailFolder, TaskItem } from '@/types/email';
+import type { LocalAiSettings } from '@/types/settings';
 import { SenderAvatar } from './SenderAvatar';
 import { AssistantCard, AssistantChip, readAssistantCollapsed, saveAssistantCollapsed } from './AssistantCard';
 import { AstroReplySuggestion, astroReplyStatus, useAstroDecision } from './AstroReplySuggestion';
@@ -288,6 +290,7 @@ interface EmailViewProps {
   onGtdCreateNextAction?: (email: EmailItem) => void;
   onGtdDelegate?: (email: EmailItem, delegatedTo: string, businessDays: number, openForward: boolean) => void;
   onGtdSaveSomeday?: (email: EmailItem) => void;
+  localAiSettings?: LocalAiSettings;
 }
 
 export const EmailView: React.FC<EmailViewProps> = ({
@@ -354,11 +357,52 @@ export const EmailView: React.FC<EmailViewProps> = ({
   onGtdCreateNextAction,
   onGtdDelegate,
   onGtdSaveSomeday,
+  localAiSettings,
 }) => {
   const [gtdDelegateOpen, setGtdDelegateOpen] = useState(false);
   const [gtdDelegateTo, setGtdDelegateTo] = useState('');
   const [gtdDelegateDays, setGtdDelegateDays] = useState(3);
   const [gtdDelegateForward, setGtdDelegateForward] = useState(true);
+  const [localAiInstalled, setLocalAiInstalled] = useState(false);
+  const [aiSummaryState, setAiSummaryState] = useState<{
+    emailId: string;
+    loading: boolean;
+    text: string;
+    error?: string;
+    backend?: string;
+  } | null>(null);
+  const aiSummaryRequestIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!localAiSettings?.enabled) {
+      setLocalAiInstalled(false);
+      return;
+    }
+    let cancelled = false;
+    window.electronAPI?.localAiStatus?.().then((st) => {
+      if (!cancelled) setLocalAiInstalled(Boolean(st?.installed));
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [localAiSettings?.enabled]);
+
+  useEffect(() => {
+    const off = window.electronAPI?.onLocalAiStreamChunk?.((chunk) => {
+      if (!chunk || chunk.requestId !== aiSummaryRequestIdRef.current) return;
+      if (chunk.delta) {
+        setAiSummaryState((prev) => (prev ? { ...prev, text: prev.text + chunk.delta } : prev));
+      }
+    });
+    return () => off?.();
+  }, []);
+
+  const canUseQwenSummary = Boolean(
+    localAiInstalled && localAiSettings?.enabled && (localAiSettings?.useInEmailView ?? true)
+  );
+  const canUseQwenTranslation = Boolean(
+    localAiInstalled && localAiSettings?.enabled && (localAiSettings?.useOfflineTranslation ?? true)
+  );
   // Só no modo de desenvolvimento (some da versão instalável): simula um erro para testar a proteção
   if ((import.meta as any).env?.DEV && email && (window as any).__simularErroLeitura === email.id) {
     throw new Error('Erro simulado na leitura (teste da proteção)');
@@ -498,19 +542,64 @@ export const EmailView: React.FC<EmailViewProps> = ({
     body?: string;
     detectedLang?: string;
     targetLang: string;
+    provider?: string;
     error?: string;
   } | null>(null);
 
+  const handleSummarizeWithLocalAi = async () => {
+    if (!email || !window.electronAPI?.localAiGenerate || !canUseQwenSummary) return;
+    const msgs = threadMessages && threadMessages.length > 1 ? threadMessages : [email];
+    const joined = msgs
+      .map((m, i) => {
+        const txt =
+          (m.body || '').trim() ||
+          (m.bodyHtml
+            ? m.bodyHtml.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+            : m.snippet || '');
+        return `[Mensagem ${i + 1} - ${m.sender || m.senderEmail} em ${m.timestamp || ''}]\n${txt}`;
+      })
+      .join('\n\n---\n\n');
+
+    const requestId = `sum-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    aiSummaryRequestIdRef.current = requestId;
+    setAiSummaryState({ emailId: email.id, loading: true, text: '' });
+    try {
+      const res = await window.electronAPI.localAiGenerate({
+        requestId,
+        task: 'summarize_thread',
+        subject: email.subject,
+        content: joined,
+        options: {
+          autoUnloadMinutes: localAiSettings?.autoUnloadMinutes,
+          cpuProfile: localAiSettings?.cpuProfile,
+          gpuMode: localAiSettings?.gpuMode,
+          contextSize: localAiSettings?.contextSize,
+        },
+      });
+      if (res.success && res.text) {
+        setAiSummaryState({
+          emailId: email.id,
+          loading: false,
+          text: res.text,
+          backend: res.backend,
+        });
+      } else if (res.cancelled) {
+        setAiSummaryState(null);
+      } else {
+        setAiSummaryState({
+          emailId: email.id,
+          loading: false,
+          text: '',
+          error: res.error || 'Falha ao resumir com IA Local.',
+        });
+      }
+    } finally {
+      aiSummaryRequestIdRef.current = null;
+    }
+  };
+
   const handleTranslateEmail = async (langOverride?: string) => {
     if (!email) return;
-    if (!window.electronAPI?.translateEmailText) {
-      setTranslationResult({
-        emailId: email.id,
-        targetLang: langOverride || translateTargetLang,
-        error: 'Tradução instantânea disponível apenas no aplicativo desktop.',
-      });
-      return;
-    }
     const targetLang = langOverride || translateTargetLang;
     const rawBody =
       (email.body || '').trim() ||
@@ -524,6 +613,47 @@ export const EmailView: React.FC<EmailViewProps> = ({
     setIsTranslating(true);
     setShowTranslatedText(true);
     try {
+      if (canUseQwenTranslation && window.electronAPI?.localAiGenerate) {
+        const res = await window.electronAPI.localAiGenerate({
+          requestId: `tr-${Date.now()}`,
+          task: 'translate',
+          targetLang,
+          content: combined,
+          options: {
+            autoUnloadMinutes: localAiSettings?.autoUnloadMinutes,
+            cpuProfile: localAiSettings?.cpuProfile,
+            gpuMode: localAiSettings?.gpuMode,
+            contextSize: localAiSettings?.contextSize,
+          },
+        });
+        if (res.success && res.text) {
+          let translatedSubject: string | undefined;
+          let translatedBody = res.text;
+          const markerIdx = res.text.indexOf('[[BODY]]');
+          if (markerIdx !== -1) {
+            translatedSubject = res.text.slice(0, markerIdx).replace('[[SUBJECT]]', '').trim();
+            translatedBody = res.text.slice(markerIdx + 8).trim();
+          }
+          setTranslationResult({
+            emailId: email.id,
+            subject: translatedSubject,
+            body: translatedBody,
+            targetLang,
+            provider: 'Qwen 3 Offline (100% local)',
+          });
+          return;
+        }
+      }
+
+      if (!window.electronAPI?.translateEmailText) {
+        setTranslationResult({
+          emailId: email.id,
+          targetLang,
+          error: 'Tradução instantânea disponível apenas no aplicativo desktop.',
+        });
+        return;
+      }
+
       const res = await window.electronAPI.translateEmailText({
         text: combined,
         targetLang,
@@ -1319,7 +1449,11 @@ export const EmailView: React.FC<EmailViewProps> = ({
             disabled={isTranslating}
             onClick={() => void handleTranslateEmail()}
             {...actionTile('sky', translationResult?.emailId === email.id && !translationResult.error)}
-            title="Traduzir e-mail instantaneamente"
+            title={
+              canUseQwenTranslation
+                ? 'Traduzir 100% offline com Qwen 3'
+                : 'Traduzir e-mail instantaneamente'
+            }
             aria-label="Traduzir"
           >
             {isTranslating ? (
@@ -1329,6 +1463,24 @@ export const EmailView: React.FC<EmailViewProps> = ({
             )}
             <span className="action-tile-label">Traduzir</span>
           </button>
+
+          {canUseQwenSummary && (
+            <button
+              type="button"
+              disabled={aiSummaryState?.loading && aiSummaryState.emailId === email.id}
+              onClick={() => void handleSummarizeWithLocalAi()}
+              {...actionTile('indigo', aiSummaryState?.emailId === email.id && !aiSummaryState.error)}
+              title="Resumir e-mail / conversa localmente com Qwen 3 (100% offline)"
+              aria-label="Resumir IA"
+            >
+              {aiSummaryState?.loading && aiSummaryState.emailId === email.id ? (
+                <Loader2 className={`${ACTION_ICON} animate-spin`} />
+              ) : (
+                <Cpu className={ACTION_ICON} />
+              )}
+              <span className="action-tile-label">Resumir</span>
+            </button>
+          )}
 
           {/* Contato: salva o remetente nos Contatos (destacado quando ele já está salvo) */}
           {email.senderEmail && onAddContact && (
@@ -2252,6 +2404,53 @@ export const EmailView: React.FC<EmailViewProps> = ({
             );
           })()}
 
+          {/* Cartão de Resumo Executivo da IA Local (Qwen 3 1.7B — independente do Astro) */}
+          {aiSummaryState?.emailId === email.id && (
+            <div className="p-3.5 rounded-lg bg-indigo-500/10 border border-indigo-500/35 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-indigo-200">
+                  <Cpu className="w-4 h-4 text-indigo-400 shrink-0" />
+                  <span>
+                    Resumo IA Local (Qwen 3 · 100% offline
+                    {aiSummaryState.backend ? ` · ${aiSummaryState.backend.toUpperCase()}` : ''})
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {aiSummaryState.loading && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (aiSummaryRequestIdRef.current) {
+                          void window.electronAPI?.localAiCancelGenerate?.(aiSummaryRequestIdRef.current);
+                        }
+                      }}
+                      className="text-[11px] font-semibold text-rose-300 hover:text-rose-200"
+                    >
+                      Cancelar
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setAiSummaryState(null)}
+                    className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                    title="Fechar resumo"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+              {aiSummaryState.error ? (
+                <p className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-2.5 py-1.5">
+                  {aiSummaryState.error}
+                </p>
+              ) : (
+                <div className="rounded-lg bg-slate-950/85 border border-indigo-500/25 p-3 text-xs text-slate-100 whitespace-pre-wrap leading-relaxed">
+                  {aiSummaryState.text || 'Analisando conteúdo localmente...'}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Banner de Tradução Instantânea */}
           {translationResult?.emailId === email.id && (
             <div className="p-3 rounded-lg bg-sky-500/10 border border-sky-500/30 space-y-2.5">
@@ -2259,10 +2458,10 @@ export const EmailView: React.FC<EmailViewProps> = ({
                 <div className="flex items-center gap-2 text-xs text-sky-200">
                   <Languages className="w-4 h-4 text-sky-400 shrink-0" />
                   <span className="font-semibold">
-                    Tradução Instantânea
+                    {translationResult.provider ? `Tradução Offline (${translationResult.provider})` : 'Tradução Instantânea'}
                     {translationResult.detectedLang
                       ? ` (${translationResult.detectedLang.toUpperCase()} → ${translationResult.targetLang.toUpperCase()})`
-                      : ''}
+                      : ` → ${translationResult.targetLang.toUpperCase()}`}
                   </span>
                 </div>
 

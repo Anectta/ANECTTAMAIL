@@ -64,6 +64,21 @@ export interface AISettings {
   language: string;
 }
 
+export interface LocalAiSettings {
+  enabled: boolean;
+  useInCompose: boolean;
+  useInEmailView: boolean;
+  useOfflineTranslation: boolean;
+  useInGtd: boolean;
+  useInDashboard: boolean;
+  defaultTone: 'corporate' | 'formal' | 'concise' | 'friendly';
+  defaultLength: 'short' | 'medium' | 'detailed';
+  autoUnloadMinutes: 0 | 2 | 5 | 10;
+  cpuProfile: 'eco' | 'balanced' | 'max';
+  gpuMode: 'auto' | 'cpu';
+  contextSize: 2048 | 4096;
+}
+
 export interface AppearanceSettings {
   theme: 'dark' | 'light' | 'system';
   ribbonStyle: 'full' | 'compact' | 'minimal';
@@ -352,6 +367,7 @@ export interface AppSettings {
   spellcheck?: SpellcheckSettings;
   backup?: BackupSettings;
   proxy?: ProxySettings;
+  localAi?: LocalAiSettings;
 }
 
 export interface SendingSettings {
@@ -493,5 +509,19 @@ export const DEFAULT_SETTINGS: AppSettings = {
     keepLastCount: 3,
   },
   proxy: DEFAULT_PROXY_SETTINGS,
+  localAi: {
+    enabled: false,
+    useInCompose: true,
+    useInEmailView: true,
+    useOfflineTranslation: true,
+    useInGtd: true,
+    useInDashboard: true,
+    defaultTone: 'corporate',
+    defaultLength: 'short',
+    autoUnloadMinutes: 5,
+    cpuProfile: 'balanced',
+    gpuMode: 'auto',
+    contextSize: 4096,
+  },
   isPremium: false,
 };

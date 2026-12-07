@@ -918,7 +918,7 @@ export const App: React.FC = () => {
   const [isComposeOpen, setIsComposeOpen] = useState(false);
   const [composeAccountId, setComposeAccountId] = useState<string | undefined>(undefined);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [settingsInitialTab, setSettingsInitialTab] = useState<'account' | 'appearance' | 'security'>('account');
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'account' | 'appearance' | 'security' | 'localAi'>('account');
   const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
   const [rules, setRules] = useState<MailRule[]>(() => loadMailRules());
   const [isAnimationPreviewOpen, setIsAnimationPreviewOpen] = useState(false);
@@ -6941,6 +6941,7 @@ export const App: React.FC = () => {
                   onGtdCreateNextAction={handleGtdCreateNextAction}
                   onGtdDelegate={handleGtdDelegate}
                   onGtdSaveSomeday={handleGtdSaveSomeday}
+                  localAiSettings={settings.localAi}
                   onComposeNewEmail={() => {
                     const defaultAcc =
                       settings.accounts?.find((a) => a.isDefault) ||
@@ -7334,6 +7335,7 @@ export const App: React.FC = () => {
             spellCheckEnabled={(settings.spellcheck?.enabled ?? true) && (settings.spellcheck?.checkEmailCompose ?? true)}
             outgoingAnimation={normalizeOutgoingAnimation(settings.sending?.outgoingAnimation)}
             confirmations={settings.notifications?.confirmations}
+            localAiSettings={settings.localAi}
           />
         </Suspense>
       )}
