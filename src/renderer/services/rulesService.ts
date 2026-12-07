@@ -1,4 +1,4 @@
-import { EmailItem, MailFolder, PriorityLevel } from '../types/email';
+import { CustomFolder, EmailItem, MailFolder, PriorityLevel } from '../types/email';
 
 export type RuleConditionField =
   | 'sender'
@@ -52,6 +52,22 @@ export interface MailRule {
 
 const RULES_STORAGE_KEY = 'anectta_mail_rules_v1';
 
+const STANDARD_FOLDERS = new Set<string>([
+  'inbox',
+  'archive',
+  'junk',
+  'trash',
+  'sent',
+  'drafts',
+  'outbox',
+  'snooze',
+  'favorites',
+  'tasks',
+  'reading_list',
+  'important',
+  'search_folders',
+]);
+
 export function loadMailRules(): MailRule[] {
   try {
     const raw = localStorage.getItem(RULES_STORAGE_KEY);
@@ -69,31 +85,98 @@ export function saveMailRules(rules: MailRule[]): void {
   } catch {}
 }
 
+function foldText(value: string): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function stripHtmlForRuleMatch(html?: string): string {
+  if (!html) return '';
+  return String(html)
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<\/?[a-z][a-z0-9:-]*(?:\s+[^>]*)?\/?>/gi, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function getEmailSizeKb(email: EmailItem): number {
   const bodyBytes = (email.body || '').length + (email.bodyHtml || '').length;
   const attBytes = (email.attachments || []).reduce((sum, a) => sum + (a.size || 0), 0);
   return Math.max(1, Math.round((bodyBytes + attBytes) / 1024));
 }
 
-function getFieldText(email: EmailItem, field: RuleConditionField): string {
+function getFieldCandidates(
+  email: EmailItem,
+  field: RuleConditionField,
+  customFolders?: CustomFolder[]
+): string[] {
   switch (field) {
-    case 'sender':
-      return `${email.sender || ''} ${email.senderEmail || ''}`.toLowerCase().trim();
+    case 'sender': {
+      const s = foldText(email.sender || '');
+      const e = foldText(email.senderEmail || '');
+      const combined = foldText(`${email.sender || ''} ${email.senderEmail || ''}`);
+      return [s, e, combined].filter(Boolean);
+    }
     case 'subject':
-      return (email.subject || '').toLowerCase();
-    case 'body':
-      return `${email.snippet || ''} ${email.body || ''}`.toLowerCase();
-    case 'recipient':
-      return (email.recipient || '').toLowerCase();
-    case 'folder':
-      return (email.folder || '').toLowerCase();
+      return [foldText(email.subject || '')];
+    case 'body': {
+      const plain = foldText(`${email.snippet || ''} ${email.body || ''}`);
+      const fromHtml = email.bodyHtml ? foldText(stripHtmlForRuleMatch(email.bodyHtml)) : '';
+      const combined = foldText(`${plain} ${fromHtml}`);
+      return [plain, fromHtml, combined].filter(Boolean);
+    }
+    case 'recipient': {
+      const rec = foldText(email.recipient || '');
+      return rec ? [rec] : [''];
+    }
+    case 'folder': {
+      const fid = foldText(String(email.folder || ''));
+      const out = [fid];
+      if (customFolders && customFolders.length > 0) {
+        const cf = customFolders.find((f) => f.id === email.folder);
+        if (cf?.name) out.push(foldText(cf.name));
+      }
+      return out.filter(Boolean);
+    }
     case 'any':
-    default:
-      return `${email.sender || ''} ${email.senderEmail || ''} ${email.recipient || ''} ${email.subject || ''} ${email.snippet || ''} ${email.body || ''}`.toLowerCase();
+    default: {
+      const fromHtml = email.bodyHtml ? stripHtmlForRuleMatch(email.bodyHtml) : '';
+      const full = foldText(
+        `${email.sender || ''} ${email.senderEmail || ''} ${email.recipient || ''} ${email.subject || ''} ${email.snippet || ''} ${email.body || ''} ${fromHtml}`
+      );
+      return [full];
+    }
   }
 }
 
-function matchesCondition(email: EmailItem, condition: RuleCondition): boolean {
+function matchCandidate(hay: string, needle: string, operator: RuleConditionOperator): boolean {
+  switch (operator) {
+    case 'contains':
+      return hay.includes(needle);
+    case 'not_contains':
+      return !hay.includes(needle);
+    case 'equals':
+      return hay === needle;
+    case 'starts_with':
+      return hay.startsWith(needle);
+    case 'ends_with':
+      return hay.endsWith(needle);
+    default:
+      return false;
+  }
+}
+
+function matchesCondition(
+  email: EmailItem,
+  condition: RuleCondition,
+  customFolders?: CustomFolder[]
+): boolean {
   if (condition.field === 'has_attachment') {
     const hasAtt = Boolean(email.hasAttachment || (email.attachments && email.attachments.length > 0));
     return condition.operator === 'is_false' ? !hasAtt : hasAtt;
@@ -107,27 +190,51 @@ function matchesCondition(email: EmailItem, condition: RuleCondition): boolean {
     return sizeKb > thresholdKb;
   }
 
-  const needle = (condition.value || '').toLowerCase().trim();
+  const needle = foldText(condition.value || '');
   if (!needle) return false;
-  const hay = getFieldText(email, condition.field);
-
-  switch (condition.operator) {
-    case 'contains':
-      return hay.includes(needle);
-    case 'not_contains':
-      return !hay.includes(needle);
-    case 'equals':
-      return hay === needle || (condition.field === 'sender' && (email.senderEmail || '').toLowerCase().trim() === needle);
-    case 'starts_with':
-      return hay.startsWith(needle);
-    case 'ends_with':
-      return hay.endsWith(needle);
-    default:
-      return false;
+  const candidates = getFieldCandidates(email, condition.field, customFolders);
+  if (candidates.length === 0) {
+    return condition.operator === 'not_contains';
   }
+
+  if (condition.operator === 'not_contains') {
+    return candidates.every((hay) => !hay.includes(needle));
+  }
+
+  return candidates.some((hay) => matchCandidate(hay, needle, condition.operator));
 }
 
-export function matchesRule(email: EmailItem, rule: MailRule): boolean {
+/**
+ * Resolve a pasta destino com segurança em ambientes multi-conta:
+ * pastas personalizadas só são usadas quando pertencem à conta do e-mail ou possuem equivalente homônimo nela.
+ */
+export function resolveTargetFolderForEmail(
+  folderId: MailFolder | undefined,
+  email: EmailItem,
+  customFolders?: CustomFolder[]
+): MailFolder | null {
+  if (!folderId) return null;
+  if (STANDARD_FOLDERS.has(String(folderId))) return folderId;
+  if (!customFolders || customFolders.length === 0) return folderId;
+
+  const targetCustom = customFolders.find((f) => f.id === folderId);
+  if (!targetCustom) return folderId;
+  if (!email.accountId || targetCustom.accountId === email.accountId) {
+    return targetCustom.id;
+  }
+
+  const targetNameFold = foldText(targetCustom.name);
+  const matchingOnEmailAccount = customFolders.find(
+    (f) => f.accountId === email.accountId && foldText(f.name) === targetNameFold
+  );
+  return matchingOnEmailAccount ? matchingOnEmailAccount.id : null;
+}
+
+export function matchesRule(
+  email: EmailItem,
+  rule: MailRule,
+  customFolders?: CustomFolder[]
+): boolean {
   if (!rule.enabled) return false;
   if (rule.accountId && email.accountId && rule.accountId !== email.accountId) {
     return false;
@@ -138,25 +245,44 @@ export function matchesRule(email: EmailItem, rule: MailRule): boolean {
   if (validConditions.length === 0) return false;
 
   if (rule.matchMode === 'any') {
-    return validConditions.some((c) => matchesCondition(email, c));
+    return validConditions.some((c) => matchesCondition(email, c, customFolders));
   }
-  return validConditions.every((c) => matchesCondition(email, c));
+  return validConditions.every((c) => matchesCondition(email, c, customFolders));
 }
 
 export function evaluateRulesForEmail(
   email: EmailItem,
-  rules: MailRule[]
-): { email: EmailItem; matched: boolean } {
+  rules: MailRule[],
+  customFolders?: CustomFolder[]
+): { email: EmailItem; matched: boolean; copies: EmailItem[] } {
   let updated = email;
   let matchedAny = false;
+  const copyFolders = new Set<MailFolder>();
 
   for (const rule of rules) {
-    if (!matchesRule(updated, rule)) continue;
+    if (!matchesRule(updated, rule, customFolders)) continue;
     matchedAny = true;
 
     const next: EmailItem = { ...updated };
     if (rule.actions.moveToFolder) {
-      next.folder = rule.actions.moveToFolder;
+      const resolvedMove = resolveTargetFolderForEmail(
+        rule.actions.moveToFolder,
+        updated,
+        customFolders
+      );
+      if (resolvedMove) {
+        next.folder = resolvedMove;
+      }
+    }
+    if (rule.actions.copyToFolder) {
+      const resolvedCopy = resolveTargetFolderForEmail(
+        rule.actions.copyToFolder,
+        updated,
+        customFolders
+      );
+      if (resolvedCopy) {
+        copyFolders.add(resolvedCopy);
+      }
     }
     if (rule.actions.markAsRead) {
       next.isRead = true;
@@ -180,13 +306,25 @@ export function evaluateRulesForEmail(
     }
   }
 
-  return { email: updated, matched: matchedAny };
+  const copies: EmailItem[] = [];
+  for (const targetFolder of copyFolders) {
+    if (targetFolder === updated.folder) continue;
+    const { imapLocation: _loc, ...rest } = updated;
+    copies.push({
+      ...rest,
+      id: `${updated.id}-copy-${targetFolder}`,
+      folder: targetFolder,
+    });
+  }
+
+  return { email: updated, matched: matchedAny, copies };
 }
 
 export function applyRulesToEmails(
   emails: EmailItem[],
   rules: MailRule[],
-  onlyIds?: Set<string>
+  onlyIds?: Set<string>,
+  customFolders?: CustomFolder[]
 ): { emails: EmailItem[]; affectedCount: number } {
   if (!rules || rules.length === 0) {
     return { emails, affectedCount: 0 };
@@ -196,15 +334,31 @@ export function applyRulesToEmails(
     return { emails, affectedCount: 0 };
   }
 
+  const existingIds = new Set(emails.map((e) => e.id));
+  const generatedCopies: EmailItem[] = [];
   let affectedCount = 0;
-  const nextEmails = emails.map((item) => {
+
+  const evaluatedEmails = emails.map((item) => {
     if (onlyIds && !onlyIds.has(item.id)) return item;
-    const { email: evaluated, matched } = evaluateRulesForEmail(item, activeRules);
+    const { email: evaluated, matched, copies } = evaluateRulesForEmail(
+      item,
+      activeRules,
+      customFolders
+    );
     if (matched) {
       affectedCount++;
     }
+    for (const c of copies) {
+      if (!existingIds.has(c.id)) {
+        existingIds.add(c.id);
+        generatedCopies.push(c);
+      }
+    }
     return evaluated;
   });
+
+  const nextEmails =
+    generatedCopies.length > 0 ? [...evaluatedEmails, ...generatedCopies] : evaluatedEmails;
 
   return { emails: nextEmails, affectedCount };
 }

@@ -32,7 +32,7 @@ interface RulesModalProps {
   onClose: () => void;
   rules: MailRule[];
   onSaveRules: (rules: MailRule[]) => void;
-  onRunRulesNow: () => void;
+  onRunRulesNow: (rulesOverride?: MailRule[]) => void;
   customFolders: CustomFolder[];
   accounts: AccountSettings[];
   askBeforeDeleteRule?: boolean;
@@ -110,6 +110,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
   const [setCategory, setSetCategory] = useState<string>('');
   const [redirectTo, setRedirectTo] = useState('');
   const [stopProcessing, setStopProcessing] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [localAiInstalled, setLocalAiInstalled] = useState(false);
   const [aiPhrase, setAiPhrase] = useState('');
@@ -159,6 +160,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
     setSetCategory('');
     setRedirectTo('');
     setStopProcessing(false);
+    setFormError(null);
     setAiPhrase('');
     setAiParsing(false);
     setAiRuleNotice(null);
@@ -262,7 +264,14 @@ export const RulesModal: React.FC<RulesModalProps> = ({
     const validConditions = conditions.filter(
       (c) => c.field === 'has_attachment' || c.value.trim().length > 0
     );
-    if (!name.trim() || validConditions.length === 0) return;
+    if (!name.trim()) {
+      setFormError('Informe um nome para a regra.');
+      return;
+    }
+    if (validConditions.length === 0) {
+      setFormError('Adicione pelo menos uma condição válida (preencha o valor do filtro).');
+      return;
+    }
     if (
       !moveToFolder &&
       !copyToFolder &&
@@ -273,8 +282,10 @@ export const RulesModal: React.FC<RulesModalProps> = ({
       !setCategory &&
       !redirectTo.trim()
     ) {
+      setFormError('Selecione pelo menos uma ação automática (mover, copiar, marcar, prioridade ou categoria).');
       return;
     }
+    setFormError(null);
 
     const newRule: MailRule = {
       id: editingRuleId || `rule-${Date.now()}`,
@@ -309,7 +320,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
     setIsFormOpen(false);
     resetForm();
     if (runAfterSave) {
-      setTimeout(() => onRunRulesNow(), 0);
+      onRunRulesNow(nextRules);
     }
   };
 
@@ -337,6 +348,16 @@ export const RulesModal: React.FC<RulesModalProps> = ({
     }
   };
 
+  const customFolderOptionLabel = (cf: CustomFolder) => {
+    if (accounts.length <= 1) return cf.name;
+    const owner = accounts.find((a) => a.id === cf.accountId);
+    return owner ? `${cf.name} (${owner.email})` : cf.name;
+  };
+
+  const availableCustomFolders = accountId
+    ? customFolders.filter((cf) => cf.accountId === accountId)
+    : customFolders;
+
   const folderLabel = (folderId?: string) => {
     if (!folderId) return '';
     const std: Record<string, string> = {
@@ -346,7 +367,9 @@ export const RulesModal: React.FC<RulesModalProps> = ({
       trash: 'Itens Excluídos',
       sent: 'Itens Enviados',
     };
-    return std[folderId] || customFolders.find((f) => f.id === folderId)?.name || folderId;
+    if (std[folderId]) return std[folderId];
+    const cf = customFolders.find((f) => f.id === folderId);
+    return cf ? customFolderOptionLabel(cf) : folderId;
   };
 
   return (
@@ -391,7 +414,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
               {rules.some((r) => r.enabled) && (
                 <button
                   type="button"
-                  onClick={onRunRulesNow}
+                  onClick={() => onRunRulesNow()}
                   className="flex items-center space-x-1.5 px-3.5 py-2 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 rounded-lg text-xs font-semibold transition-colors"
                 >
                   <Play className="w-3.5 h-3.5" />
@@ -655,11 +678,12 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                       <option value="archive">Ignorar caixa de entrada (Arquivar)</option>
                       <option value="junk">Marcar como spam</option>
                       <option value="trash">Excluir (Lixeira)</option>
-                      {customFolders.map((cf) => (
-                        <option key={cf.id} value={cf.id}>
-                          Mover para: {cf.name}
-                        </option>
-                      ))}
+                      {customFolders.length > 0 &&
+                        availableCustomFolders.map((cf) => (
+                          <option key={cf.id} value={cf.id}>
+                            Mover para: {customFolderOptionLabel(cf)}
+                          </option>
+                        ))}
                     </select>
                   </div>
 
@@ -673,9 +697,9 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                       <option value="">Não copiar</option>
                       <option value="archive">Arquivados</option>
                       <option value="inbox">Caixa de Entrada</option>
-                      {customFolders.map((cf) => (
+                      {availableCustomFolders.map((cf) => (
                         <option key={cf.id} value={cf.id}>
-                          {cf.name}
+                          {customFolderOptionLabel(cf)}
                         </option>
                       ))}
                     </select>
@@ -765,6 +789,12 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                   </label>
                 </div>
               </div>
+
+              {formError && (
+                <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/35 text-xs text-rose-200">
+                  {formError}
+                </div>
+              )}
 
               <div className="flex justify-end space-x-2 pt-2">
                 <button

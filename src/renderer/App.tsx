@@ -915,6 +915,8 @@ export const App: React.FC = () => {
   const [settingsInitialTab, setSettingsInitialTab] = useState<'account' | 'appearance' | 'security' | 'localAi'>('account');
   const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
   const [rules, setRules] = useState<MailRule[]>(() => loadMailRules());
+  const rulesRef = useRef<MailRule[]>(rules);
+  rulesRef.current = rules;
   const [isAnimationPreviewOpen, setIsAnimationPreviewOpen] = useState(false);
 
   // O assistente de conexão de contas somente deve aparecer automaticamente no primeiro lançamento pós-instalação.
@@ -2743,15 +2745,44 @@ export const App: React.FC = () => {
               }
 
               const existingIds = new Set(prev.map((p) => p.id));
-              const newOnlyIds = new Set(
+              const newIncomingMap = new Map(
                 incomingEmails
                   .filter((m) => !existingIds.has(m.id) && m.folder === 'inbox')
-                  .map((m) => m.id)
+                  .map((m) => [m.id, m])
               );
+              const newOnlyIds = new Set(newIncomingMap.keys());
               const { emails: ruledIncoming } =
                 newOnlyIds.size > 0
-                  ? applyRulesToEmails(incomingEmails, rules, newOnlyIds)
+                  ? applyRulesToEmails(incomingEmails, rulesRef.current, newOnlyIds, customFolders)
                   : { emails: incomingEmails };
+
+              if (newOnlyIds.size > 0) {
+                const preRuleBaselines: Array<{
+                  id: string;
+                  folder: MailFolder;
+                  isRead: boolean;
+                  isStarred: boolean;
+                }> = [];
+                for (const ruledItem of ruledIncoming) {
+                  const original = newIncomingMap.get(ruledItem.id);
+                  if (!original) continue;
+                  if (
+                    ruledItem.folder !== original.folder ||
+                    Boolean(ruledItem.isRead) !== Boolean(original.isRead) ||
+                    Boolean(ruledItem.isStarred) !== Boolean(original.isStarred)
+                  ) {
+                    preRuleBaselines.push({
+                      id: original.id,
+                      folder: original.folder,
+                      isRead: Boolean(original.isRead),
+                      isStarred: Boolean(original.isStarred),
+                    });
+                  }
+                }
+                if (preRuleBaselines.length > 0) {
+                  imapServerSyncRef.current?.seedServerBaselines(preRuleBaselines);
+                }
+              }
 
               const incomingMap = new Map(ruledIncoming.map((m) => [m.id, m]));
               const realPrev = prev.filter(
@@ -2848,7 +2879,7 @@ export const App: React.FC = () => {
               );
               const { emails: ruledIncoming } =
                 newOnlyIds.size > 0
-                  ? applyRulesToEmails(taggedEmails, rules, newOnlyIds)
+                  ? applyRulesToEmails(taggedEmails, rulesRef.current, newOnlyIds, customFolders)
                   : { emails: taggedEmails };
 
               const incomingIds = new Set(ruledIncoming.map((m) => m.id));
@@ -2909,12 +2940,20 @@ export const App: React.FC = () => {
   }, [settings.accounts, currentAccount, rules]);
 
   const handleSaveRules = (nextRules: MailRule[]) => {
+    rulesRef.current = nextRules;
     setRules(nextRules);
     saveMailRules(nextRules);
     showToast('✓ Regras automáticas salvas!');
   };
 
-  const handleRunRulesNow = async () => {
+  const handleRunRulesNow = async (rulesOverride?: MailRule[]) => {
+    const effectiveRules = Array.isArray(rulesOverride) ? rulesOverride : rulesRef.current;
+    const activeRules = effectiveRules.filter((r) => r.enabled);
+    if (activeRules.length === 0) {
+      showToast('Nenhuma regra ativa cadastrada.');
+      return;
+    }
+
     const conf = {
       ...DEFAULT_CONFIRMATION_SETTINGS,
       ...(settings.notifications?.confirmations || {}),
@@ -2924,14 +2963,27 @@ export const App: React.FC = () => {
         return;
       }
     }
-    const inboxIds = new Set(emails.filter((e) => e.folder === 'inbox').map((e) => e.id));
-    if (inboxIds.size === 0) {
+
+    const currentEmails = emailsRef.current;
+    const hasExplicitFolderRule = activeRules.some((r) =>
+      (r.conditions || []).some((c) => c.field === 'folder')
+    );
+    const targetIds = new Set(
+      currentEmails
+        .filter((e) =>
+          hasExplicitFolderRule
+            ? e.folder !== 'drafts' && e.folder !== 'outbox' && e.folder !== 'trash'
+            : e.folder === 'inbox'
+        )
+        .map((e) => e.id)
+    );
+    if (targetIds.size === 0) {
       showToast('Nenhuma mensagem na Caixa de Entrada para processar.');
       return;
     }
+
     // Regras que olham o texto do e-mail precisam do conteúdo, que pode estar só no banco
-    const currentEmails = emailsRef.current;
-    const needBody = currentEmails.filter((e) => inboxIds.has(e.id) && isBodyStripped(e)).map((e) => e.id);
+    const needBody = currentEmails.filter((e) => targetIds.has(e.id) && isBodyStripped(e)).map((e) => e.id);
     const loadedBodies: Record<string, { body?: string; bodyHtml?: string }> = {};
     if (needBody.length > 0 && window.electronAPI?.storeGetBodies) {
       showToast(`Preparando ${needBody.length} mensagem(ns) para as regras...`);
@@ -2950,20 +3002,35 @@ export const App: React.FC = () => {
       hydratedById.set(e.id, h);
       return h;
     });
-    const { emails: ruled, affectedCount } = applyRulesToEmails(input, rules, inboxIds);
+    const { emails: ruled, affectedCount } = applyRulesToEmails(
+      input,
+      effectiveRules,
+      targetIds,
+      customFolders
+    );
     // Devolve à memória só os resumos (o conteúdo continua no banco)
     const nextEmails = ruled.map((r) => {
       const h = hydratedById.get(r.id);
-      if (!h) return r;
-      if (r === h) return originals.get(r.id) || r;
-      const { body: _b, bodyHtml: _h, ...rest } = r;
-      return rest as EmailItem;
+      if (!h) {
+        if (r.id.includes('-copy-') && !originals.has(r.id) && r.bodyStored) {
+          return { ...r, body: '', bodyHtml: undefined };
+        }
+        return r;
+      }
+      const orig = originals.get(r.id);
+      if (r === h) return orig || r;
+      return {
+        ...r,
+        body: orig?.body ?? '',
+        bodyHtml: orig?.bodyHtml,
+        bodyStored: orig?.bodyStored ?? r.bodyStored,
+      };
     });
     setEmails(nextEmails);
     if (affectedCount > 0) {
       showToast(`✓ Regras aplicadas em ${affectedCount} mensagem(ns)!`);
     } else {
-      showToast('Nenhuma mensagem da Caixa de Entrada correspondeu às regras ativas.');
+      showToast('Nenhuma mensagem correspondeu às regras ativas.');
     }
   };
 
@@ -4521,6 +4588,7 @@ export const App: React.FC = () => {
     };
     setRules((prev) => {
       const next = [...prev, rule];
+      rulesRef.current = next;
       saveMailRules(next);
       return next;
     });

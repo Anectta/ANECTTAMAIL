@@ -112,6 +112,24 @@ export function useImapServerSync(opts: ImapServerSyncOptions) {
     }
   }, []);
 
+  /** Registra a linha de base original do servidor antes de aplicar regras locais na chegada, para que mover/lido/estrela reflitam no IMAP. */
+  const seedServerBaselines = useCallback(
+    (entries: Array<{ id: string; folder: MailFolder; isRead: boolean; isStarred: boolean }>) => {
+      for (const entry of entries) {
+        if (!baselineFolderRef.current.has(entry.id)) {
+          baselineFolderRef.current.set(entry.id, entry.folder);
+        }
+        if (!baselineFlagsRef.current.has(entry.id)) {
+          baselineFlagsRef.current.set(entry.id, {
+            isRead: Boolean(entry.isRead),
+            isStarred: Boolean(entry.isStarred),
+          });
+        }
+      }
+    },
+    []
+  );
+
   /** Exclusão definitiva no app → exclusão no servidor (chamar ANTES de remover os e-mails). */
   const queueServerDeletes = useCallback((emailsToDelete: EmailItem[]) => {
     const imapIds = imapAccountIds();
@@ -381,5 +399,5 @@ export function useImapServerSync(opts: ImapServerSyncOptions) {
     };
   }, [flush]);
 
-  return { queueServerDeletes, acknowledgeServerFlags };
+  return { queueServerDeletes, acknowledgeServerFlags, seedServerBaselines };
 }
