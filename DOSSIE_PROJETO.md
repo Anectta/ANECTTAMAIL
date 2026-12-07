@@ -1,5 +1,5 @@
 # DOSSIÊ COMPLETO DO PROJETO — alloM@il Desktop
-> Versão atual no repositório: **v1.0.458** (pre-release) | Atualizado em: 07/12/2026
+> Versão atual no repositório: **v1.0.459** (pre-release) | Atualizado em: 07/12/2026
 
 ---
 
@@ -243,6 +243,8 @@
 | `serverFolderSync.ts` | Sincronização de pastas IMAP com o servidor. |
 | `newMailDetect.ts` | Detecção de novos e-mails para notificações. |
 | `smartDarkEmail.ts` | Modo escuro inteligente para e-mails recebidos com fundo branco. |
+| `localAiRag.ts` | Busca IA local ("Pergunte à sua Caixa"): extração de palavras-chave, ranking sobre `MiniSearch` e montagem de contexto com fontes clicáveis. |
+| `localAiRuleParser.ts` | Catálogo de pastas e parser JSON validado para o Criador de Regras por frase no `RulesModal`. |
 
 #### `src/renderer/hooks/` — Hooks React
 | Hook | Função |
@@ -362,14 +364,16 @@
 - RSVP de convites .ICS
 - Tarefas integradas com visões `Kanban` (`A Fazer`, `Em Andamento`, `Concluídas`) e `Lista`, adaptadas às variáveis de tema dos 17 skins do aplicativo
 
-### IA Local Offline (Qwen 3 1.7B — Fase 1, v1.0.456–v1.0.457)
+### IA Local Offline (Qwen 3 1.7B — Fases 1 e Busca/Regras, v1.0.456–v1.0.459)
 - Motor isolado `llama-server.exe` (`llama.cpp`, MIT) + modelo `Qwen3-1.7B-Q4_K_M.gguf` baixados sob demanda via HTTPS com retomada e validação obrigatória SHA-256 em disco local (`%APPDATA%\allomail\ai-local`, nunca em pasta UNC de rede)
 - Na `v1.0.457`, controle conservador de orçamento de contexto, limpeza de `<style>`/`<script>`/HTML residual, compactação de URLs extensas (`[link]`) e retry automático contra `exceed_context_size_error`
 - Instalador Windows mantém ~127 MB; sem uso, o processo descarrega da RAM automaticamente (padrão 5 min -> `0 MB`), com fallback automático Vulkan -> CPU
 - Isolamento em loopback (`127.0.0.1` + porta efêmera + `--api-key` aleatório) e delimitação `<email_nao_confiavel>` contra *prompt injection* (sem autonomia de envio ou exclusão)
-- Aba **IA Local (Offline)** em `Configurações` (diagnóstico de hardware, download/desinstalação, teste rápido, chaves por área, tom/tamanho padrão e opções avançadas de memória/CPU/GPU)
+- Aba **IA Local (Offline)** em `Configurações` (diagnóstico de hardware, download/desinstalação, teste rápido, chaves por área incluindo `useInSearch` e `useInRules`, tom/tamanho padrão e opções avançadas de memória/CPU/GPU)
 - **ComposeModal:** redator por intenção, correção gramatical, ajuste de tom, encurtamento e tradução offline com streaming e revisão antes de inserir
 - **EmailView:** botão `Resumir` (conversas/e-mails em 3 blocos offline com streaming, independente do Astro) e tradução 100% offline prioritária
+- **EmailList (v1.0.459):** botão `IA` ("Pergunte à sua Caixa") que combina índice `MiniSearch`, ranqueamento local e carregamento sob demanda dos corpos no banco para responder perguntas com citações clicáveis
+- **RulesModal (v1.0.459):** bloco **Montar regra por frase** que traduz frases em português para JSON validado e preenche o formulário de regra para revisão antes de salvar
 - Dashboard de produtividade com métricas
 - Dashboard comercial (CRM leve com detecção de contas comerciais)
 
@@ -405,7 +409,7 @@
 - Migração automática de pastas da instalação antiga ("Anectta MAIL" → "alloM@il")
 - Instalador NSIS one-click (encerra versão antiga antes de instalar)
 
-### Limpeza de Código, Blindagem e IA Local (v1.0.450 – v1.0.458)
+### Limpeza de Código, Blindagem e IA Local (v1.0.450 – v1.0.459)
 - **v1.0.450:** Bloco mock legado removido do `preload.ts`: `mockEmails` (8 e-mails fictícios de protótipo) e 7 funções inativas (`fetchEmails`, `sendEmail`, `archiveEmail`, `snoozeEmail`, `deleteEmail`, `markAsRead`, `simulateIncomingEmail`), além das tipagens correspondentes em `electron.d.ts`.
 - **v1.0.451:** Remoção dos ícones legados da marca antiga (`installerIcon.ico` e `uninstallerIcon.ico`).
 - **v1.0.452:** Blindagem cirúrgica do Electron e do visualizador de e-mails (`electronSecurity.ts`, `emailCssSanitizer.ts`, `main.ts`, `index.html`, `EmailView.tsx`).
@@ -415,6 +419,7 @@
 - **v1.0.456:** Fase 1 da IA Local Offline com Qwen 3 (1.7B) via `llama-server.exe` isolado (`localAi/`), download sob demanda com SHA-256, painel em Configurações e integração com streaming no `ComposeModal` e `EmailView`, com 457 testes unitários aprovados.
 - **v1.0.457:** Correção do erro `HTTP 400 exceed_context_size_error` na IA Local (limpeza de HTML/scripts/links longos, orçamento dinâmico por `contextSize` e retry automático em `localAiPrompts.ts` e `localAiRuntime.ts`).
 - **v1.0.458:** Remoção completa e definitiva do Modo GTD (decisão do usuário em 07/12/2026), mantendo intactos o Assistente Astro, a IA Local (Qwen 3) e o módulo de Tarefas (`Kanban` e `Lista` com suporte aos 17 temas), com 453 testes aprovados em 63 suítes.
+- **v1.0.459:** Busca IA "Pergunte à sua Caixa" sobre o índice `MiniSearch` com fontes clicáveis (`EmailList.tsx`, `localAiRag.ts`) e Criador de Regras por frase em português (`RulesModal.tsx`, `localAiRuleParser.ts`), além dos toggles `useInSearch` e `useInRules` em Configurações, com 460 testes aprovados em 65 suítes.
 
 ---
 
@@ -496,10 +501,10 @@
 ## 8. Pendências e Próximos Passos
 
 ### Status Atual
-- **Última versão no repositório:** v1.0.458 (publicada como pre-release/beta em 07/12/2026)
-- **Versão estável (Latest para clientes):** v1.0.449 (até promoção manual com `gh release edit v1.0.458 --prerelease=false --latest`)
+- **Última versão no repositório:** v1.0.459 (publicada como pre-release/beta em 07/12/2026)
+- **Versão estável (Latest para clientes):** v1.0.449 (até promoção manual com `gh release edit v1.0.459 --prerelease=false --latest`)
 - **Branch:** `main` (único branch ativo)
-- **Working tree:** limpo, 453 testes automatizados passando em 63 suítes
+- **Working tree:** limpo, 460 testes automatizados passando em 65 suítes
 
 ### Situação Pós-Revert
 A implementação da Intranet (v1.0.450–1.0.456) foi **completamente descartada** pois causou:
