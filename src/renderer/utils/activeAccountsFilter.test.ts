@@ -4,6 +4,7 @@ import type { AccountSettings } from '@/types/settings';
 import {
   collectEmailsForRemovedAccounts,
   filterEmailsForActiveAccounts,
+  filterSyncableAccounts,
   findRemovedAccounts,
 } from './activeAccountsFilter';
 import { computeDailyDigest } from './astroDaily';
@@ -178,5 +179,15 @@ describe('activeAccountsFilter', () => {
     expect(daily.newslettersUnread).toBe(0);
     expect(agenda.awaitingAnswer).toHaveLength(0);
     expect(agenda.needsReply.map((i) => i.email.id)).toEqual(['keep-reply']);
+  });
+
+  it('filterSyncableAccounts exclui contas Arquivo (archiveOnly) de qualquer sincronização', () => {
+    const active = mkAcc('acc-1', 'comercial@anectta.com.br');
+    const archived: AccountSettings = {
+      ...mkAcc('acc-2', 'atendimento@anectta.com.br'),
+      archiveOnly: true,
+    };
+    const syncable = filterSyncableAccounts([active, archived]);
+    expect(syncable.map((a) => a.id)).toEqual(['acc-1']);
   });
 });

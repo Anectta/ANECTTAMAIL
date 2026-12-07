@@ -31,6 +31,7 @@ const electronAPI = {
     missingOnly?: boolean;
   }) => ipcRenderer.invoke('mail:fetch-older-folder', payload),
   startImapIdle: (config: any) => ipcRenderer.invoke('mail:start-idle', { config }),
+  stopImapIdleAll: () => ipcRenderer.invoke('mail:stop-idle'),
   onNewMail: (callback: (accountKey: string) => void) => {
     const listener = (_event: any, key: string) => callback(key);
     ipcRenderer.on('mail:new-mail', listener);

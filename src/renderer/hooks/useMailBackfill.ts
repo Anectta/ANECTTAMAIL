@@ -343,6 +343,7 @@ export function useMailBackfill(opts: MailBackfillOptions) {
     try {
       for (const acc of optsRef.current.accounts) {
         if (cancelRef.current) break;
+        if (acc.archiveOnly) continue;
         if (optsRef.current.isAccountPaused?.(acc.id)) continue;
         const incoming = acc.incomingServer;
         const host = incoming?.host?.trim();

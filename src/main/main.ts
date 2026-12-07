@@ -2806,6 +2806,11 @@ ipcMain.handle('mail:start-idle', async (_event, payload: any) => {
   return { success: ImapIdleService.start(config) };
 });
 
+ipcMain.handle('mail:stop-idle', async () => {
+  ImapIdleService.stopAll();
+  return { success: true };
+});
+
 app.on('before-quit', () => ImapIdleService.stopAll());
 
 ipcMain.handle('mail:create-folder', async (_event, payload: any) => {

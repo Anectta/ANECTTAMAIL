@@ -67,3 +67,12 @@ export function collectEmailsForRemovedAccounts(
   }
   return { kept, removedEmailIds };
 }
+
+/**
+ * Retorna apenas contas elegíveis para conexão com servidor (IMAP/POP3/IDLE/Backfill).
+ * Contas marcadas como Arquivo (`archiveOnly: true`) são somente consulta offline e
+ * nunca devem sincronizar com o servidor.
+ */
+export function filterSyncableAccounts(accounts: AccountSettings[]): AccountSettings[] {
+  return (accounts || []).filter((acc) => Boolean(acc) && !acc.archiveOnly);
+}

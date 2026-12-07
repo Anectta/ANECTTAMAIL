@@ -2998,8 +2998,13 @@ export const App: React.FC = () => {
     const intervalMs = Math.max(1, minutes) * 60 * 1000;
 
     const hasCreds = () => {
-      const incoming = currentAccount.incomingServer;
-      return Boolean(incoming?.host && (incoming?.password || currentAccount.password || incoming?.username));
+      const all =
+        settings.accounts && settings.accounts.length > 0 ? settings.accounts : [currentAccount];
+      return all.some((acc) => {
+        if (acc.archiveOnly) return false;
+        const incoming = acc.incomingServer;
+        return Boolean(incoming?.host && (incoming?.password || acc.password || acc.oauthAccessToken || incoming?.username));
+      });
     };
 
     // A cada verificação: sincronização rápida (só Caixa de Entrada). A cada 15 minutos, uma
@@ -3035,9 +3040,13 @@ export const App: React.FC = () => {
     let cancelled = false;
 
     const startAll = async () => {
+      // Encerra conexões IDLE anteriores para garantir que contas arquivadas/excluídas parem na hora
+      await api.stopImapIdleAll?.().catch(() => {});
+      if (cancelled) return;
       const allAccounts =
         settings.accounts && settings.accounts.length > 0 ? settings.accounts : [currentAccount];
       for (const acc of allAccounts) {
+        if (acc.archiveOnly) continue;
         const incoming = acc.incomingServer;
         if ((incoming?.protocol || 'imap').toLowerCase() !== 'imap' || !incoming?.host) continue;
         const password = incoming.password || acc.password || '';
@@ -3078,9 +3087,19 @@ export const App: React.FC = () => {
   }, [settings.accounts, currentAccount.id, handleSyncAll]);
   // Save settings handler (salva e dispara sincronização imediata)
   const handleSaveSettings = (newSettings: AppSettings) => {
-    const removedAccounts = findRemovedAccounts(settings.accounts || [], newSettings.accounts || []);
+    const prevAccounts = settings.accounts || [];
+    const nextAccounts = newSettings.accounts || [];
+    const removedAccounts = findRemovedAccounts(prevAccounts, nextAccounts);
+    const newlyArchived = nextAccounts.some(
+      (next) => next.archiveOnly && !prevAccounts.find((p) => p.id === next.id)?.archiveOnly
+    );
     setSettings(newSettings);
     persistSettings(newSettings);
+
+    if (removedAccounts.length > 0 || newlyArchived) {
+      void window.electronAPI?.stopImapIdleAll?.().catch(() => {});
+      mailBackfill.cancel();
+    }
 
     if (removedAccounts.length > 0) {
       const removedAccIds = new Set(removedAccounts.map((a) => a.id));
@@ -3673,6 +3692,7 @@ export const App: React.FC = () => {
     const isSyncableSystemFolder = ['inbox', 'sent', 'drafts', 'trash', 'junk', 'archive'].includes(folder);
 
     if (
+      !targetAcc.archiveOnly &&
       protocol === 'imap' &&
       host &&
       (password || targetAcc.oauthAccessToken) &&
@@ -5840,8 +5860,11 @@ export const App: React.FC = () => {
   });
 
   // Download completo automático de todas as pastas (substitui "Carregar +150" / "Baixar todas")
+  // Contas marcadas como Arquivo (`archiveOnly`) nunca participam do download nem da sincronização IMAP.
   const mailBackfill = useMailBackfill({
-    accounts: settings.accounts && settings.accounts.length > 0 ? settings.accounts : [currentAccount],
+    accounts: (settings.accounts && settings.accounts.length > 0 ? settings.accounts : [currentAccount]).filter(
+      (a) => !a.archiveOnly
+    ),
     customFolders,
     emailsRef,
     setEmails,
@@ -5858,9 +5881,12 @@ export const App: React.FC = () => {
   const imapServerSync = useImapServerSync({
     emails,
     setEmails,
-    accounts: settings.accounts && settings.accounts.length > 0 ? settings.accounts : [currentAccount],
+    accounts: (settings.accounts && settings.accounts.length > 0 ? settings.accounts : [currentAccount]).filter(
+      (a) => !a.archiveOnly
+    ),
     customFolders,
     getImapConfig: async (acc) => {
+      if (acc.archiveOnly) return null;
       const incoming = acc.incomingServer;
       if ((incoming?.protocol || 'imap').toLowerCase() !== 'imap' || !incoming?.host) return null;
       const user = incoming.username || acc.email;

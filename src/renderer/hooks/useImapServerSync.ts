@@ -80,6 +80,7 @@ export function useImapServerSync(opts: ImapServerSyncOptions) {
   const imapAccountIds = useCallback((): Set<string> => {
     const ids = new Set<string>();
     for (const acc of optsRef.current.accounts) {
+      if (acc.archiveOnly) continue;
       if ((acc.incomingServer?.protocol || 'imap').toLowerCase() === 'imap') ids.add(acc.id);
     }
     return ids;
