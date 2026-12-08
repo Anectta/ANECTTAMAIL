@@ -1,5 +1,5 @@
 # DOSSIÊ COMPLETO DO PROJETO — alloM@il Desktop
-> Versão atual no repositório: **v1.0.462** (pre-release) | Atualizado em: 07/12/2026
+> Versão atual no repositório: **v1.0.465** (pre-release) | Atualizado em: 07/12/2026
 
 ---
 
@@ -223,7 +223,7 @@
 | `appLock.ts` | App Lock (bloqueio por senha/PIN). |
 | `mailHygiene.ts` | Limpeza automática e purga de e-mails antigos. |
 | `vipContacts.ts` | Contatos VIP com prioridade na caixa de entrada. |
-| `threadUtils.ts` | Agrupamento de e-mails em conversas/threads. |
+| `threadUtils.ts` | Agrupamento de e-mails em conversas/threads (RFC 5322 + fallback inteligente), escopo configurável (`all`/`folder`) via `groupEmailsIntoThreadsWithScope` e cálculo de profundidade hierárquica (`computeThreadDepths`). |
 | `astroAgenda.ts` | Lógica de agenda e pendências do Astro. |
 | `astroCleanup.ts` | Sugestões de limpeza de caixa pelo Astro. |
 | `assistantInsights.ts` | Insights rápidos do assistente (data, horário, contexto). |
@@ -304,7 +304,7 @@
 - Envio, resposta, encaminhamento, responder a todos
 - Pastas customizadas e subpastas com ordem alfabética automática
 - Caixa Unificada (todos os e-mails de todas as contas)
-- Threads/conversas (agrupamento por assunto)
+- Threads/conversas (agrupamento por cabeçalhos RFC 5322 + assunto) com árvore expansível na lista via balão duplo autoral abaixo do avatar, seleção múltipla no lugar do avatar ao passar o mouse, escopo configurável (`Todas as pastas` / `Pasta atual`), autoexpansão opcional ao clicar, inversão `Remetente <-> Assunto` e recuo hierárquico na lista e na leitura
 - Busca full-text local via MiniSearch
 - Importação de .PST (Outlook), .MBOX e .EML em background
 - Exportação para .EML
@@ -409,7 +409,7 @@
 - Migração automática de pastas da instalação antiga ("Anectta MAIL" → "alloM@il")
 - Instalador NSIS one-click (encerra versão antiga antes de instalar)
 
-### Limpeza de Código, Blindagem e IA Local (v1.0.450 – v1.0.462)
+### Limpeza de Código, Blindagem e IA Local (v1.0.450 – v1.0.465)
 - **v1.0.450:** Bloco mock legado removido do `preload.ts`: `mockEmails` (8 e-mails fictícios de protótipo) e 7 funções inativas (`fetchEmails`, `sendEmail`, `archiveEmail`, `snoozeEmail`, `deleteEmail`, `markAsRead`, `simulateIncomingEmail`), além das tipagens correspondentes em `electron.d.ts`.
 - **v1.0.451:** Remoção dos ícones legados da marca antiga (`installerIcon.ico` e `uninstallerIcon.ico`).
 - **v1.0.452:** Blindagem cirúrgica do Electron e do visualizador de e-mails (`electronSecurity.ts`, `emailCssSanitizer.ts`, `main.ts`, `index.html`, `EmailView.tsx`).
@@ -423,6 +423,9 @@
 - **v1.0.460:** Melhoria no "Pergunte à sua Caixa" (`localAiRag.ts`, `localAiPrompts.ts`, `EmailList.tsx`): priorização por recência via `getEmailTimestampMs`, suporte a buscas por termo/assunto além de perguntas específicas, decodificação de entidades HTML com recorte focado, `limit: 80` no FTS e datas formatadas em `dd/mm/aaaa HH:mm` (461 testes).
 - **v1.0.461:** Correção geral do motor de regras (`rulesService.ts`, `useImapServerSync.ts`, `RulesModal.tsx`, `App.tsx`): correção de closure desatualizada em "Salvar e executar", matching insensível a acentos e sobre `bodyHtml`, avaliação isolada de `sender`/`senderEmail`, implementação de `copyToFolder`, resolução segura de pastas em multi-conta e `seedServerBaselines` para refletir movimentações/flags no servidor IMAP (465 testes).
 - **v1.0.462:** Redesign da tela de Regras Automáticas (`RulesModal.tsx`, `rulesService.ts`, `App.tsx`): filtro por conta e busca, lista ordenada (`#1`, `#2`, ...) com Subir/Descer/Duplicar e botão rápido `Rodar`, leitor natural `QUANDO/SE/ENTÃO` com edição em 1 clique, formulário guiado em 2 passos com prévia ao vivo e sub-modal de execução seletiva por regra/pasta (466 testes em 66 suítes).
+- **v1.0.463:** Remoção dos marcadores de categoria (`Finanças` etc.) e bolinha de prioridade alta no rodapé dos cards em `EmailList.tsx` e do selo `Prioridade Alta / Normal` no cabeçalho de `EmailView.tsx`.
+- **v1.0.464:** Suavização visual exclusiva para e-mails já lidos em `EmailList.tsx` e `index.css` (fonte `font-normal` mais fina no remetente/assunto e fundo discreto/esmaecido nos 17 temas), preservando intactos os não lidos.
+- **v1.0.465:** Expansão completa do agrupamento por conversas (`threadUtils.ts`, `EmailList.tsx`, `EmailView.tsx`, `EmailReaderModal.tsx`, `App.tsx`, `index.css`): balão duplo autoral clicável abaixo do avatar para expandir/recolher sub-mensagens na lista, checkbox de seleção múltipla no lugar do avatar no hover, escopo configurável no menu `⋮` (`Todas as pastas` com Recebidas + Enviadas por padrão ou `Apenas pasta atual`), autoexpansão opcional ao clicar, alternância `Remetente <-> Assunto` e recuo hierárquico com linhas-guia na lista e no painel de leitura (469 testes em 66 suítes).
 
 ---
 
@@ -504,10 +507,10 @@
 ## 8. Pendências e Próximos Passos
 
 ### Status Atual
-- **Última versão no repositório:** v1.0.462 (publicada como pre-release/beta em 07/12/2026)
-- **Versão estável (Latest para clientes):** v1.0.449 (até promoção manual com `gh release edit v1.0.462 --prerelease=false --latest`)
+- **Última versão no repositório:** v1.0.465 (publicada como pre-release/beta em 07/12/2026)
+- **Versão estável (Latest para clientes):** v1.0.449 (até promoção manual com `gh release edit v1.0.465 --prerelease=false --latest`)
 - **Branch:** `main` (único branch ativo)
-- **Working tree:** limpo, 466 testes automatizados passando em 66 suítes
+- **Working tree:** limpo, 469 testes automatizados passando em 66 suítes
 
 ### Situação Pós-Revert
 A implementação da Intranet (v1.0.450–1.0.456) foi **completamente descartada** pois causou:
