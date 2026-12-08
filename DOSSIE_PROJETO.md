@@ -1,5 +1,5 @@
 # DOSSIÊ COMPLETO DO PROJETO — alloM@il Desktop
-> Versão atual no repositório: **v1.0.465** (pre-release) | Atualizado em: 07/12/2026
+> Versão atual no repositório: **v1.0.465** (Latest para clientes) | Atualizado em: 08/12/2026
 
 ---
 
@@ -507,8 +507,8 @@
 ## 8. Pendências e Próximos Passos
 
 ### Status Atual
-- **Última versão no repositório:** v1.0.465 (publicada como pre-release/beta em 07/12/2026)
-- **Versão estável (Latest para clientes):** v1.0.449 (até promoção manual com `gh release edit v1.0.465 --prerelease=false --latest`)
+- **Última versão no repositório:** v1.0.465 (publicada em 07/12/2026)
+- **Versão estável (Latest para clientes):** v1.0.465 (promovida a Latest em 08/12/2026)
 - **Branch:** `main` (único branch ativo)
 - **Working tree:** limpo, 469 testes automatizados passando em 66 suítes
 
