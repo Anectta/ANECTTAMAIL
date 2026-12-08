@@ -41,6 +41,9 @@ import {
   Cpu,
 } from 'lucide-react';
 import { CustomFolder, EmailItem, MailFolder } from '@/types/email';
+import {
+  computeThreadDepths,
+} from '../utils/threadUtils';
 import type { LocalAiSettings } from '@/types/settings';
 import { SenderAvatar } from './SenderAvatar';
 import { AssistantCard, AssistantChip, readAssistantCollapsed, saveAssistantCollapsed } from './AssistantCard';
@@ -250,6 +253,8 @@ interface EmailViewProps {
   onSendReadReceipt?: (email: EmailItem) => Promise<void> | void;
   onComposeNewEmail?: () => void;
   threadMessages?: EmailItem[];
+  autoExpandThreads?: boolean;
+  indentThreadReplies?: boolean;
   onOpenInNewTab?: (id: string) => void;
   isInTab?: boolean;
   onRespondCalendarInvite?: (
@@ -318,6 +323,8 @@ export const EmailView: React.FC<EmailViewProps> = ({
   onSendReadReceipt,
   onComposeNewEmail,
   threadMessages,
+  autoExpandThreads = false,
+  indentThreadReplies = true,
   onOpenInNewTab,
   isInTab = false,
   onRespondCalendarInvite,
@@ -784,12 +791,25 @@ export const EmailView: React.FC<EmailViewProps> = ({
     });
   };
 
+  const threadDepths = useMemo(
+    () => (threadMessages && threadMessages.length > 1 ? computeThreadDepths(threadMessages, 4) : new Map<string, number>()),
+    [threadMessages]
+  );
+
   useEffect(() => {
     setIsTrackingOpen(false);
     setIsMoreMenuOpen(false);
     setIsPrivacyPopoverOpen(false);
-    setExpandedThreadIds({});
-  }, [email?.id]);
+    if (autoExpandThreads && email && threadMessages && threadMessages.length > 1) {
+      const next: Record<string, boolean> = {};
+      for (const m of threadMessages) {
+        if (m.id !== email.id) next[m.id] = true;
+      }
+      setExpandedThreadIds(next);
+    } else {
+      setExpandedThreadIds({});
+    }
+  }, [email?.id, autoExpandThreads, threadMessages]);
 
   // Export & Print State
   const [isExportingEml, setIsExportingEml] = useState(false);
@@ -2959,6 +2979,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
             <div className={`space-y-2 max-w-none`}>
               {previousMessages.map((msg) => {
                 const isExpanded = Boolean(expandedThreadIds[msg.id]);
+                const depth = indentThreadReplies ? threadDepths.get(msg.id) || 0 : 0;
                 const allowMsgImages = Boolean(revealedImagesEmailIds[msg.id]);
                 const msgSanitized =
                   isExpanded && msg.bodyHtml
@@ -2970,10 +2991,18 @@ export const EmailView: React.FC<EmailViewProps> = ({
                 const msgAttachments = filterRealAttachments(msg.attachments, msg.bodyHtml);
 
                 return (
-                  <div
-                    key={msg.id}
-                    className="rounded-lg border border-slate-800/90 bg-slate-900/60 overflow-hidden transition-all"
-                  >
+                  <div key={msg.id} className="flex items-stretch">
+                    {depth > 0 && (
+                      <div className="thread-indent-guides" aria-hidden="true">
+                        {Array.from({ length: depth }).map((_, idx) => (
+                          <div
+                            key={idx}
+                            className={`thread-guide-slot ${idx === depth - 1 ? 'is-branch' : ''}`}
+                          />
+                        ))}
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0 rounded-lg border border-slate-800/90 bg-slate-900/60 overflow-hidden transition-all">
                     <button
                       type="button"
                       onClick={() => {
@@ -3193,6 +3222,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                         )}
                       </div>
                     )}
+                    </div>
                   </div>
                 );
               })}

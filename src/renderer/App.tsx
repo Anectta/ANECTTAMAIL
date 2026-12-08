@@ -158,7 +158,7 @@ import { getEmailTimestampMs } from './utils/dateSortUtils';
 import type { AstroDecisionView, MailImportBatch, MailImportResult } from '../types/electron';
 import { useBackgroundMailImport, type MailImportJob } from '@/hooks/useBackgroundMailImport';
 import { mapImportedFolders, mergeImportedBatch } from './utils/importMerge';
-import { getThreadMessagesForEmail } from './utils/threadUtils';
+import { getThreadMessagesForEmail, type ThreadScope } from './utils/threadUtils';
 import {
   buildIcsRsvpReply,
   getRsvpLabel,
@@ -1381,6 +1381,42 @@ export const App: React.FC = () => {
     }
   });
 
+  const [threadScope, setThreadScope] = useState<ThreadScope>(() => {
+    try {
+      const saved = localStorage.getItem('anectta_thread_scope_v1');
+      return saved === 'folder' ? 'folder' : 'all';
+    } catch {
+      return 'all';
+    }
+  });
+
+  const [autoExpandThreads, setAutoExpandThreads] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('anectta_thread_auto_expand_v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const [listHeaderOrder, setListHeaderOrder] = useState<'sender-first' | 'subject-first'>(() => {
+    try {
+      return localStorage.getItem('anectta_list_header_order_v1') === 'subject-first'
+        ? 'subject-first'
+        : 'sender-first';
+    } catch {
+      return 'sender-first';
+    }
+  });
+
+  const [indentThreadReplies, setIndentThreadReplies] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('anectta_thread_indent_v1');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+
   // Abas de E-mail (múltiplos e-mails abertos simultaneamente)
   const [openEmailTabIds, setOpenEmailTabIds] = useState<string[]>([]);
   const [activeTabEmailId, setActiveTabEmailId] = useState<string | null>(null);
@@ -1391,7 +1427,67 @@ export const App: React.FC = () => {
       try {
         localStorage.setItem('anectta_group_by_thread_v1', String(next));
       } catch {}
-      showToast(next ? '💬 Conversas agrupadas em threads ativado.' : '📄 Visualização em mensagens individuais.');
+      showToast(next ? 'Conversas agrupadas ativado.' : 'Visualização em mensagens individuais.');
+      return next;
+    });
+  };
+
+  const handleToggleThreadScope = () => {
+    setThreadScope((prev) => {
+      const next: ThreadScope = prev === 'all' ? 'folder' : 'all';
+      try {
+        localStorage.setItem('anectta_thread_scope_v1', next);
+      } catch {}
+      showToast(
+        next === 'all'
+          ? 'Conversas: incluindo todas as pastas (Recebidas + Enviadas).'
+          : 'Conversas: vinculando apenas na pasta atual.'
+      );
+      return next;
+    });
+  };
+
+  const handleToggleAutoExpandThreads = () => {
+    setAutoExpandThreads((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('anectta_thread_auto_expand_v1', String(next));
+      } catch {}
+      showToast(
+        next
+          ? 'Autoexpandir conversa ao clicar ativado.'
+          : 'Conversas expandem manualmente pelo balão.'
+      );
+      return next;
+    });
+  };
+
+  const handleToggleListHeaderOrder = () => {
+    setListHeaderOrder((prev) => {
+      const next = prev === 'sender-first' ? 'subject-first' : 'sender-first';
+      try {
+        localStorage.setItem('anectta_list_header_order_v1', next);
+      } catch {}
+      showToast(
+        next === 'subject-first'
+          ? 'Cabeçalho da lista: Assunto acima do Remetente.'
+          : 'Cabeçalho da lista: Remetente acima do Assunto.'
+      );
+      return next;
+    });
+  };
+
+  const handleToggleIndentThreadReplies = () => {
+    setIndentThreadReplies((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('anectta_thread_indent_v1', String(next));
+      } catch {}
+      showToast(
+        next
+          ? 'Recuo hierárquico nas respostas ativado.'
+          : 'Recuo hierárquico nas respostas desativado.'
+      );
       return next;
     });
   };
@@ -3637,10 +3733,21 @@ export const App: React.FC = () => {
     return selectedEmail;
   }, [activeTabEmailId, emails, selectedEmail]);
 
+  const accountScopeEmails = useMemo(
+    () =>
+      isUnifiedView
+        ? activeAccountEmails
+        : emails.filter((e) => isEmailForAccount(e, currentAccount)),
+    [isUnifiedView, activeAccountEmails, emails, currentAccount]
+  );
+
   // Tela de leitura: e-mail e conversa com o conteúdo carregado do banco (só o que está aberto)
   const displayedThreadMessages = useMemo(
-    () => (groupByThread && displayedEmail ? getThreadMessagesForEmail(displayedEmail, emails) : undefined),
-    [groupByThread, displayedEmail, emails]
+    () =>
+      groupByThread && displayedEmail
+        ? getThreadMessagesForEmail(displayedEmail, emails, threadScope)
+        : undefined,
+    [groupByThread, displayedEmail, emails, threadScope]
   );
   const hydratedReader = useHydratedEmails([displayedEmail, ...(displayedThreadMessages || [])]);
   const readerEmail = (hydratedReader[0] ?? null) as EmailItem | null;
@@ -3654,8 +3761,11 @@ export const App: React.FC = () => {
     [readerModalEmailId, emails]
   );
   const readerModalRawThread = useMemo(
-    () => (groupByThread && readerModalBaseEmail ? getThreadMessagesForEmail(readerModalBaseEmail, emails) : undefined),
-    [groupByThread, readerModalBaseEmail, emails]
+    () =>
+      groupByThread && readerModalBaseEmail
+        ? getThreadMessagesForEmail(readerModalBaseEmail, emails, threadScope)
+        : undefined,
+    [groupByThread, readerModalBaseEmail, emails, threadScope]
   );
   const hydratedModalReader = useHydratedEmails([readerModalBaseEmail, ...(readerModalRawThread || [])]);
   const modalReaderEmail = (hydratedModalReader[0] ?? null) as EmailItem | null;
@@ -6708,6 +6818,15 @@ export const App: React.FC = () => {
                   onToggleMinimalLayout={handleToggleMinimalLayout}
                   groupByThread={groupByThread}
                   onToggleGroupByThread={handleToggleGroupByThread}
+                  threadScope={threadScope}
+                  onToggleThreadScope={handleToggleThreadScope}
+                  autoExpandThreads={autoExpandThreads}
+                  onToggleAutoExpandThreads={handleToggleAutoExpandThreads}
+                  listHeaderOrder={listHeaderOrder}
+                  onToggleListHeaderOrder={handleToggleListHeaderOrder}
+                  indentThreadReplies={indentThreadReplies}
+                  onToggleIndentThreadReplies={handleToggleIndentThreadReplies}
+                  allAccountEmails={accountScopeEmails}
                   backfillProgress={mailBackfill.isRunning ? mailBackfill.progress : null}
                   isCancellingBackfill={mailBackfill.isCancelling}
                   onCancelBackfill={mailBackfill.cancel}
@@ -6727,11 +6846,7 @@ export const App: React.FC = () => {
                       : undefined
                   }
                   localAiSettings={settings.localAi}
-                  ragEmails={
-                    isUnifiedView
-                      ? emails
-                      : emails.filter((e) => isEmailForAccount(e, currentAccount))
-                  }
+                  ragEmails={accountScopeEmails}
                   onOpenRagSourceEmail={handleOpenEmailInTab}
                 />
               )}
@@ -6773,6 +6888,8 @@ export const App: React.FC = () => {
                 <EmailView
                   email={readerEmail}
                   threadMessages={readerThreadMessages}
+                  autoExpandThreads={autoExpandThreads}
+                  indentThreadReplies={indentThreadReplies}
                   onArchive={handleArchive}
                   onSnooze={handleSnooze}
                   onDelete={handleDelete}
@@ -7008,6 +7125,8 @@ export const App: React.FC = () => {
             isOpen={isReaderModalOpen}
             email={modalReaderEmail}
             threadMessages={modalReaderThreadMessages}
+            autoExpandThreads={autoExpandThreads}
+            indentThreadReplies={indentThreadReplies}
             onClose={() => {
               setIsReaderModalOpen(false);
               setIsReaderMinimized(false);

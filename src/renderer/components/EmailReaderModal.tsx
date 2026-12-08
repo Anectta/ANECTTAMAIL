@@ -36,6 +36,8 @@ interface EmailReaderModalProps {
   ) => void;
   getSenderBlockRule?: (senderEmail?: string) => string | null;
   threadMessages?: EmailItem[];
+  autoExpandThreads?: boolean;
+  indentThreadReplies?: boolean;
   onRespondCalendarInvite?: (
     email: EmailItem,
     status: 'ACCEPTED' | 'TENTATIVE' | 'DECLINED'
@@ -71,6 +73,8 @@ export const EmailReaderModal: React.FC<EmailReaderModalProps> = ({
   onChangePrivacySetting,
   getSenderBlockRule,
   threadMessages,
+  autoExpandThreads = false,
+  indentThreadReplies = true,
   onRespondCalendarInvite,
 }) => {
   useEffect(() => {
@@ -118,6 +122,8 @@ export const EmailReaderModal: React.FC<EmailReaderModalProps> = ({
         <EmailView
           email={email}
           threadMessages={threadMessages}
+          autoExpandThreads={autoExpandThreads}
+          indentThreadReplies={indentThreadReplies}
           onRespondCalendarInvite={onRespondCalendarInvite}
           isModalMode={true}
           onAddContact={onAddContact}

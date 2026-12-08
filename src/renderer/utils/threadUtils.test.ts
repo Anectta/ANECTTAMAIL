@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { EmailItem } from '@/types/email';
-import { groupEmailsIntoThreads, getThreadMessagesForEmail } from './threadUtils';
+import {
+  computeThreadDepths,
+  groupEmailsIntoThreads,
+  groupEmailsIntoThreadsWithScope,
+  getThreadMessagesForEmail,
+} from './threadUtils';
 
 const mail = (id: string, subject: string, date: string, extra: Partial<EmailItem> = {}): EmailItem =>
   ({
@@ -65,5 +70,74 @@ describe('conversas', () => {
   it('a tela de leitura mostra só a conversa daquele e-mail', () => {
     const list = [mail('a', 'Dr Celso Dantas', '2025-10-15'), mail('b', 'Dr Celso Dantas', '2025-11-13')];
     expect(getThreadMessagesForEmail(list[1], list).map((m) => m.id)).toEqual(['b']);
+  });
+
+  it('groupEmailsIntoThreadsWithScope une recebidas e enviadas no escopo all e separa no escopo folder', () => {
+    const inboxOnly = [
+      mail('m1', 'Proposta Q4', '2025-11-01', { folder: 'inbox' }),
+      mail('m3', 'Re: Proposta Q4', '2025-11-03', {
+        folder: 'inbox',
+        inReplyToHeader: '<m2@x>',
+        referencesHeader: ['<m1@x>', '<m2@x>'],
+      }),
+    ];
+    const sentReply = mail('m2', 'Re: Proposta Q4', '2025-11-02', {
+      folder: 'sent',
+      inReplyToHeader: '<m1@x>',
+      referencesHeader: ['<m1@x>'],
+    });
+    const unrelatedSent = mail('s-only', 'Outro assunto', '2025-11-04', { folder: 'sent' });
+    const allEmails = [...inboxOnly, sentReply, unrelatedSent];
+
+    const scopedAll = groupEmailsIntoThreadsWithScope(inboxOnly, allEmails, 'desc', 'all');
+    expect(scopedAll).toHaveLength(1);
+    expect(scopedAll[0].messages.map((m) => m.id)).toEqual(['m1', 'm2', 'm3']);
+
+    const scopedFolder = groupEmailsIntoThreadsWithScope(inboxOnly, allEmails, 'desc', 'folder');
+    expect(scopedFolder).toHaveLength(1);
+    expect(scopedFolder[0].messages.map((m) => m.id)).toEqual(['m1', 'm3']);
+  });
+
+  it('getThreadMessagesForEmail respeita o escopo folder vs all', () => {
+    const m1 = mail('m1', 'Projeto X', '2025-11-01', { folder: 'inbox' });
+    const m2 = mail('m2', 'Re: Projeto X', '2025-11-02', {
+      folder: 'sent',
+      inReplyToHeader: '<m1@x>',
+    });
+    const m3 = mail('m3', 'Re: Projeto X', '2025-11-03', {
+      folder: 'inbox',
+      inReplyToHeader: '<m2@x>',
+      referencesHeader: ['<m1@x>', '<m2@x>'],
+    });
+    const all = [m1, m2, m3];
+
+    expect(getThreadMessagesForEmail(m1, all, 'all').map((m) => m.id)).toEqual(['m1', 'm2', 'm3']);
+    expect(getThreadMessagesForEmail(m1, all, 'folder').map((m) => m.id)).toEqual(['m1', 'm3']);
+  });
+
+  it('computeThreadDepths calcula profundidade por In-Reply-To, References, fallback e respeita maxDepth', () => {
+    const msgs = [
+      mail('r0', 'Contrato', '2025-11-01'),
+      mail('r1', 'Re: Contrato', '2025-11-02', { inReplyToHeader: '<r0@x>' }),
+      mail('r2', 'Re: Contrato', '2025-11-03', { inReplyToHeader: '<r1@x>' }),
+      mail('r3', 'Re: Contrato', '2025-11-04', {
+        inReplyToHeader: '<missing@x>',
+        referencesHeader: ['<r0@x>', '<r2@x>'],
+      }),
+      mail('r4', 'Re: Contrato', '2025-11-05', {
+        senderEmail: 'mapa@prestymedick.com.br',
+      }),
+    ];
+
+    const depths = computeThreadDepths(msgs, 4);
+    expect(depths.get('r0')).toBe(0);
+    expect(depths.get('r1')).toBe(1);
+    expect(depths.get('r2')).toBe(2);
+    expect(depths.get('r3')).toBe(3);
+    expect(depths.get('r4')).toBe(4);
+
+    const capped = computeThreadDepths(msgs, 2);
+    expect(capped.get('r3')).toBe(2);
+    expect(capped.get('r4')).toBe(2);
   });
 });

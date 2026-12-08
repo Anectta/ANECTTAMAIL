@@ -2,6 +2,8 @@ import { EmailItem } from '@/types/email';
 import { getEmailTimestampMs } from './dateSortUtils';
 import { filterRealAttachments } from './attachmentUtils';
 
+export type ThreadScope = 'all' | 'folder';
+
 export interface EmailThread {
   threadId: string;
   messages: EmailItem[];
@@ -259,16 +261,200 @@ export function groupEmailsIntoThreads(
 }
 
 /**
- * Retorna todas as mensagens da mesma conversa (incluindo respostas em Enviados)
+ * Calcula o nível hierárquico (profundidade 0..maxDepth) de cada mensagem dentro de uma conversa,
+ * usando In-Reply-To / References e fallback por assunto para destacar respostas diretas.
+ */
+export function computeThreadDepths(
+  messages: EmailItem[],
+  maxDepth: number = 4
+): Map<string, number> {
+  const depths = new Map<string, number>();
+  if (!messages || messages.length === 0) return depths;
+
+  const sorted = [...messages].sort(
+    (a, b) => getEmailTimestampMs(a) - getEmailTimestampMs(b)
+  );
+  const n = sorted.length;
+  const parentIndex = new Array<number | null>(n).fill(null);
+
+  const msgIdIndex = new Map<string, number>();
+  for (let i = 0; i < n; i++) {
+    const mid = normalizeMessageId(sorted[i].messageIdHeader);
+    if (mid && !msgIdIndex.has(mid)) {
+      msgIdIndex.set(mid, i);
+    }
+  }
+
+  const participantSets = sorted.map(getParticipantSet);
+  const times = sorted.map(getEmailTimestampMs);
+
+  for (let i = 0; i < n; i++) {
+    const m = sorted[i];
+    const inReply = normalizeMessageId(m.inReplyToHeader);
+    if (inReply) {
+      const p = msgIdIndex.get(inReply);
+      if (p !== undefined && p !== i) {
+        parentIndex[i] = p;
+        continue;
+      }
+    }
+
+    if (Array.isArray(m.referencesHeader) && m.referencesHeader.length > 0) {
+      let foundRef: number | null = null;
+      for (let r = m.referencesHeader.length - 1; r >= 0; r--) {
+        const refNorm = normalizeMessageId(m.referencesHeader[r]);
+        if (!refNorm) continue;
+        const p = msgIdIndex.get(refNorm);
+        if (p !== undefined && p !== i) {
+          foundRef = p;
+          break;
+        }
+      }
+      if (foundRef !== null) {
+        parentIndex[i] = foundRef;
+        continue;
+      }
+    }
+
+    if (hasReplyOrForwardPrefix(m.subject)) {
+      const normSubj = normalizeSubjectForThread(m.subject);
+      let best = -1;
+      let bestShares = false;
+      for (let j = 0; j < i; j++) {
+        if (times[j] > times[i]) continue;
+        if (normSubj && normalizeSubjectForThread(sorted[j].subject) !== normSubj) continue;
+        const shares = sharesParticipant(participantSets[i], participantSets[j]);
+        const better =
+          best === -1 || (shares && !bestShares) || (shares === bestShares && j > best);
+        if (better) {
+          best = j;
+          bestShares = shares;
+        }
+      }
+      if (best >= 0) {
+        parentIndex[i] = best;
+      }
+    }
+  }
+
+  const resolveDepth = (idx: number): number => {
+    let d = 0;
+    let cur = parentIndex[idx];
+    const visited = new Set<number>([idx]);
+    while (cur !== null && !visited.has(cur) && d < maxDepth) {
+      visited.add(cur);
+      d++;
+      cur = parentIndex[cur];
+    }
+    return d;
+  };
+
+  for (let i = 0; i < n; i++) {
+    depths.set(sorted[i].id, resolveDepth(i));
+  }
+
+  return depths;
+}
+
+/**
+ * Agrupa os e-mails da pasta visível respeitando o escopo escolhido:
+ * - 'folder': agrupa somente mensagens da pasta atual.
+ * - 'all': inclui mensagens relacionadas de outras pastas da conta (ex.: Itens Enviados).
+ */
+export function groupEmailsIntoThreadsWithScope(
+  folderEmails: EmailItem[],
+  allAccountEmails: EmailItem[] | undefined,
+  sortOrder: 'desc' | 'asc' = 'desc',
+  scope: ThreadScope = 'all'
+): EmailThread[] {
+  if (folderEmails.length === 0) return [];
+  if (scope === 'folder' || !allAccountEmails || allAccountEmails.length === 0) {
+    return groupEmailsIntoThreads(folderEmails, sortOrder);
+  }
+
+  const folderIds = new Set(folderEmails.map((e) => e.id));
+  const msgIdKeys = new Set<string>();
+  const subjectKeys = new Set<string>();
+  const includeTrashOrJunk = folderEmails.some(
+    (e) => e.folder === 'trash' || e.folder === 'junk'
+  );
+
+  for (const e of folderEmails) {
+    const accScope = e.accountId || '';
+    const mid = normalizeMessageId(e.messageIdHeader);
+    if (mid) msgIdKeys.add(`${accScope}::${mid}`);
+    const inRep = normalizeMessageId(e.inReplyToHeader);
+    if (inRep) msgIdKeys.add(`${accScope}::${inRep}`);
+    if (Array.isArray(e.referencesHeader)) {
+      for (const r of e.referencesHeader) {
+        const norm = normalizeMessageId(r);
+        if (norm) msgIdKeys.add(`${accScope}::${norm}`);
+      }
+    }
+    const normSubj = normalizeSubjectForThread(e.subject);
+    if (normSubj) subjectKeys.add(`${accScope}::${normSubj}`);
+  }
+
+  const related: EmailItem[] = [];
+  for (const e of allAccountEmails) {
+    if (folderIds.has(e.id)) continue;
+    if (!includeTrashOrJunk && (e.folder === 'trash' || e.folder === 'junk')) {
+      continue;
+    }
+    const accScope = e.accountId || '';
+    let matches = false;
+
+    const mid = normalizeMessageId(e.messageIdHeader);
+    if (mid && msgIdKeys.has(`${accScope}::${mid}`)) matches = true;
+
+    if (!matches) {
+      const inRep = normalizeMessageId(e.inReplyToHeader);
+      if (inRep && msgIdKeys.has(`${accScope}::${inRep}`)) matches = true;
+    }
+
+    if (!matches && Array.isArray(e.referencesHeader)) {
+      for (const r of e.referencesHeader) {
+        const norm = normalizeMessageId(r);
+        if (norm && msgIdKeys.has(`${accScope}::${norm}`)) {
+          matches = true;
+          break;
+        }
+      }
+    }
+
+    if (!matches) {
+      const normSubj = normalizeSubjectForThread(e.subject);
+      if (normSubj && subjectKeys.has(`${accScope}::${normSubj}`)) {
+        matches = true;
+      }
+    }
+
+    if (matches) related.push(e);
+  }
+
+  if (related.length === 0) {
+    return groupEmailsIntoThreads(folderEmails, sortOrder);
+  }
+
+  const threads = groupEmailsIntoThreads([...folderEmails, ...related], sortOrder);
+  return threads.filter((t) => t.messages.some((m) => folderIds.has(m.id)));
+}
+
+/**
+ * Retorna todas as mensagens da mesma conversa (respeitando o escopo de pastas)
  * ordenadas cronologicamente da mais antiga para a mais recente.
  */
 export function getThreadMessagesForEmail(
   targetEmail: EmailItem,
-  allEmails: EmailItem[]
+  allEmails: EmailItem[],
+  scope: ThreadScope = 'all'
 ): EmailItem[] {
   const inTrashOrJunk = targetEmail.folder === 'trash' || targetEmail.folder === 'junk';
   const candidates = allEmails.filter((e) => {
     if (targetEmail.accountId && e.accountId && e.accountId !== targetEmail.accountId) {
+      return false;
+    }
+    if (scope === 'folder' && e.folder !== targetEmail.folder) {
       return false;
     }
     if (!inTrashOrJunk && (e.folder === 'trash' || e.folder === 'junk')) {

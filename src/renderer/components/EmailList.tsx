@@ -35,6 +35,8 @@ import {
   Trash2,
   Loader2,
   Cpu,
+  Layers,
+  FolderTree,
 } from 'lucide-react';
 import { CustomFolder, EmailItem, MailFolder, TimePeriod, TriageCategory } from '@/types/email';
 import type { LocalAiSettings } from '@/types/settings';
@@ -65,7 +67,12 @@ import {
   loadDateOrder,
   DATE_ORDER_STORAGE_KEY,
 } from '../utils/emailSort';
-import { EmailThread, groupEmailsIntoThreads } from '../utils/threadUtils';
+import {
+  EmailThread,
+  ThreadScope,
+  computeThreadDepths,
+  groupEmailsIntoThreadsWithScope,
+} from '../utils/threadUtils';
 import type { BackfillProgress } from '../hooks/useMailBackfill';
 import type { MailImportJob } from '../hooks/useBackgroundMailImport';
 import { isOutgoingFolder, parseRecipients } from '../utils/recipientLabel';
@@ -124,6 +131,15 @@ interface EmailListProps {
   onToggleMinimalLayout?: () => void;
   groupByThread?: boolean;
   onToggleGroupByThread?: () => void;
+  threadScope?: ThreadScope;
+  onToggleThreadScope?: () => void;
+  autoExpandThreads?: boolean;
+  onToggleAutoExpandThreads?: () => void;
+  listHeaderOrder?: 'sender-first' | 'subject-first';
+  onToggleListHeaderOrder?: () => void;
+  indentThreadReplies?: boolean;
+  onToggleIndentThreadReplies?: () => void;
+  allAccountEmails?: EmailItem[];
   /** Download completo automático em andamento (null = nada sendo baixado). */
   backfillProgress?: BackfillProgress | null;
   isCancellingBackfill?: boolean;
@@ -192,6 +208,15 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
       onToggleMinimalLayout,
       groupByThread = true,
       onToggleGroupByThread,
+      threadScope = 'all',
+      onToggleThreadScope,
+      autoExpandThreads = false,
+      onToggleAutoExpandThreads,
+      listHeaderOrder = 'sender-first',
+      onToggleListHeaderOrder,
+      indentThreadReplies = true,
+      onToggleIndentThreadReplies,
+      allAccountEmails,
       backfillProgress = null,
       isCancellingBackfill = false,
       onCancelBackfill,
@@ -207,6 +232,11 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
     },
     ref
   ) => {
+    const [expandedThreadIds, setExpandedThreadIds] = useState<Record<string, boolean>>({});
+    const toggleThreadExpanded = (threadId: string) => {
+      setExpandedThreadIds((prev) => ({ ...prev, [threadId]: !prev[threadId] }));
+    };
+
     const searchInputRef = useRef<HTMLInputElement>(null);
     const listScrollRef = useRef<HTMLDivElement>(null);
     const sortMenuRef = useRef<HTMLDivElement>(null);
@@ -656,7 +686,12 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
           else groups.set(key.id, { key, items: [entry] });
         };
         if (groupByThread) {
-          for (const thread of groupEmailsIntoThreads(filteredEmails, 'desc')) {
+          for (const thread of groupEmailsIntoThreadsWithScope(
+            filteredEmails,
+            allAccountEmails,
+            'desc',
+            threadScope
+          )) {
             add(
               { email: thread.latestEmail, thread, ts: Math.max(...thread.messages.map(getReceivedMs)) },
               thread.hasAttachment,
@@ -721,7 +756,12 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
       };
 
       if (groupByThread) {
-        const threads = groupEmailsIntoThreads(filteredEmails, sortOrder);
+        const threads = groupEmailsIntoThreadsWithScope(
+          filteredEmails,
+          allAccountEmails,
+          sortOrder,
+          threadScope
+        );
         for (const thread of threads) {
           buckets[resolvePeriod(thread.latestEmail)].push({
             email: thread.latestEmail,
@@ -764,7 +804,17 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
       return vipItems.length > 0
         ? [{ id: 'vip', label: '⭐ VIP', items: vipItems.sort(byDate) }, ...periodGroups]
         : periodGroups;
-    }, [filteredEmails, sortOrder, sortField, dateOrder, groupByThread, triageFilter, vipEmails]);
+    }, [
+      filteredEmails,
+      allAccountEmails,
+      threadScope,
+      sortOrder,
+      sortField,
+      dateOrder,
+      groupByThread,
+      triageFilter,
+      vipEmails,
+    ]);
 
     // Arrastar para pasta: um id marcado que é o último de uma conversa leva a conversa inteira.
     const threadIdsByLatest = useMemo(() => {
@@ -792,7 +842,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
       sortField,
       sortOrder,
       dateOrder,
-      groupByThread ? 't' : '',
+      groupByThread ? `t-${threadScope}` : '',
       peopleOnly ? 'p' : '',
       domainOnly ? activeDomain : '',
       attachmentsOnly ? 'a' : '',
@@ -1543,6 +1593,96 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                     </button>
                   )}
 
+                  {groupByThread && onToggleThreadScope && (
+                    <button
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={threadScope === 'all'}
+                      onClick={() => {
+                        soundService.play('pop');
+                        onToggleThreadScope();
+                        setIsMoreMenuOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between px-3 py-2 pl-6 text-left hover:bg-brand-500/15 transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center space-x-2.5">
+                        <Layers className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className={threadScope === 'all' ? 'font-medium text-slate-100' : ''}>
+                          Incluir todas as pastas (Enviados)
+                        </span>
+                      </span>
+                      {threadScope === 'all' && <Check className="w-3.5 h-3.5 text-brand-400 shrink-0" />}
+                    </button>
+                  )}
+
+                  {groupByThread && onToggleAutoExpandThreads && (
+                    <button
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={autoExpandThreads}
+                      onClick={() => {
+                        soundService.play('pop');
+                        onToggleAutoExpandThreads();
+                        setIsMoreMenuOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between px-3 py-2 pl-6 text-left hover:bg-brand-500/15 transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center space-x-2.5">
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className={autoExpandThreads ? 'font-medium text-slate-100' : ''}>
+                          Autoexpandir conversa ao clicar
+                        </span>
+                      </span>
+                      {autoExpandThreads && <Check className="w-3.5 h-3.5 text-brand-400 shrink-0" />}
+                    </button>
+                  )}
+
+                  {groupByThread && onToggleIndentThreadReplies && (
+                    <button
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={indentThreadReplies}
+                      onClick={() => {
+                        soundService.play('pop');
+                        onToggleIndentThreadReplies();
+                        setIsMoreMenuOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between px-3 py-2 pl-6 text-left hover:bg-brand-500/15 transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center space-x-2.5">
+                        <FolderTree className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className={indentThreadReplies ? 'font-medium text-slate-100' : ''}>
+                          Recuo visual nas respostas
+                        </span>
+                      </span>
+                      {indentThreadReplies && <Check className="w-3.5 h-3.5 text-brand-400 shrink-0" />}
+                    </button>
+                  )}
+
+                  {onToggleListHeaderOrder && (
+                    <button
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={listHeaderOrder === 'subject-first'}
+                      onClick={() => {
+                        soundService.play('pop');
+                        onToggleListHeaderOrder();
+                        setIsMoreMenuOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between px-3 py-2 text-left hover:bg-brand-500/15 transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center space-x-2.5">
+                        <ArrowUp className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className={listHeaderOrder === 'subject-first' ? 'font-medium text-slate-100' : ''}>
+                          Assunto acima do Remetente
+                        </span>
+                      </span>
+                      {listHeaderOrder === 'subject-first' && (
+                        <Check className="w-3.5 h-3.5 text-brand-400 shrink-0" />
+                      )}
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     role="menuitemcheckbox"
@@ -1931,8 +2071,13 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                     <div className="p-2 space-y-2">
                       {group.items.map(({ email, thread }) => {
                         const isThread = Boolean(thread && thread.count > 1);
+                        const isThreadExpanded = Boolean(
+                          isThread && thread && expandedThreadIds[thread.threadId]
+                        );
                         const isSelected = isThread
-                          ? thread!.messages.some((m) => m.id === selectedEmailId)
+                          ? isThreadExpanded
+                            ? selectedEmailId === email.id
+                            : thread!.messages.some((m) => m.id === selectedEmailId)
                           : selectedEmailId === email.id;
                         const isChecked = selectedIds.includes(email.id);
                         const isUnread = isThread ? thread!.hasUnread : !email.isRead;
@@ -1967,12 +2112,22 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                             ? `${shownField.label}: ${recipientNames}`
                             : 'Para: (sem destinatário)'
                           : email.sender;
+                        const primaryHeaderText =
+                          listHeaderOrder === 'subject-first'
+                            ? email.subject || '(Sem assunto)'
+                            : senderDisplay;
+                        const secondaryHeaderText =
+                          listHeaderOrder === 'subject-first' ? senderDisplay : email.subject;
                         const avatarName = firstTo ? firstTo.name : email.sender;
                         const avatarEmail = firstTo ? firstTo.email || firstTo.name : email.senderEmail || email.sender;
+                        const threadDepths =
+                          isThread && isThreadExpanded && thread
+                            ? computeThreadDepths(thread.messages, 4)
+                            : null;
 
                         return (
+                          <div key={email.id} className="space-y-1.5">
                           <div
-                            key={email.id}
                             data-email-ids={isThread ? thread!.messages.map((m) => m.id).join(' ') : email.id}
                             draggable
                             onDragStart={(e) => {
@@ -2002,6 +2157,9 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                 return;
                               }
                               soundService.play('click');
+                              if (autoExpandThreads && isThread && thread && !isThreadExpanded) {
+                                setExpandedThreadIds((prev) => ({ ...prev, [thread.threadId]: true }));
+                              }
                               onSelectEmail(email.id);
                             }}
                             onDoubleClick={() => {
@@ -2029,40 +2187,84 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                 : 'bg-slate-950/60 hover:bg-slate-900/80 border-slate-800/45 hover:border-slate-700/70'
                             }`}
                           >
-                          {/* Avatar (40% menor) e, abaixo dele, a caixa de seleção múltipla */}
-                          <div className="shrink-0 pt-0.5 flex flex-col items-center gap-1.5">
-                            <SenderAvatar
-                              name={avatarName}
-                              email={avatarEmail}
-                              avatar={firstTo ? undefined : email.avatar}
-                              size={22}
-                            />
-                            {onToggleSelectId && (
+                          {/* Avatar (troca por seleção no hover) e, abaixo dele, o balão duplo de conversa */}
+                          <div className="shrink-0 pt-0.5 flex flex-col items-center gap-1.5 w-[26px]">
+                            <div className="relative w-[22px] h-[22px] flex items-center justify-center">
+                              <div
+                                className={
+                                  onToggleSelectId
+                                    ? isChecked || selectedIds.length > 0
+                                      ? 'opacity-0 transition-opacity'
+                                      : 'opacity-100 group-hover/card:opacity-0 transition-opacity'
+                                    : ''
+                                }
+                              >
+                                <SenderAvatar
+                                  name={avatarName}
+                                  email={avatarEmail}
+                                  avatar={firstTo ? undefined : email.avatar}
+                                  size={22}
+                                />
+                              </div>
+                              {onToggleSelectId && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleSelectId(email.id);
+                                  }}
+                                  title={isChecked ? 'Desmarcar e-mail' : 'Selecionar e-mail'}
+                                  className={`absolute inset-0 flex items-center justify-center rounded transition-opacity ${
+                                    isChecked || selectedIds.length > 0
+                                      ? 'opacity-100'
+                                      : 'opacity-0 group-hover/card:opacity-100'
+                                  }`}
+                                >
+                                  {isChecked ? (
+                                    <CheckSquare className="w-4 h-4 text-brand-400" />
+                                  ) : (
+                                    <Square className="w-4 h-4 text-slate-400 hover:text-slate-200" />
+                                  )}
+                                </button>
+                              )}
+                            </div>
+
+                            {isThread && thread && (
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  onToggleSelectId(email.id);
+                                  soundService.play('pop');
+                                  toggleThreadExpanded(thread.threadId);
                                 }}
-                                title={isChecked ? 'Desmarcar e-mail' : 'Selecionar e-mail'}
-                                className={`transition-opacity ${
-                                  isChecked || selectedIds.length > 0
-                                    ? 'opacity-100'
-                                    : 'opacity-0 group-hover/card:opacity-100'
-                                }`}
+                                aria-expanded={isThreadExpanded}
+                                title={`${isThreadExpanded ? 'Recolher' : 'Expandir'} conversa (${thread.count} mensagens${
+                                  thread.unreadCount > 0
+                                    ? `, ${thread.unreadCount} não lida${thread.unreadCount > 1 ? 's' : ''}`
+                                    : ''
+                                })`}
+                                className={`thread-bubble-double ${isThreadExpanded ? 'is-open' : ''}`}
                               >
-                                {isChecked ? (
-                                  <CheckSquare className="w-4 h-4 text-brand-400" />
-                                ) : (
-                                  <Square className="w-4 h-4 text-slate-500 hover:text-slate-300" />
-                                )}
+                                <svg viewBox="0 0 26 24" aria-hidden="true">
+                                  <path
+                                    className="thread-bubble-back"
+                                    d="M7.5 1.8h13.5a3.4 3.4 0 0 1 3.4 3.4v8.2a3.4 3.4 0 0 1-3.4 3.4H11.5L7.8 19.6V16.8A3.4 3.4 0 0 1 4.4 13.4V5.2A3.4 3.4 0 0 1 7.8 1.8z"
+                                  />
+                                  <path
+                                    className="thread-bubble-main"
+                                    d="M5 4.2h12.6a3.4 3.4 0 0 1 3.4 3.4v7.8a3.4 3.4 0 0 1-3.4 3.4H8.6L4.2 22.2V18.8A3.4 3.4 0 0 1 1.6 15.4V7.6A3.4 3.4 0 0 1 5 4.2z"
+                                  />
+                                </svg>
+                                <span className="thread-bubble-num">
+                                  {thread.count > 99 ? '99+' : thread.count}
+                                </span>
                               </button>
                             )}
                           </div>
 
                           {/* Email Content Info */}
                           <div className="flex-1 min-w-0">
-                            {/* Top Row: Sender & Timestamp */}
+                            {/* Top Row: Primary header & Timestamp */}
                             <div className="flex items-center justify-between mb-0.5">
                               <div className="flex items-center space-x-2 min-w-0">
                                 {isUnread && (
@@ -2075,7 +2277,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                       : 'font-normal text-slate-400 email-card-read-sender'
                                   }`}
                                 >
-                                  {senderDisplay}
+                                  {primaryHeaderText}
                                 </span>
                                 {vipEmails?.has(((firstTo ? firstTo.email : email.senderEmail) || '').trim().toLowerCase()) && (
                                   <span
@@ -2083,19 +2285,6 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                     title="Contato VIP"
                                   >
                                     ⭐ VIP
-                                  </span>
-                                )}
-                                {isThread && thread && (
-                                  <span
-                                    className="inline-flex items-center space-x-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold font-mono bg-brand-500/20 text-brand-300 border border-brand-500/30 shrink-0"
-                                    title={`Conversa com ${thread.count} mensagens${
-                                      thread.unreadCount > 0
-                                        ? ` (${thread.unreadCount} não lida${thread.unreadCount > 1 ? 's' : ''})`
-                                        : ''
-                                    }`}
-                                  >
-                                    <MessagesSquare className="w-2.5 h-2.5" />
-                                    <span>{thread.count}</span>
                                   </span>
                                 )}
                                 {isUnifiedView && email.accountId && (
@@ -2258,7 +2447,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                               </div>
                             </div>
 
-                            {/* Subject Line */}
+                            {/* Secondary Line */}
                             <div className="flex items-center gap-1.5 mb-1 min-w-0">
                               <div
                                 className={`text-xs truncate flex-1 min-w-0 ${
@@ -2267,7 +2456,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                     : 'font-normal text-slate-400 email-card-read-subject'
                                 }`}
                               >
-                                {email.subject}
+                                {secondaryHeaderText}
                               </div>
                             </div>
 
@@ -2300,6 +2489,256 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                               </div>
                             )}
                           </div>
+                        </div>
+
+                        {/* Árvore expandida da conversa (com recuo hierárquico opcional) */}
+                        {isThread && isThreadExpanded && thread && (
+                          <div className="space-y-1.5 pt-0.5">
+                            {thread.messages.map((msg) => {
+                              const depth =
+                                indentThreadReplies && threadDepths
+                                  ? threadDepths.get(msg.id) || 0
+                                  : 0;
+                              const subIsSelected = selectedEmailId === msg.id;
+                              const subIsChecked = selectedIds.includes(msg.id);
+                              const subIsUnread = !msg.isRead;
+                              const subIsStarred = Boolean(msg.isStarred);
+                              const subHasAttachment =
+                                msg.attachments && msg.attachments.length > 0
+                                  ? filterRealAttachments(msg.attachments, msg.bodyHtml).length > 0
+                                  : Boolean(msg.hasAttachment);
+                              const subOutgoing = isOutgoingFolder(msg.folder);
+                              const subShownField = !subOutgoing
+                                ? null
+                                : [
+                                    { label: 'Para', list: parseRecipients(msg.recipient) },
+                                    { label: 'Cc', list: parseRecipients(msg.cc) },
+                                    { label: 'CCO', list: parseRecipients(msg.bcc) },
+                                  ].find((f) => f.list.length > 0) || null;
+                              const subToList = subShownField ? subShownField.list : [];
+                              const subFirstTo = subToList[0];
+                              const subRecipientNames =
+                                subToList.length > 2
+                                  ? `${subToList.slice(0, 2).map((r) => r.name).join(', ')} e mais ${subToList.length - 2}`
+                                  : subToList.map((r) => r.name).join(', ');
+                              const subSenderDisplay = subOutgoing
+                                ? subShownField
+                                  ? `${subShownField.label}: ${subRecipientNames}`
+                                  : 'Você (Enviado)'
+                                : msg.sender;
+                              const subPrimaryText =
+                                listHeaderOrder === 'subject-first'
+                                  ? msg.subject || '(Sem assunto)'
+                                  : subSenderDisplay;
+                              const subSecondaryText =
+                                listHeaderOrder === 'subject-first'
+                                  ? subSenderDisplay
+                                  : msg.subject;
+                              const subAvatarName = subFirstTo ? subFirstTo.name : msg.sender;
+                              const subAvatarEmail = subFirstTo
+                                ? subFirstTo.email || subFirstTo.name
+                                : msg.senderEmail || msg.sender;
+
+                              return (
+                                <div key={msg.id} className="flex items-stretch">
+                                  {depth > 0 && (
+                                    <div className="thread-indent-guides" aria-hidden="true">
+                                      {Array.from({ length: depth }).map((_, idx) => (
+                                        <div
+                                          key={idx}
+                                          className={`thread-guide-slot ${idx === depth - 1 ? 'is-branch' : ''}`}
+                                        />
+                                      ))}
+                                    </div>
+                                  )}
+                                  <div
+                                    draggable
+                                    onDragStart={(e) => {
+                                      const ids =
+                                        subIsChecked && selectedIds.length > 0
+                                          ? expandThreadIds(selectedIds)
+                                          : [msg.id];
+                                      e.dataTransfer.setData(EMAIL_DRAG_MIME, JSON.stringify(ids));
+                                      e.dataTransfer.effectAllowed = 'move';
+                                      const ghost = document.createElement('div');
+                                      ghost.textContent =
+                                        ids.length === 1 ? 'Movendo 1 e-mail' : `Movendo ${ids.length} e-mails`;
+                                      ghost.style.cssText =
+                                        'position:fixed;top:-1000px;left:-1000px;padding:6px 12px;border-radius:9999px;background:#0ea5e9;color:#fff;font:600 12px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.35);';
+                                      document.body.appendChild(ghost);
+                                      e.dataTransfer.setDragImage(ghost, 12, 12);
+                                      setTimeout(() => ghost.remove(), 0);
+                                    }}
+                                    onClick={(e) => {
+                                      if ((e.ctrlKey || e.metaKey) && onToggleSelectId) {
+                                        e.stopPropagation();
+                                        onToggleSelectId(msg.id);
+                                        return;
+                                      }
+                                      soundService.play('click');
+                                      onSelectEmail(msg.id);
+                                    }}
+                                    onDoubleClick={() => onDoubleClickEmail?.(msg.id)}
+                                    onAuxClick={(e) => {
+                                      if (e.button === 1 && onOpenInNewTab) {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        soundService.play('pop');
+                                        onOpenInNewTab(msg.id);
+                                      }
+                                    }}
+                                    className={`group/subcard flex-1 min-w-0 px-2.5 py-2 cursor-pointer transition-all relative rounded-lg border flex items-start space-x-2 ${
+                                      !subIsUnread ? 'email-card-read ' : ''
+                                    }${subIsChecked ? 'email-card-checked ' : ''}${
+                                      subIsSelected ? 'email-card-selected ' : ''
+                                    }${
+                                      subIsChecked
+                                        ? 'bg-brand-600/10 border-brand-500/50 shadow-sm'
+                                        : subIsSelected
+                                        ? 'bg-slate-850 border-slate-700 border-l-4 border-l-brand-400 shadow-sm'
+                                        : subIsUnread
+                                        ? 'bg-slate-900/75 hover:bg-slate-900 border-slate-800/90 hover:border-slate-700'
+                                        : 'bg-slate-950/60 hover:bg-slate-900/80 border-slate-800/45 hover:border-slate-700/70'
+                                    }`}
+                                  >
+                                    <div className="relative shrink-0 w-[18px] h-[18px] mt-0.5 flex items-center justify-center">
+                                      <div
+                                        className={
+                                          onToggleSelectId
+                                            ? subIsChecked || selectedIds.length > 0
+                                              ? 'opacity-0 transition-opacity'
+                                              : 'opacity-100 group-hover/subcard:opacity-0 transition-opacity'
+                                            : ''
+                                        }
+                                      >
+                                        <SenderAvatar
+                                          name={subAvatarName}
+                                          email={subAvatarEmail}
+                                          avatar={subFirstTo ? undefined : msg.avatar}
+                                          size={18}
+                                        />
+                                      </div>
+                                      {onToggleSelectId && (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            onToggleSelectId(msg.id);
+                                          }}
+                                          title={subIsChecked ? 'Desmarcar e-mail' : 'Selecionar e-mail'}
+                                          className={`absolute inset-0 flex items-center justify-center rounded transition-opacity ${
+                                            subIsChecked || selectedIds.length > 0
+                                              ? 'opacity-100'
+                                              : 'opacity-0 group-hover/subcard:opacity-100'
+                                          }`}
+                                        >
+                                          {subIsChecked ? (
+                                            <CheckSquare className="w-3.5 h-3.5 text-brand-400" />
+                                          ) : (
+                                            <Square className="w-3.5 h-3.5 text-slate-400 hover:text-slate-200" />
+                                          )}
+                                        </button>
+                                      )}
+                                    </div>
+
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-center justify-between gap-1.5 mb-0.5">
+                                        <div className="flex items-center space-x-1.5 min-w-0">
+                                          {subIsUnread && (
+                                            <span className="w-1.5 h-1.5 rounded-full bg-brand-500 shrink-0" />
+                                          )}
+                                          <span
+                                            className={`truncate text-[11.5px] ${
+                                              subIsUnread
+                                                ? 'font-bold text-white'
+                                                : 'font-normal text-slate-400 email-card-read-sender'
+                                            }`}
+                                          >
+                                            {subPrimaryText}
+                                          </span>
+                                          {subOutgoing && (
+                                            <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+                                              Enviado
+                                            </span>
+                                          )}
+                                        </div>
+
+                                        <div className="flex items-center space-x-1 shrink-0">
+                                          <span
+                                            className={
+                                              subIsUnread
+                                                ? 'text-[10.5px] font-mono text-slate-400 whitespace-nowrap'
+                                                : 'text-[10.5px] font-mono text-slate-500 whitespace-nowrap email-card-read-time'
+                                            }
+                                          >
+                                            {formatReceivedLabel(msg, sortField === 'sent' ? 'sent' : 'received')}
+                                          </span>
+                                          {subHasAttachment && (
+                                            <span title="Possui anexo" className="inline-flex items-center">
+                                              <Paperclip className="w-3 h-3 text-slate-400" />
+                                            </span>
+                                          )}
+                                          {onOpenInNewTab && (
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                soundService.play('pop');
+                                                onOpenInNewTab(msg.id);
+                                              }}
+                                              title="Abrir em nova aba (ou clique do meio)"
+                                              className="opacity-0 group-hover/subcard:opacity-100 text-slate-500 hover:text-brand-400 p-0.5 transition-opacity"
+                                            >
+                                              <ExternalLink className="w-3 h-3" />
+                                            </button>
+                                          )}
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              soundService.play('pop');
+                                              onToggleStar(msg.id, e);
+                                            }}
+                                            title={subIsStarred ? 'Remover dos favoritos' : 'Marcar como favorito'}
+                                            aria-label={subIsStarred ? 'Remover dos favoritos' : 'Marcar como favorito'}
+                                            className="text-slate-600 hover:text-amber-400 p-0.5"
+                                          >
+                                            <Star
+                                              className={`w-3 h-3 ${
+                                                subIsStarred
+                                                  ? 'fill-amber-400 text-amber-400'
+                                                  : 'text-slate-600'
+                                              }`}
+                                            />
+                                          </button>
+                                        </div>
+                                      </div>
+
+                                      <div
+                                        className={`text-[11px] truncate mb-0.5 ${
+                                          subIsUnread
+                                            ? 'font-semibold text-slate-100'
+                                            : 'font-normal text-slate-400 email-card-read-subject'
+                                        }`}
+                                      >
+                                        {subSecondaryText}
+                                      </div>
+
+                                      <p
+                                        className={
+                                          subIsUnread
+                                            ? 'text-[10.5px] text-slate-500 line-clamp-1 leading-relaxed'
+                                            : 'text-[10.5px] text-slate-500/80 line-clamp-1 leading-relaxed email-card-read-snippet'
+                                        }
+                                      >
+                                        {cleanPreviewText(msg.snippet)}
+                                      </p>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                         </div>
                       );
                     })}
