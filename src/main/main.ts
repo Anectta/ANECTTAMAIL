@@ -203,17 +203,26 @@ function configureZoomProtection(win: BrowserWindow, isMain = false): void {
   win.webContents.setZoomLevel(0);
   win.webContents.setZoomFactor(targetZoom());
 
-  win.webContents.on('did-finish-load', () => {
+  const reassertZoom = () => {
     if (win.isDestroyed()) return;
     win.webContents.setVisualZoomLevelLimits(1, 1).catch(() => {});
     win.webContents.setZoomLevel(0);
     win.webContents.setZoomFactor(targetZoom());
+    if (isMain) win.webContents.send('zoom:changed', mainZoomFactor);
+  };
+
+  win.webContents.on('dom-ready', reassertZoom);
+  win.webContents.on('did-finish-load', () => {
+    reassertZoom();
+    // Reafirma após o layout assentar: o Chromium pode restaurar silenciosamente um zoom
+    // interno (gesto de pinça/roda residual) um instante depois do carregamento da página.
+    setTimeout(reassertZoom, 400);
   });
 
   win.webContents.on('zoom-changed', () => {
-    if (win.isDestroyed()) return;
-    win.webContents.setZoomLevel(0);
-    win.webContents.setZoomFactor(targetZoom());
+    // Qualquer gesto nativo de zoom (pinça, roda com Ctrl) é sempre revertido e avisado à
+    // tela, para o controle da barra superior nunca ficar com um valor desatualizado.
+    reassertZoom();
   });
 
   // Janela principal: Ctrl + / Ctrl - aumentam/diminuem o zoom (passos de 10%) e Ctrl 0 volta a 100%.

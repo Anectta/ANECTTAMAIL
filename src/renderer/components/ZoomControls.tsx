@@ -21,6 +21,9 @@ const round = (v: number) => Math.round(Math.min(MAX, Math.max(MIN, v)) * 100) /
 export const ZoomControls: React.FC = () => {
   const api = window.electronAPI;
   const [zoom, setZoomState] = useState(1);
+  // Antes do valor real chegar do processo principal, não mostra "100%" por engano
+  // (evita o "pisca" de zoom errado por uma fração de segundo ao abrir o app).
+  const [zoomLoaded, setZoomLoaded] = useState(false);
   // Zoom pedido e ainda sem resposta: dois cliques rápidos somam dois passos (antes, o 2º clique
   // ainda lia o zoom antigo e pedia o mesmo valor do 1º).
   const pendingRef = useRef<number | null>(null);
@@ -34,9 +37,15 @@ export const ZoomControls: React.FC = () => {
 
   useEffect(() => {
     let off: (() => void) | undefined;
-    void api?.getZoom?.().then((f) => typeof f === 'number' && setZoomState(f));
+    void api?.getZoom?.().then((f) => {
+      if (typeof f === 'number') setZoomState(f);
+      setZoomLoaded(true);
+    });
     void api?.isFullScreen?.().then((v) => setFullScreen(Boolean(v)));
-    off = api?.onZoomChanged?.((f) => setZoomState(f));
+    off = api?.onZoomChanged?.((f) => {
+      setZoomState(f);
+      setZoomLoaded(true);
+    });
     const onFs = () => {
       if (!api?.isFullScreen) setFullScreen(Boolean(document.fullscreenElement));
     };
@@ -85,7 +94,7 @@ export const ZoomControls: React.FC = () => {
     }
   };
 
-  const percent = `${Math.round(zoom * 100)}%`;
+  const percent = zoomLoaded ? `${Math.round(zoom * 100)}%` : '···';
   const btn = 'header-icon-btn p-1.5 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
 
   return (
