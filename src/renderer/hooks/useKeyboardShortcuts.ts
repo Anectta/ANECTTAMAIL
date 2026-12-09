@@ -11,6 +11,10 @@ interface ShortcutHandlers {
   onFocusSearch?: () => void;
   onNextEmail?: () => void;
   onPrevEmail?: () => void;
+  /** Shift + seta para baixo: estende a seleção por caixinha (marcar) até o próximo e-mail. */
+  onExtendSelectionDown?: () => void;
+  /** Shift + seta para cima: estende/encolhe a seleção por caixinha até o e-mail anterior. */
+  onExtendSelectionUp?: () => void;
   onEscape?: () => void;
   onToggleStar?: () => void;
   onToggleMinimalLayout?: () => void;
@@ -55,6 +59,15 @@ export const useKeyboardShortcuts = (handlers: ShortcutHandlers) => {
 
       // Do not trigger single-key productivity navigation when typing inside input/textarea, when modal/settings is active, or when modifier keys (Ctrl+C, Ctrl+V, etc.) are held
       if (handlers.disabled || isInput || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+
+      // Shift + seta: estende a seleção por caixinha (marca/desmarca em sequência), em vez de
+      // abrir o próximo/anterior e-mail como a seta sozinha faz.
+      if (event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+        event.preventDefault();
+        if (event.key === 'ArrowDown') handlers.onExtendSelectionDown?.();
+        else handlers.onExtendSelectionUp?.();
         return;
       }
 

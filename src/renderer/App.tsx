@@ -6400,6 +6400,8 @@ export const App: React.FC = () => {
     onFocusSearch: () => emailListRef.current?.focusSearch(),
     onNextEmail: handleNextEmail,
     onPrevEmail: handlePrevEmail,
+    onExtendSelectionDown: () => emailListRef.current?.extendSelectionDown(),
+    onExtendSelectionUp: () => emailListRef.current?.extendSelectionUp(),
     onToggleMinimalLayout: handleToggleMinimalLayout,
     onEscape: () => {
       setIsCommandPaletteOpen(false);
@@ -6818,6 +6820,7 @@ export const App: React.FC = () => {
                   width={emailListWidth}
                   selectedIds={selectedEmailIds}
                   onToggleSelectId={handleToggleSelectId}
+                  onSetSelectedIds={setSelectedEmailIds}
                   onSelectAllVisible={handleSelectAllVisible}
                   onClearSelection={() => setSelectedEmailIds([])}
                   onDeleteSelected={handleDeleteSelected}

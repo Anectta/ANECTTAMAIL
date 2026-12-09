@@ -92,6 +92,10 @@ export type EmailLayoutMode = 'compact' | 'horizontal' | 'fullscreen';
 
 export interface EmailListRef {
   focusSearch: () => void;
+  /** Shift + seta para baixo: estende a seleção por caixinha até o próximo e-mail visível. */
+  extendSelectionDown: () => void;
+  /** Shift + seta para cima: estende/encolhe a seleção até o e-mail anterior visível. */
+  extendSelectionUp: () => void;
 }
 
 interface EmailListProps {
@@ -107,6 +111,8 @@ interface EmailListProps {
   width?: number;
   selectedIds?: string[];
   onToggleSelectId?: (id: string) => void;
+  /** Define a seleção inteira de uma vez (usado pelo Shift+seta para marcar um intervalo). */
+  onSetSelectedIds?: (ids: string[]) => void;
   onSelectAllVisible?: (ids: string[]) => void;
   onClearSelection?: () => void;
   onDeleteSelected?: (ids: string[]) => Promise<boolean> | boolean | void;
@@ -188,6 +194,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
       width,
       selectedIds = [],
       onToggleSelectId,
+      onSetSelectedIds,
       onSelectAllVisible,
       onClearSelection,
       onDeleteSelected,
@@ -518,6 +525,8 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
       },
+      extendSelectionDown: () => extendSelection(1),
+      extendSelectionUp: () => extendSelection(-1),
     }));
 
     // Dispara busca ultra-rápida FTS5 em SQLite no processo principal quando há termo de busca
@@ -876,6 +885,46 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
       }
       return { visibleGroups: out, hasMoreToRender: remaining > 0 };
     }, [groupedEmails, collapsedPeriods, renderLimit]);
+
+    // Ordem visível (de cima pra baixo) usada pelo Shift+seta: só os grupos abertos contam.
+    const flatVisibleIds = useMemo(() => {
+      const ids: string[] = [];
+      for (const g of visibleGroups) {
+        if (collapsedPeriods[g.id]) continue;
+        for (const it of g.items) ids.push(it.email.id);
+      }
+      return ids;
+    }, [visibleGroups, collapsedPeriods]);
+
+    // Shift+seta: início fixo do intervalo (1º marcado com o mouse) e posição atual, que anda
+    // a cada Shift+seta e encolhe a seleção se o usuário voltar (como no Explorer/Gmail).
+    const rangeAnchorIdRef = useRef<string | null>(null);
+    const rangeCursorIdRef = useRef<string | null>(null);
+
+    const extendSelection = (delta: 1 | -1) => {
+      if (!onSetSelectedIds || flatVisibleIds.length === 0) return;
+      let anchorId = rangeAnchorIdRef.current;
+      if (!anchorId || !flatVisibleIds.includes(anchorId)) {
+        anchorId =
+          selectedEmailId && flatVisibleIds.includes(selectedEmailId)
+            ? selectedEmailId
+            : flatVisibleIds[0];
+        rangeAnchorIdRef.current = anchorId;
+      }
+      const cursorId =
+        rangeCursorIdRef.current && flatVisibleIds.includes(rangeCursorIdRef.current)
+          ? rangeCursorIdRef.current
+          : anchorId;
+      const anchorIdx = flatVisibleIds.indexOf(anchorId);
+      const nextCursorIdx = Math.min(
+        flatVisibleIds.length - 1,
+        Math.max(0, flatVisibleIds.indexOf(cursorId) + delta)
+      );
+      rangeCursorIdRef.current = flatVisibleIds[nextCursorIdx];
+      const lo = Math.min(anchorIdx, nextCursorIdx);
+      const hi = Math.max(anchorIdx, nextCursorIdx);
+      onSetSelectedIds(flatVisibleIds.slice(lo, hi + 1));
+    };
 
     // E-mail selecionado além do trecho desenhado (ex.: navegação pelo teclado): estende até ele.
     useEffect(() => {
@@ -2166,6 +2215,8 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                             onClick={(e) => {
                               if ((e.ctrlKey || e.metaKey) && onToggleSelectId) {
                                 e.stopPropagation();
+                                rangeAnchorIdRef.current = email.id;
+                                rangeCursorIdRef.current = email.id;
                                 onToggleSelectId(email.id);
                                 return;
                               }
@@ -2224,6 +2275,8 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
+                                    rangeAnchorIdRef.current = email.id;
+                                    rangeCursorIdRef.current = email.id;
                                     onToggleSelectId(email.id);
                                   }}
                                   title={isChecked ? 'Desmarcar e-mail' : 'Selecionar e-mail'}
