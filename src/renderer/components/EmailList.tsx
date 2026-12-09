@@ -44,7 +44,6 @@ import { SenderAvatar } from './SenderAvatar';
 import { soundService } from '../services/soundService';
 import { AmorosoFace } from './NotifierMascot';
 import { filterRealAttachments } from '../utils/attachmentUtils';
-import { detectCategoryTags } from '../utils/categoryTagDetector';
 import { getEmailTimestampMs, formatReceivedLabel } from '../utils/dateSortUtils';
 import {
   buildRagContextBlock,
@@ -2484,23 +2483,6 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                             >
                               {cleanPreviewText(email.snippet)}
                             </p>
-
-                            {/* Chips de categoria (Urgente / Suporte) */}
-                            {(() => {
-                              const catTags = detectCategoryTags({ subject: email.subject, body: email.body, priority: email.priority });
-                              return catTags.length > 0 ? (
-                                <div className="flex gap-1 mt-1 flex-wrap">
-                                  {catTags.map((t) => (
-                                    <span
-                                      key={t.tag}
-                                      className={`px-1.5 py-px rounded text-[9px] font-bold border ${t.chipBg} ${t.chipText} ${t.chipBorder}`}
-                                    >
-                                      {t.label}
-                                    </span>
-                                  ))}
-                                </div>
-                              ) : null;
-                            })()}
 
                             {/* Chips de Arquivos Anexados no modo Busca Dedicada de Anexos */}
                             {attachmentsOnly && email.attachments && email.attachments.length > 0 && (
