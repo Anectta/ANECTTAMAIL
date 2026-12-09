@@ -48,6 +48,8 @@ import type { LocalAiSettings } from '@/types/settings';
 import { SenderAvatar } from './SenderAvatar';
 import { AssistantCard, AssistantChip, readAssistantCollapsed, saveAssistantCollapsed } from './AssistantCard';
 import { AstroReplySuggestion, astroReplyStatus, useAstroDecision } from './AstroReplySuggestion';
+import { SmartCards } from './SmartCards';
+import { detectSmartCards } from '../utils/smartCardDetector';
 import type { AstroDecisionView } from '../../types/electron';
 import { adaptHtmlForDark, adaptHtmlForLight, isSimpleEmailHtml } from '../utils/smartDarkEmail';
 import {
@@ -971,6 +973,13 @@ export const EmailView: React.FC<EmailViewProps> = ({
   // Astro recolhido (selo no cabeçalho) ou aberto (quadro abaixo do cabeçalho)
   const [astroCollapsed, setAstroCollapsed] = useState(readAssistantCollapsed);
   const astroVisible = Boolean(email && showAssistant && !['drafts', 'sent', 'outbox'].includes(String(email.folder)));
+  // Cartões de destaque: detectados via regex, substituem o AssistantCard para boleto/rastreio/NF/reunião
+  const smartCards = useMemo(
+    () => (email && !['drafts', 'sent', 'outbox'].includes(String(email.folder))
+      ? detectSmartCards({ subject: email.subject, body: email.body })
+      : []),
+    [email]
+  );
   // Astro Respostas Inteligentes: decisão do e-mail aberto (mostrada dentro do quadro do Astro)
   const astroDecision = useAstroDecision({
     email,
@@ -2204,7 +2213,7 @@ export const EmailView: React.FC<EmailViewProps> = ({
                 {formatReceivedLabel(email)}
               </span>
             </div>
-            {astroVisible && astroCollapsed && (
+            {astroVisible && astroCollapsed && smartCards.length === 0 && (
               <div className="flex justify-center min-w-0">
                 <AssistantChip
                   email={email}
@@ -2788,8 +2797,21 @@ export const EmailView: React.FC<EmailViewProps> = ({
           </div>
         )}
 
-        {/* Astro num quadro só: resumo rápido + situação da resposta (Respostas Inteligentes) */}
-        {astroVisible ? (
+        {/* Cartões de Destaque: substituem o AssistantCard para boleto/rastreio/NF/reunião */}
+        {smartCards.length > 0 ? (
+          <>
+            <SmartCards cards={smartCards} onOpenLink={requestOpenLink} />
+            {/* Sugestão de resposta do Astro sempre disponível, mesmo com smart cards */}
+            <AstroReplySuggestion
+              email={email}
+              accountEmail={astroAccountEmail}
+              decision={astroDecision}
+              onUseDraft={onUseAstroDraft}
+              onOpenEmailById={onOpenEmailById}
+              wide
+            />
+          </>
+        ) : astroVisible ? (
           !astroCollapsed && (
           <AssistantCard
             collapsed={false}
