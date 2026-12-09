@@ -6408,6 +6408,7 @@ export const App: React.FC = () => {
       if (!isComposeMinimized) setIsComposeOpen(false);
       setIsSettingsOpen(false);
       setSearchQuery('');
+      if (selectedEmailIds.length > 0) setSelectedEmailIds([]);
     },
   });
 
