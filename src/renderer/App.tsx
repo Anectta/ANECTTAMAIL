@@ -9,6 +9,8 @@ import { EmailTabsBar } from '@/components/EmailTabsBar';
 import { CommandPalette } from '@/components/CommandPalette';
 import { WebAppPanel } from '@/components/WebAppPanel';
 import { WhatsAppPanel } from '@/components/WhatsAppPanel';
+import { HelpCenter } from '@/components/HelpCenter';
+import type { HelpAction, HelpSettingsTab } from '@/help/helpContent';
 import type { CorporateContact } from '@/components/ContactsView';
 import {
   CONTACT_GROUPS_MIGRATED_KEY,
@@ -968,7 +970,8 @@ export const App: React.FC = () => {
   const [isComposeOpen, setIsComposeOpen] = useState(false);
   const [composeAccountId, setComposeAccountId] = useState<string | undefined>(undefined);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [settingsInitialTab, setSettingsInitialTab] = useState<'account' | 'appearance' | 'security' | 'localAi'>('account');
+  const [settingsInitialTab, setSettingsInitialTab] = useState<HelpSettingsTab>('account');
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
   const [rules, setRules] = useState<MailRule[]>(() => loadMailRules());
   const rulesRef = useRef<MailRule[]>(rules);
@@ -6407,6 +6410,31 @@ export const App: React.FC = () => {
     }
   }, [isComposeOpen]);
 
+  /** Botões de ação dos artigos da Central de Ajuda (o painel continua aberto para o usuário voltar). */
+  const handleHelpAction = (action: HelpAction) => {
+    if (action.kind === 'settings') {
+      setSettingsInitialTab(action.tab);
+      setIsSettingsOpen(true);
+    } else if (action.kind === 'wizard') {
+      setIsSetupWizardOpen(true);
+    } else if (action.kind === 'rules') {
+      setIsRulesModalOpen(true);
+    }
+  };
+
+  /** "Falar com o suporte" da Central de Ajuda: e-mail já endereçado, com o tema pesquisado/lido. */
+  const handleHelpContactSupport = (topic?: string) => {
+    const subject = topic ? `[Ajuda] alloM@il — ${topic}` : '[Ajuda] alloM@il';
+    const body =
+      'Olá equipe de suporte,\n\n' +
+      (topic ? `Procurei ajuda sobre: ${topic}\n\n` : '') +
+      'Descreva sua dúvida abaixo:\n\n';
+    setComposeDraftId(undefined);
+    setComposeAccountId(undefined);
+    setComposeDefaults({ recipient: 'suporte@anectta.com.br', cc: '', bcc: '', subject, body, bodyHtml: '', inReplyTo: undefined, references: undefined, replyContext: undefined, replyMode: undefined });
+    openFreshComposeWindow();
+  };
+
   useKeyboardShortcuts({
     disabled: isSettingsOpen || (isComposeOpen && !isComposeMinimized) || isLocked,
     onOpenCommandPalette: () => {
@@ -6431,6 +6459,11 @@ export const App: React.FC = () => {
     onExtendSelectionDown: () => emailListRef.current?.extendSelectionDown(),
     onExtendSelectionUp: () => emailListRef.current?.extendSelectionUp(),
     onToggleMinimalLayout: handleToggleMinimalLayout,
+    onToggleHelp: () => {
+      if (isLocked) return;
+      setIsSettingsOpen(false);
+      setIsHelpOpen((prev) => !prev);
+    },
     onEscape: () => {
       setIsCommandPaletteOpen(false);
       if (!isComposeMinimized) setIsComposeOpen(false);
@@ -6535,6 +6568,8 @@ export const App: React.FC = () => {
           setSettingsInitialTab('security');
           setIsSettingsOpen(true);
         }}
+        onToggleHelp={() => setIsHelpOpen((prev) => !prev)}
+        isHelpOpen={isHelpOpen}
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
         showUnifiedInbox={settings.appearance?.showUnifiedInbox ?? true}
@@ -7178,6 +7213,14 @@ export const App: React.FC = () => {
         />
       )}
 
+      {/* Central de Ajuda (painel lateral direito; ícone "?" na barra lateral ou F1) */}
+      <HelpCenter
+        isOpen={isHelpOpen}
+        onClose={() => setIsHelpOpen(false)}
+        onAction={handleHelpAction}
+        onContactSupport={handleHelpContactSupport}
+      />
+
       {/* Janela Flutuante de Leitura do E-mail (duplo clique na mensagem) */}
       {isReaderModalOpen && (
         <Suspense fallback={null}>
@@ -7475,6 +7518,7 @@ export const App: React.FC = () => {
               setComposeDefaults({ recipient, cc: '', bcc: '', subject, body, bodyHtml: '', inReplyTo: undefined, references: undefined, replyContext: undefined, replyMode: undefined });
               openFreshComposeWindow();
             }}
+            onOpenHelpCenter={() => setIsHelpOpen(true)}
             emails={emails}
             onImportEmails={(imported) => {
               setEmails((prev) => [...imported, ...prev]);

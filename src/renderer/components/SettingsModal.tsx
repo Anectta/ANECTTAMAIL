@@ -109,6 +109,8 @@ interface SettingsModalProps {
   emails?: EmailItem[];
   onImportEmails?: (imported: EmailItem[]) => void;
   onComposeSupport?: (recipient: string, subject: string, body?: string) => void;
+  /** Fecha as Configurações e abre a Central de Ajuda. */
+  onOpenHelpCenter?: () => void;
   /** Importa e-mails de outro programa (Configurações → Backup) para uma conta, em segundo plano. */
   onStartBackgroundImport?: (
     account: AccountSettings,
@@ -131,6 +133,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   emails = [],
   onImportEmails,
   onComposeSupport,
+  onOpenHelpCenter,
   onStartBackgroundImport,
   isAccountImporting,
   initialTab,
@@ -2580,6 +2583,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onComposeSupport={(recipient, subject, body) => {
                   onClose();
                   onComposeSupport?.(recipient, subject, body);
+                }}
+                onOpenHelpCenter={() => {
+                  onClose();
+                  onOpenHelpCenter?.();
                 }}
               />
             )}

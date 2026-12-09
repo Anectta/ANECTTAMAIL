@@ -28,6 +28,7 @@ import {
   Calendar,
   Users,
   Settings,
+  HelpCircle,
   Layers,
   BookOpen,
   Tag,
@@ -98,6 +99,9 @@ interface SidebarProps {
   onSelectModule?: (mod: 'mail' | 'calendar' | 'contacts' | 'tasks' | 'stats' | 'webapp') => void;
   onOpenSettings?: () => void;
   onOpenPrivacyCenter?: () => void;
+  /** Abre/fecha a Central de Ajuda (ícone "?" ao lado da engrenagem; atalho F1). */
+  onToggleHelp?: () => void;
+  isHelpOpen?: boolean;
   appsSettings?: AppsSettings;
   activeWebAppId?: string | null;
   onSelectWebApp?: (app: { id: string; name: string; url: string }) => void;
@@ -139,6 +143,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectModule,
   onOpenSettings,
   onOpenPrivacyCenter,
+  onToggleHelp,
+  isHelpOpen = false,
   appsSettings,
   activeWebAppId,
   onSelectWebApp,
@@ -729,6 +735,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <Settings className="w-4 h-4" />
             </button>
           )}
+          {onToggleHelp && (
+            <button
+              type="button"
+              onClick={onToggleHelp}
+              title="Central de Ajuda (F1)"
+              aria-label="Central de Ajuda"
+              aria-pressed={isHelpOpen}
+              className={`w-9 h-8 rounded-lg flex items-center justify-center transition-colors ${
+                isHelpOpen ? 'text-white bg-white/15' : 'text-slate-300 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* Lista de Pastas apenas com ícones */}
@@ -953,6 +973,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className="app-no-drag absolute right-2.5 top-2.5 p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors shrink-0"
             >
               <Settings className="w-4 h-4" />
+            </button>
+          )}
+          {onToggleHelp && (
+            <button
+              type="button"
+              onClick={onToggleHelp}
+              title="Central de Ajuda (F1)"
+              aria-label="Central de Ajuda"
+              aria-pressed={isHelpOpen}
+              className={`app-no-drag absolute ${onOpenSettings ? 'right-10' : 'right-2.5'} top-2.5 p-1.5 rounded-lg transition-colors shrink-0 ${
+                isHelpOpen ? 'text-white bg-white/15' : 'text-slate-300 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              <HelpCircle className="w-4 h-4" />
             </button>
           )}
         </div>

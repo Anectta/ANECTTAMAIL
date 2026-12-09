@@ -18,6 +18,8 @@ interface ShortcutHandlers {
   onEscape?: () => void;
   onToggleStar?: () => void;
   onToggleMinimalLayout?: () => void;
+  /** F1: abre/fecha a Central de Ajuda (funciona em qualquer tela, inclusive digitando). */
+  onToggleHelp?: () => void;
 }
 
 export const useKeyboardShortcuts = (handlers: ShortcutHandlers) => {
@@ -48,6 +50,13 @@ export const useKeyboardShortcuts = (handlers: ShortcutHandlers) => {
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'f' || event.key === 'F')) {
         event.preventDefault();
         handlers.onToggleMinimalLayout?.();
+        return;
+      }
+
+      // F1: Central de Ajuda
+      if (event.key === 'F1' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+        event.preventDefault();
+        handlers.onToggleHelp?.();
         return;
       }
 
