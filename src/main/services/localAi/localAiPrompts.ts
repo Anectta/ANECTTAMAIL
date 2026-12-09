@@ -209,7 +209,7 @@ export function buildLocalAiMessages(
         user:
           `Consulta do usuário: ${safePrompt}\n\n` +
           `E-mails encontrados na busca local:\n${wrapUntrustedEmail(req.content || '', maxContextChars)}`,
-        maxTokens: 360,
+        maxTokens: 520,
         temperature: 0.2,
       };
     }

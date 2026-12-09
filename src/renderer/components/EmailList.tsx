@@ -361,7 +361,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
         }
 
         const pool = ragEmails && ragEmails.length > 0 ? ragEmails : emails;
-        const ranked = rankEmailsForQuestion(q, pool, ftsIds, 5);
+        const ranked = rankEmailsForQuestion(q, pool, ftsIds, 8);
         if (ranked.length === 0) {
           setRagError('Não encontrei e-mails relacionados a essa pergunta nesta conta.');
           return;
@@ -377,7 +377,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
           }
         }
 
-        const maxRagChars = localAiSettings?.contextSize === 2048 ? 1600 : 3200;
+        const maxRagChars = localAiSettings?.contextSize === 2048 ? 2000 : 4200;
         const { contextText, citations } = buildRagContextBlock(ranked, loadedBodies, maxRagChars, q);
         setRagCitations(citations);
 

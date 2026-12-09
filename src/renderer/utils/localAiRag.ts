@@ -118,10 +118,10 @@ function formatCitationDate(email: EmailItem): string {
 function recencyBonusForTimestamp(ts: number, nowMs: number): number {
   if (!ts || ts <= 0) return 0;
   const ageDays = Math.max(0, (nowMs - ts) / DAY_MS);
-  if (ageDays <= 7) return 28;
-  if (ageDays <= 30) return 22;
-  if (ageDays <= 90) return 14;
-  if (ageDays <= 365) return 6;
+  if (ageDays <= 7) return 8;
+  if (ageDays <= 30) return 6;
+  if (ageDays <= 90) return 4;
+  if (ageDays <= 365) return 2;
   return 0;
 }
 
@@ -184,7 +184,7 @@ export function rankEmailsForQuestion(
   question: string,
   candidates: EmailItem[],
   ftsIds: string[] | null,
-  maxResults = 5,
+  maxResults = 8,
   nowMs = Date.now()
 ): EmailItem[] {
   const keywords = extractRagKeywords(question);
@@ -217,10 +217,18 @@ export function rankEmailsForQuestion(
       const bodyFold = foldAccents(`${email.snippet || ''} ${email.body || ''}`);
 
       for (const kw of keywords) {
-        if (subjectFold.includes(kw)) matchScore += 6;
+        if (subjectFold.includes(kw)) matchScore += 8;
         if (senderFold.includes(kw)) matchScore += 5;
         if (attachmentsFold.includes(kw)) matchScore += 4;
-        if (bodyFold.includes(kw)) matchScore += 2;
+        if (bodyFold.includes(kw)) {
+          let count = 0;
+          let pos = 0;
+          while ((pos = bodyFold.indexOf(kw, pos)) !== -1 && count < 3) {
+            count++;
+            pos += kw.length;
+          }
+          matchScore += count * 2;
+        }
       }
     }
 
