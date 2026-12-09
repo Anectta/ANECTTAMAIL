@@ -42,7 +42,7 @@ import { ensureEmailBody, useHydratedEmails } from '@/services/emailBodyCache';
 import { isBodyStripped } from './utils/emailBodyStrip';
 import { quickReplyText, type DateMention } from './utils/assistantInsights';
 import { followUpText } from './utils/astroAgenda';
-import { replyToRisk } from './utils/phishingDetector';
+import { replyToRisk, analyzePhishing, loadPhishingTrusted } from './utils/phishingDetector';
 import {
   formatGmailRateLimitNotice,
   isGmailAccount,
@@ -689,6 +689,34 @@ export const App: React.FC = () => {
     if (!emails.some(isSpam)) return;
     setEmails((prev) => prev.map((e) => (isSpam(e) ? { ...e, folder: 'junk' } : e)));
   }, [emails, spamSenders, settings.security.trustedSenders]);
+
+  // Auto-junk: e-mails com phishing nível 'danger' vão direto para o Lixo Eletrônico
+  const autoJunkedPhishingRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!(settings.security.autoJunkPhishing ?? true)) return;
+    if (!(settings.security.phishingProtection ?? true)) return;
+    const trusted = loadPhishingTrusted();
+    const trustedSenders = new Set(settings.security.trustedSenders || []);
+    const toJunk = emails.filter((e) => {
+      if (e.folder === 'junk' || e.folder === 'trash' || e.folder === 'sent' || e.folder === 'drafts') return false;
+      if (autoJunkedPhishingRef.current.has(e.id)) return false;
+      if (trusted.has((e.senderEmail || '').toLowerCase())) return false;
+      if (trustedSenders.has((e.senderEmail || '').toLowerCase())) return false;
+      const report = analyzePhishing({
+        sender: e.sender,
+        senderEmail: e.senderEmail,
+        subject: e.subject,
+        body: e.body,
+        bodyHtml: e.bodyHtml,
+        attachments: e.attachments,
+      });
+      return report.level === 'danger';
+    });
+    if (toJunk.length === 0) return;
+    toJunk.forEach((e) => autoJunkedPhishingRef.current.add(e.id));
+    const ids = new Set(toJunk.map((e) => e.id));
+    setEmails((prev) => prev.map((e) => (ids.has(e.id) ? { ...e, folder: 'junk' } : e)));
+  }, [emails, settings.security.autoJunkPhishing, settings.security.phishingProtection, settings.security.trustedSenders]);
 
   // Remetentes confiáveis nunca ficam no Lixo eletrônico: o que o servidor (ou um filtro) mandar
   // para lá volta para a Caixa de Entrada — uma vez por mensagem, para respeitar quem mover de novo.

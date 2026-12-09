@@ -115,6 +115,8 @@ export interface SecuritySettings {
   blockBlockedSenders?: boolean;
   /** Escudo Anectta: avisar quando o e-mail parece golpe (padrão: ligado). */
   phishingProtection?: boolean;
+  /** Mover automaticamente para Lixo Eletrônico e-mails com nível de phishing 'danger' (padrão: ligado). */
+  autoJunkPhishing?: boolean;
   /** Mostrar o endereço real e confirmar antes de abrir links do e-mail (padrão: ligado). */
   confirmExternalLinks?: boolean;
   /** Remetentes confiáveis (e-mail ou @domínio): nunca vão ao Lixo eletrônico e sempre mostram imagens. */
@@ -455,6 +457,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     privacyMode: true,
     blockTrackingPixels: true,
     blockBlockedSenders: true,
+    phishingProtection: true,
+    autoJunkPhishing: true,
     trackSentEmails: false,
     shareDiagnostics: false,
     downloadExternalAvatars: true,

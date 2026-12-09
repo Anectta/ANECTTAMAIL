@@ -489,6 +489,23 @@ export const PrivacyCenterPanel: React.FC<PrivacyCenterPanelProps> = ({
 
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-start space-x-2.5">
+              <Trash2 className="w-3.5 h-3.5 text-red-400 mt-0.5 shrink-0" />
+              <div>
+                <span className="text-xs text-slate-200 block font-medium">Mover golpes para o Lixo Eletrônico</span>
+                <span className="text-[10px] text-slate-500">
+                  E-mails identificados como golpe (phishing nível alto) são movidos automaticamente para o Lixo Eletrônico.
+                </span>
+              </div>
+            </div>
+            <ToggleSwitch
+              checked={security.autoJunkPhishing ?? true}
+              onChange={(next) => updateField('autoJunkPhishing', next)}
+              activeColor="bg-brand-600"
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-start space-x-2.5">
               <ExternalLink className="w-3.5 h-3.5 text-amber-400 mt-0.5 shrink-0" />
               <div>
                 <span className="text-xs text-slate-200 block font-medium">Confirmar antes de abrir links</span>
