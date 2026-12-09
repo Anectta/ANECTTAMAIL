@@ -971,7 +971,16 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
               {canUseQwenSearch && (
                 <button
                   type="button"
-                  onClick={() => setIsRagOpen((v) => !v)}
+                  onClick={() => {
+                    const closing = isRagOpen;
+                    setIsRagOpen((v) => !v);
+                    if (closing) {
+                      setRagQuestion('');
+                      setRagAnswer('');
+                      setRagError(null);
+                      setRagCitations([]);
+                    }
+                  }}
                   title="Pergunte à sua Caixa (IA Local offline sobre MiniSearch)"
                   className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-md border text-[10px] font-semibold transition-colors ${
                     isRagOpen
@@ -1091,6 +1100,10 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                       void window.electronAPI?.localAiCancelGenerate?.(ragRequestIdRef.current);
                     }
                     setIsRagOpen(false);
+                    setRagQuestion('');
+                    setRagAnswer('');
+                    setRagError(null);
+                    setRagCitations([]);
                   }}
                   className="text-slate-400 hover:text-white"
                   title="Fechar Pergunte à sua Caixa"
