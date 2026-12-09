@@ -2258,8 +2258,8 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                 className={
                                   onToggleSelectId
                                     ? isChecked || selectedIds.length > 0
-                                      ? 'opacity-0 transition-opacity'
-                                      : 'opacity-100 group-hover/card:opacity-0 transition-opacity'
+                                      ? 'opacity-0 transition-opacity duration-100'
+                                      : 'opacity-100 group-hover/card:opacity-0 transition-opacity duration-150 delay-100'
                                     : ''
                                 }
                               >
@@ -2280,7 +2280,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                     onToggleSelectId(email.id);
                                   }}
                                   title={isChecked ? 'Desmarcar e-mail' : 'Selecionar e-mail'}
-                                  className={`absolute inset-0 flex items-center justify-center rounded transition-opacity focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-500 ${
+                                  className={`absolute inset-0 flex items-center justify-center rounded transition-opacity duration-100 focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-500 ${
                                     isChecked || selectedIds.length > 0
                                       ? 'opacity-100'
                                       : 'opacity-0 group-hover/card:opacity-100'
@@ -2672,8 +2672,8 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                         className={
                                           onToggleSelectId
                                             ? subIsChecked || selectedIds.length > 0
-                                              ? 'opacity-0 transition-opacity'
-                                              : 'opacity-100 group-hover/subcard:opacity-0 transition-opacity'
+                                              ? 'opacity-0 transition-opacity duration-100'
+                                              : 'opacity-100 group-hover/subcard:opacity-0 transition-opacity duration-150 delay-100'
                                             : ''
                                         }
                                       >
@@ -2692,7 +2692,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                             onToggleSelectId(msg.id);
                                           }}
                                           title={subIsChecked ? 'Desmarcar e-mail' : 'Selecionar e-mail'}
-                                          className={`absolute inset-0 flex items-center justify-center rounded transition-opacity focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-500 ${
+                                          className={`absolute inset-0 flex items-center justify-center rounded transition-opacity duration-100 focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-500 ${
                                             subIsChecked || selectedIds.length > 0
                                               ? 'opacity-100'
                                               : 'opacity-0 group-hover/subcard:opacity-100'
