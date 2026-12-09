@@ -1,6 +1,6 @@
 {
   "name": "allomail",
-  "version": "1.0.477",
+  "version": "1.0.478",
   "description": "alloM@il - High Performance Corporate Desktop Email Client",
   "main": "dist-electron/main/main.js",
   "author": "Anectta Enterprise",

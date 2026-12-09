@@ -690,6 +690,15 @@ export const App: React.FC = () => {
     setEmails((prev) => prev.map((e) => (isSpam(e) ? { ...e, folder: 'junk' } : e)));
   }, [emails, spamSenders, settings.security.trustedSenders]);
 
+  // Endereços das próprias contas configuradas: nunca são tratados como golpe (um e-mail SEU,
+  // mesmo citando um link ou marca arriscada numa resposta citada, não é phishing).
+  const ownAccountAddresses = useMemo(() => {
+    const list = settings.accounts && settings.accounts.length > 0
+      ? settings.accounts.map((a) => a.email)
+      : [settings.account?.email];
+    return new Set(list.filter(Boolean).map((a) => String(a).toLowerCase()));
+  }, [settings.accounts, settings.account]);
+
   // Auto-junk: e-mails com phishing nível 'danger' vão direto para o Lixo Eletrônico
   const autoJunkedPhishingRef = useRef<Set<string>>(new Set());
   useEffect(() => {
@@ -698,10 +707,13 @@ export const App: React.FC = () => {
     const trusted = loadPhishingTrusted();
     const trustedSenders = new Set(settings.security.trustedSenders || []);
     const toJunk = emails.filter((e) => {
-      if (e.folder === 'junk' || e.folder === 'trash' || e.folder === 'sent' || e.folder === 'drafts') return false;
+      if (isOutgoingMailFolder(e.folder) || e.folder === 'junk' || e.folder === 'trash') return false;
       if (autoJunkedPhishingRef.current.has(e.id)) return false;
       if (trusted.has((e.senderEmail || '').toLowerCase())) return false;
       if (trustedSenders.has((e.senderEmail || '').toLowerCase())) return false;
+      // Nunca marcar um e-mail enviado por uma das próprias contas (ex.: resposta citando
+      // um link arriscado do e-mail original não torna a SUA mensagem um golpe).
+      if (ownAccountAddresses.has((e.senderEmail || '').toLowerCase())) return false;
       const report = analyzePhishing({
         sender: e.sender,
         senderEmail: e.senderEmail,
@@ -716,7 +728,23 @@ export const App: React.FC = () => {
     toJunk.forEach((e) => autoJunkedPhishingRef.current.add(e.id));
     const ids = new Set(toJunk.map((e) => e.id));
     setEmails((prev) => prev.map((e) => (ids.has(e.id) ? { ...e, folder: 'junk' } : e)));
-  }, [emails, settings.security.autoJunkPhishing, settings.security.phishingProtection, settings.security.trustedSenders]);
+  }, [emails, settings.security.autoJunkPhishing, settings.security.phishingProtection, settings.security.trustedSenders, ownAccountAddresses]);
+
+  // Reparo: e-mails das próprias contas que acabaram no Lixo Eletrônico por engano (ex.: uma
+  // resposta citando conteúdo arriscado do e-mail original) voltam para Itens Enviados.
+  const rescuedOwnSentRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const toRescue = emails.filter(
+      (e) =>
+        e.folder === 'junk' &&
+        !rescuedOwnSentRef.current.has(e.id) &&
+        ownAccountAddresses.has((e.senderEmail || '').toLowerCase())
+    );
+    if (toRescue.length === 0) return;
+    toRescue.forEach((e) => rescuedOwnSentRef.current.add(e.id));
+    const ids = new Set(toRescue.map((e) => e.id));
+    setEmails((prev) => prev.map((e) => (ids.has(e.id) ? { ...e, folder: 'sent' } : e)));
+  }, [emails, ownAccountAddresses]);
 
   // Remetentes confiáveis nunca ficam no Lixo eletrônico: o que o servidor (ou um filtro) mandar
   // para lá volta para a Caixa de Entrada — uma vez por mensagem, para respeitar quem mover de novo.
