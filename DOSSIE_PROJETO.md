@@ -1,5 +1,5 @@
 # DOSSIÊ COMPLETO DO PROJETO — alloM@il Desktop
-> Versão atual no repositório: **v1.0.465** (Latest para clientes) | Atualizado em: 08/12/2026
+> Versão atual no repositório: **v1.0.473** (Latest para clientes) | Atualizado em: 09/12/2026
 
 ---
 
@@ -426,6 +426,11 @@
 - **v1.0.463:** Remoção dos marcadores de categoria (`Finanças` etc.) e bolinha de prioridade alta no rodapé dos cards em `EmailList.tsx` e do selo `Prioridade Alta / Normal` no cabeçalho de `EmailView.tsx`.
 - **v1.0.464:** Suavização visual exclusiva para e-mails já lidos em `EmailList.tsx` e `index.css` (fonte `font-normal` mais fina no remetente/assunto e fundo discreto/esmaecido nos 17 temas), preservando intactos os não lidos.
 - **v1.0.465:** Expansão completa do agrupamento por conversas (`threadUtils.ts`, `EmailList.tsx`, `EmailView.tsx`, `EmailReaderModal.tsx`, `App.tsx`, `index.css`): balão duplo autoral clicável abaixo do avatar para expandir/recolher sub-mensagens na lista, checkbox de seleção múltipla no lugar do avatar no hover, escopo configurável no menu `⋮` (`Todas as pastas` com Recebidas + Enviadas por padrão ou `Apenas pasta atual`), autoexpansão opcional ao clicar, alternância `Remetente <-> Assunto` e recuo hierárquico com linhas-guia na lista e no painel de leitura (469 testes em 66 suítes).
+- **v1.0.466–v1.0.467:** Precisão da Busca IA local (`localAiRag.ts`): bônus de recência reduzido (dominava o ranqueamento) e peso maior para correspondência de palavras-chave no assunto/corpo; reset do painel de busca IA ao fechar (`EmailList.tsx`).
+- **v1.0.468:** Correção do resumo IA (`localAiPrompts.ts`) que interpretava e-mails legítimos como phishing — causa raiz: a tag `<email_nao_confiavel>` usada para envolver o conteúdo induzia o modelo Qwen 3 a gerar alertas de segurança; trocada por `<email_corpo>` com prompt neutro focado só em resumir fatos.
+- **v1.0.469:** Melhoria do detector de phishing (`phishingDetector.ts`): regex da Caixa Econômica e Banco do Brasil ampliada para pegar spoofing de nome de exibição ("Gerenciador CAIXA Empresas"), e novo check para domínios fake-gov (`-gov.` que não é `.gov.br`) e domínios com números + palavra financeira.
+- **v1.0.470:** Movimentação automática de e-mails classificados como phishing (nível `danger`) para o Lixo Eletrônico (`App.tsx`, `settings.ts`, `PrivacyCenterPanel.tsx`), com toggle próprio e respeito a remetentes confiáveis.
+- **v1.0.471–v1.0.473 (revertido):** Tentativa de Cartões de Destaque (boleto/rastreio/NF/reunião via regex) e tags de categoria (Urgente/Suporte) na lista — **removidos a pedido do usuário** por poluição visual e falsos positivos (e-mails automáticos do Yahoo marcados como "Urgente"). Decisão: nenhum chip ou card novo na lista/visualizador além do que já existia (Astro, convite de calendário).
 
 ---
 
@@ -507,8 +512,8 @@
 ## 8. Pendências e Próximos Passos
 
 ### Status Atual
-- **Última versão no repositório:** v1.0.465 (publicada em 07/12/2026)
-- **Versão estável (Latest para clientes):** v1.0.465 (promovida a Latest em 08/12/2026)
+- **Última versão no repositório:** v1.0.473 (publicada em 09/12/2026)
+- **Versão estável (Latest para clientes):** v1.0.473 (promovida a Latest em 09/12/2026)
 - **Branch:** `main` (único branch ativo)
 - **Working tree:** limpo, 469 testes automatizados passando em 66 suítes
 
