@@ -42,11 +42,11 @@ interface Brand {
 }
 
 const BRANDS: Brand[] = [
-  { label: 'Banco do Brasil', name: /\bbanco do brasil\b/, domains: ['bb.com.br'] },
+  { label: 'Banco do Brasil', name: /\bbanco do brasil\b|\bbb\s*(empresas?|seguros?|digital)\b/, token: 'bancodobrasil', domains: ['bb.com.br'] },
   { label: 'Itaú', name: /\bitau\b/, token: 'itau', domains: ['itau.com.br', 'itau.com', 'itauunibanco.com.br', 'itau-unibanco.com.br'] },
   { label: 'Bradesco', name: /\bbradesco\b/, token: 'bradesco', domains: ['bradesco.com.br', 'bradescoseguros.com.br', 'bradescard.com.br'] },
   { label: 'Santander', name: /\bsantander\b/, token: 'santander', domains: ['santander.com.br', 'santander.com'] },
-  { label: 'Caixa', name: /\bcaixa (economica|federal)\b/, domains: ['caixa.gov.br'] },
+  { label: 'Caixa Econômica Federal', name: /\bcaixa\s*(economica|federal|empresas?|seguro|conta|banco|gov)\b|\b(gerenciador|suporte|banco)\s+caixa\b|\bcef\b|\bcaixa\s*$/, token: 'caixa', domains: ['caixa.gov.br'] },
   { label: 'Nubank', name: /\bnubank\b/, token: 'nubank', domains: ['nubank.com.br', 'nu.com.br'] },
   { label: 'Banco Inter', name: /\bbanco inter\b/, domains: ['bancointer.com.br', 'inter.co'] },
   { label: 'PicPay', name: /\bpicpay\b/, token: 'picpay', domains: ['picpay.com'] },
@@ -184,6 +184,17 @@ export function analyzePhishing(src: PhishingSource, trustedSenders?: Set<string
   // 2b. Domínio do remetente disfarçado (Punycode ou letras de outro alfabeto)
   if (senderHost.split('.').some((l) => l.startsWith('xn--')) || /[^\x00-\x7f]/.test(senderHost)) {
     danger.push(`O endereço do remetente (${senderHost}) usa caracteres incomuns, que podem se passar por outro domínio.`);
+  }
+
+  // 2c. Domínio fake-gov: tem "-gov." ou "gov-" mas não é *.gov.br; ou combina sequência numérica longa com termo financeiro/governamental
+  const fakeGov =
+    /(-gov\.|gov-|gov\d)/i.test(senderHost) &&
+    baseDomain(senderHost) !== 'gov.br' &&
+    !senderHost.endsWith('.gov.br');
+  const longNumbers = /\d{4,}/.test(senderHost);
+  const financialKeyword = /(banco|caixa|cef|bradesco|itau|santander|bb|seguro|empresa|federal|receita|detran|previdencia|inss|cpf|cnpj)/i.test(senderHost);
+  if ((fakeGov || (longNumbers && financialKeyword)) && danger.length === 0) {
+    danger.push(`O endereço do remetente (${senderHost}) imita um site governamental ou financeiro oficial, mas não é um domínio legítimo.`);
   }
 
   // 3. Links
