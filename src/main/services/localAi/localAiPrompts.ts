@@ -98,9 +98,9 @@ export function truncateForLocalAi(text: string, maxChars = 4500): string {
     .trim()}`;
 }
 
-function wrapUntrustedEmail(content: string, maxChars: number): string {
+function wrapUntrustedEmail(content: string, maxChars: number, tag = 'email_nao_confiavel'): string {
   const safe = truncateForLocalAi(content, maxChars);
-  return `<email_nao_confiavel>\n${safe}\n</email_nao_confiavel>`;
+  return `<${tag}>\n${safe}\n</${tag}>`;
 }
 
 export function buildLocalAiMessages(
@@ -235,20 +235,23 @@ export function buildLocalAiMessages(
     case 'summarize_thread':
     default: {
       const safeSubject = req.subject ? truncateForLocalAi(req.subject, 240) : '';
-      const maxSummaryChars = resolveMaxChars(280);
+      const maxSummaryChars = resolveMaxChars(320);
       return {
         system:
-          `Você é um analista executivo offline. Resuma o e-mail ou conversa abaixo em português do Brasil, ` +
-          `de forma objetiva, usando exatamente 3 blocos curtos:\n` +
-          `1. Resumo: (1 a 2 frases)\n` +
-          `2. Pontos-chave e decisões: (até 3 itens curtos)\n` +
-          `3. Próxima ação / Pendência: (o que precisa ser feito ou "Nenhuma pendência imediata")\n` +
-          securityRule,
+          `Você é um analista executivo offline. Sua ÚNICA tarefa é resumir o conteúdo real do e-mail abaixo em português do Brasil.\n` +
+          `NÃO avalie segurança, NÃO comente sobre o remetente ser confiável ou não, NÃO mencione phishing, NÃO faça julgamentos de origem.\n` +
+          `Foque exclusivamente no que o e-mail diz: valores, datas, prazos, assuntos tratados e ações solicitadas.\n` +
+          `Responda usando exatamente 3 blocos curtos:\n` +
+          `1. Resumo: (1 a 2 frases sobre o conteúdo real)\n` +
+          `2. Pontos-chave e decisões: (até 3 itens com dados concretos: valores, datas, nomes)\n` +
+          `3. Próxima ação / Pendência: (o que precisa ser feito — se houver boleto, prazo ou pedido, cite-o; caso contrário: "Nenhuma pendência imediata")\n` +
+          `Nunca invente valores, datas ou nomes que não estejam no texto.`,
         user:
           (safeSubject ? `Assunto: ${safeSubject}\n\n` : '') +
-          wrapUntrustedEmail(req.content || '', maxSummaryChars),
-        maxTokens: 280,
-        temperature: 0.25,
+          `Conteúdo do e-mail:\n` +
+          wrapUntrustedEmail(req.content || '', maxSummaryChars, 'email_corpo'),
+        maxTokens: 320,
+        temperature: 0.15,
       };
     }
   }
