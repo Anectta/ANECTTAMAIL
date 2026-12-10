@@ -16,7 +16,10 @@ import {
   ExternalLink,
   AlertTriangle,
   Search,
+  HelpCircle,
 } from 'lucide-react';
+import { useHelp } from '../help/HelpContext';
+import { AUTH_ERROR_HELP, SERVER_ERROR_HELP, WIZARD_HELP, isAuthErrorMessage } from '../help/helpTargets';
 import { AccountSettings, AppSettings } from '@/types/settings';
 import { soundService } from '@/services/soundService';
 import { EmailProviderNotice, detectProviderType } from './EmailProviderNotice';
@@ -107,6 +110,7 @@ export const AccountSetupWizardView: React.FC<AccountSetupWizardViewProps> = ({
   onClose,
   isFirstRun = false,
 }) => {
+  const { openHelp } = useHelp();
   const [selectedProvider, setSelectedProvider] = useState<ProviderId | null>(null);
 
   // Form states
@@ -650,6 +654,15 @@ export const AccountSetupWizardView: React.FC<AccountSetupWizardViewProps> = ({
           <span className="text-[10px] text-slate-400 font-medium">&bull; Assistente de Conexão</span>
         </div>
         <div className="flex items-center space-x-1 app-no-drag">
+          <button
+            type="button"
+            onClick={() => openHelp(WIZARD_HELP)}
+            className="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded transition-colors"
+            title="Ajuda para adicionar conta (F1)"
+            aria-label="Ajuda para adicionar conta"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+          </button>
           <button
             type="button"
             onClick={() => window.electronAPI?.minimizeWindow()}
@@ -1357,6 +1370,14 @@ export const AccountSetupWizardView: React.FC<AccountSetupWizardViewProps> = ({
                       <span className="block text-slate-600">
                         Confira a senha (letras maiúsculas/minúsculas) e se o usuário é o e-mail completo.
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => openHelp(AUTH_ERROR_HELP)}
+                        className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                      >
+                        <HelpCircle className="w-3 h-3" />
+                        Como resolver
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -1388,6 +1409,16 @@ export const AccountSetupWizardView: React.FC<AccountSetupWizardViewProps> = ({
                             >
                               <ExternalLink className="w-3 h-3" />
                               {step.helpLabel || 'Abrir ajuda'}
+                            </button>
+                          )}
+                          {!step.ok && (
+                            <button
+                              type="button"
+                              onClick={() => openHelp(SERVER_ERROR_HELP)}
+                              className="mt-1 ml-3 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                            >
+                              <HelpCircle className="w-3 h-3" />
+                              Como resolver
                             </button>
                           )}
                         </div>
@@ -1428,7 +1459,21 @@ export const AccountSetupWizardView: React.FC<AccountSetupWizardViewProps> = ({
                   ) : (
                     <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                   )}
-                  <span className="font-medium leading-relaxed">{testResult.message}</span>
+                  <span className="font-medium leading-relaxed">
+                    {testResult.message}
+                    {!testResult.success && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openHelp(isAuthErrorMessage(testResult.message) ? AUTH_ERROR_HELP : SERVER_ERROR_HELP)
+                        }
+                        className="ml-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                      >
+                        <HelpCircle className="w-3 h-3" />
+                        Como resolver
+                      </button>
+                    )}
+                  </span>
                 </div>
               )}
 

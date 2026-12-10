@@ -46,6 +46,8 @@ import {
   Loader2,
   Languages,
 } from 'lucide-react';
+import { useHelp } from '../help/HelpContext';
+import { SEND_ERROR_HELP } from '../help/helpTargets';
 import { PriorityLevel } from '@/types/email';
 import { adaptHtmlForLight, isSimpleEmailHtml } from '../utils/smartDarkEmail';
 import {
@@ -460,6 +462,9 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
 
   const [isSending, setIsSending] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  /** Última falha de envio (SMTP): só ela ganha o link "Como resolver". */
+  const [sendFailureMessage, setSendFailureMessage] = useState('');
+  const { openHelp } = useHelp();
 
   // Snippets de Resposta Rápida (sincronizados com Personalização de Respostas Rápidas)
   const [snippets, setSnippets] = useState<QuickSnippetItem[]>(() =>
@@ -1538,7 +1543,9 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
       onClose();
     } catch (err: any) {
       setIsDispatching(false);
-      setErrorMessage(err?.message || 'Erro ao enviar mensagem. Verifique as configurações do servidor SMTP.');
+      const sendFailure = err?.message || 'Erro ao enviar mensagem. Verifique as configurações do servidor SMTP.';
+      setErrorMessage(sendFailure);
+      setSendFailureMessage(sendFailure);
       formRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setIsSending(false);
@@ -1874,7 +1881,16 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
         {errorMessage && (
           <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-center space-x-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
-            <span className="break-words">{errorMessage}</span>
+            <span className="break-words flex-1">{errorMessage}</span>
+            {errorMessage === sendFailureMessage && (
+              <button
+                type="button"
+                onClick={() => openHelp(SEND_ERROR_HELP)}
+                className="shrink-0 font-semibold underline underline-offset-2 hover:text-rose-300"
+              >
+                Como resolver
+              </button>
+            )}
           </div>
         )}
 

@@ -36,6 +36,7 @@ import {
   getHelpCategory,
 } from '@/help/helpContent';
 import { normalizeHelpText, searchHelp } from '@/help/helpSearch';
+import type { HelpTarget } from '@/help/helpTargets';
 
 const CATEGORY_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   start: Rocket,
@@ -66,6 +67,10 @@ interface HelpCenterProps {
   onAction: (action: HelpAction) => void;
   /** Abre um e-mail para o suporte; `topic` é a pesquisa ou o artigo em que o usuário estava. */
   onContactSupport: (topic?: string) => void;
+  /** Pedido de navegação (F1 contextual, ícone "?" de uma tela, "Como resolver"); `nonce` muda a cada pedido. */
+  request?: (HelpTarget & { nonce: number }) | null;
+  /** Abre por cima das janelas (Configurações, Regras, assistente, nova mensagem) em vez de ao lado da lista. */
+  elevated?: boolean;
 }
 
 /** Converte [[tecla]] e **negrito** em elementos. */
@@ -199,7 +204,14 @@ const ArticleBlock: React.FC<{ block: HelpBlock }> = ({ block }) => {
   );
 };
 
-export const HelpCenter: React.FC<HelpCenterProps> = ({ isOpen, onClose, onAction, onContactSupport }) => {
+export const HelpCenter: React.FC<HelpCenterProps> = ({
+  isOpen,
+  onClose,
+  onAction,
+  onContactSupport,
+  request,
+  elevated = false,
+}) => {
   const [history, setHistory] = useState<View[]>([{ screen: 'home' }]);
   const [query, setQuery] = useState('');
   const [activeResult, setActiveResult] = useState(0);
@@ -214,6 +226,22 @@ export const HelpCenter: React.FC<HelpCenterProps> = ({ isOpen, onClose, onActio
   useEffect(() => {
     if (isOpen) requestAnimationFrame(() => searchRef.current?.focus());
   }, [isOpen]);
+
+  // Pedido de navegação vindo de fora (F1 contextual, "?" de uma tela, "Como resolver").
+  useEffect(() => {
+    if (!request) return;
+    if (request.articleId && getHelpArticle(request.articleId)) {
+      setQuery('');
+      setHistory([{ screen: 'home' }, { screen: 'article', id: request.articleId }]);
+    } else if (request.categoryId && getHelpCategory(request.categoryId)) {
+      setQuery('');
+      setHistory([{ screen: 'home' }, { screen: 'category', id: request.categoryId }]);
+    } else if (request.query) {
+      setHistory([{ screen: 'home' }]);
+      setQuery(request.query);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request?.nonce]);
 
   useEffect(() => {
     bodyRef.current?.scrollTo({ top: 0 });
@@ -573,7 +601,9 @@ export const HelpCenter: React.FC<HelpCenterProps> = ({ isOpen, onClose, onActio
     <aside
       aria-label="Central de Ajuda"
       onKeyDown={onPanelKeyDown}
-      className="relative shrink-0 h-full flex flex-col overflow-hidden border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[-12px_0_32px_rgba(0,0,0,0.25)]"
+      className={`${
+        elevated ? 'fixed top-0 right-0 bottom-0 z-[80]' : 'relative shrink-0 h-full'
+      } flex flex-col overflow-hidden border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[-12px_0_32px_rgba(0,0,0,0.25)]`}
       style={{ width: wide ? 720 : 420, maxWidth: '60vw' }}
     >
       <div className="app-no-drag px-4 pt-4 pb-3 border-b border-[var(--border-subtle)] space-y-3">

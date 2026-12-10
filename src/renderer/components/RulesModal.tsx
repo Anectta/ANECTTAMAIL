@@ -15,7 +15,10 @@ import {
   ChevronRight,
   Cpu,
   Loader2,
+  HelpCircle,
 } from 'lucide-react';
+import { useHelp } from '../help/HelpContext';
+import { RULES_HELP } from '../help/helpTargets';
 import {
   countRuleMatches,
   duplicateRule,
@@ -107,6 +110,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
   localAiSettings,
 }) => {
   // Navegação e filtros da lista
+  const { openHelp } = useHelp();
   const [accountFilter, setAccountFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRuleId, setSelectedRuleId] = useState<string | null>(null);
@@ -608,14 +612,25 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
-              aria-label="Fechar"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => openHelp(RULES_HELP)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                title="Ajuda sobre regras (F1)"
+                aria-label="Ajuda sobre regras"
+              >
+                <HelpCircle className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                aria-label="Fechar"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
           {!isFormOpen && (

@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   X,
   Mail,
@@ -36,6 +36,7 @@ import {
   Archive,
   Send,
   Cpu,
+  HelpCircle,
 } from 'lucide-react';
 import {
   isArchiveAccount,
@@ -68,6 +69,8 @@ import { ProxySettingsPanel } from './ProxySettingsPanel';
 import { LocalAiSettingsPanel } from './LocalAiSettingsPanel';
 import logoImg from '../assets/logo.png';
 import { BrandWordmark } from './BrandLogo';
+import { useHelp } from '../help/HelpContext';
+import { SETTINGS_TAB_HELP } from '../help/helpTargets';
 
 type SettingsTabId =
   | 'account'
@@ -111,6 +114,10 @@ interface SettingsModalProps {
   onComposeSupport?: (recipient: string, subject: string, body?: string) => void;
   /** Fecha as Configurações e abre a Central de Ajuda. */
   onOpenHelpCenter?: () => void;
+  /** Avisa qual aba está aberta (F1 contextual da Central de Ajuda). */
+  onActiveTabChange?: (tab: SettingsTabId) => void;
+  /** Troca de aba com o modal já aberto, sem recarregar o formulário (botões de ação da Central de Ajuda). */
+  navigateToTab?: { tab: SettingsTabId; nonce: number } | null;
   /** Importa e-mails de outro programa (Configurações → Backup) para uma conta, em segundo plano. */
   onStartBackgroundImport?: (
     account: AccountSettings,
@@ -134,11 +141,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onImportEmails,
   onComposeSupport,
   onOpenHelpCenter,
+  onActiveTabChange,
+  navigateToTab,
   onStartBackgroundImport,
   isAccountImporting,
   initialTab,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTabId>(() => normalizeInitialTab(initialTab));
+  const { openHelp } = useHelp();
   const [formData, setFormData] = useState<AppSettings>(settings);
   const [quickSnippetsList, setQuickSnippetsList] = useState<QuickSnippetItem[]>(() =>
     QuickRepliesService.getSnippets()
@@ -287,6 +297,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   }, [isOpen, settings, initialTab]);
 
+  useEffect(() => {
+    if (isOpen) onActiveTabChange?.(activeTab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, activeTab]);
+
+  useEffect(() => {
+    if (navigateToTab) setActiveTab(navigateToTab.tab);
+  }, [navigateToTab]);
+
   if (!isOpen) return null;
 
   const handleTestConnection = async () => {
@@ -381,12 +400,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => openHelp(SETTINGS_TAB_HELP[activeTab])}
+              title="Ajuda sobre esta tela (F1)"
+              aria-label="Ajuda sobre esta tela"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+            <button
+              onClick={onClose}
+              aria-label="Fechar"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Modal Body: Left Tabs + Right Content */}

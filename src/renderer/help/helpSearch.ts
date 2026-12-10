@@ -32,7 +32,14 @@ const SYNONYMS: Record<string, string> = {
   dark: 'escuro',
 };
 
-const blockText = (block: HelpBlock): string =>
+/** Palavras de pergunta que não ajudam a achar o artigo ("como faço para..."). */
+const STOPWORDS = new Set([
+  'como', 'onde', 'que', 'por', 'porque', 'pq', 'qual', 'quais', 'quando', 'de', 'do', 'da', 'dos', 'das',
+  'em', 'no', 'na', 'nos', 'nas', 'um', 'uma', 'para', 'pra', 'com', 'meu', 'minha', 'meus', 'minhas',
+  'eu', 'faco', 'fazer', 'posso', 'consigo', 'ajuda', 'se', 'os', 'as', 'ao', 'esta', 'isso', 'e',
+]);
+
+const blockText =(block: HelpBlock): string =>
   block.type === 'steps' || block.type === 'list' ? block.items.join(' ') : block.text;
 
 interface IndexedArticle {
@@ -81,19 +88,27 @@ const getIndex = (): MiniSearch<IndexedArticle> => {
 };
 
 /** Pesquisa os artigos da ajuda (sem acento, com erros de digitação e sinônimos). */
-export const searchHelp = (query: string, limit = 30): HelpArticle[] => {
+export const searchHelp = (
+  query: string,
+  options: { limit?: number; strict?: boolean } = {}
+): HelpArticle[] => {
+  const { limit = 30, strict = false } = options;
   const tokens = normalizeHelpText(query)
     .split(/[^a-z0-9]+/)
-    .filter((t) => t.length > 1);
+    .filter((t) => t.length > 1 && !STOPWORDS.has(t));
   if (tokens.length === 0) return [];
   const idx = getIndex();
   // Cada palavra vale por ela mesma OU pelo seu sinônimo; todas as palavras precisam aparecer.
   const perToken = tokens.map((t) =>
     SYNONYMS[t] && SYNONYMS[t] !== t ? { combineWith: 'OR' as const, queries: [t, SYNONYMS[t]] } : t
   );
-  let hits = idx.search({ combineWith: 'AND', queries: perToken });
+  // Modo estrito (sugestão na pesquisa de e-mails): todas as palavras, sem tolerância a erro,
+  // para não sugerir ajuda quando a pessoa só procura um nome ou assunto.
+  let hits = strict
+    ? idx.search({ combineWith: 'AND', queries: perToken }, { fuzzy: false })
+    : idx.search({ combineWith: 'AND', queries: perToken });
   // Se nenhum artigo tem todas as palavras, mostra os que têm alguma.
-  if (hits.length === 0) hits = idx.search({ combineWith: 'OR', queries: perToken });
+  if (hits.length === 0 && !strict) hits = idx.search({ combineWith: 'OR', queries: perToken });
   const byId = new Map(HELP_ARTICLES.map((a) => [a.id, a]));
   return hits
     .map((h) => byId.get(String(h.id)))

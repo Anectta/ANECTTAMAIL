@@ -37,7 +37,11 @@ import {
   Cpu,
   Layers,
   FolderTree,
+  HelpCircle,
 } from 'lucide-react';
+import { useHelp } from '../help/HelpContext';
+import { searchHelp } from '../help/helpSearch';
+import { isHelpQuestion } from '../help/helpTargets';
 import { CustomFolder, EmailItem, MailFolder, TimePeriod, TriageCategory } from '@/types/email';
 import type { LocalAiSettings } from '@/types/settings';
 import { SenderAvatar } from './SenderAvatar';
@@ -885,6 +889,21 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
       }
       return { visibleGroups: out, hasMoreToRender: remaining > 0 };
     }, [groupedEmails, collapsedPeriods, renderLimit]);
+
+    // Central de Ajuda na pesquisa: uma linha discreta só quando a pesquisa não achou e-mails
+    // ou parece uma pergunta ("como...", "...?"). Espera a digitação parar para não piscar.
+    const { openHelp } = useHelp();
+    const [settledHelpQuery, setSettledHelpQuery] = useState('');
+    useEffect(() => {
+      const t = setTimeout(() => setSettledHelpQuery(searchQuery.trim()), 450);
+      return () => clearTimeout(t);
+    }, [searchQuery]);
+    const helpSuggestionCount = useMemo(() => {
+      const q = settledHelpQuery;
+      if (q.length < 3 || q !== searchQuery.trim()) return 0;
+      if (filteredEmails.length > 0 && !isHelpQuestion(q)) return 0;
+      return searchHelp(q, { strict: true, limit: 9 }).length;
+    }, [settledHelpQuery, searchQuery, filteredEmails.length]);
 
     // Ordem visível (de cima pra baixo) usada pelo Shift+seta: só os grupos abertos contam.
     const flatVisibleIds = useMemo(() => {
@@ -2085,6 +2104,20 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
 
         {/* Grouped Email Cards by Date Period */}
         <div ref={listScrollRef} className="flex-1 overflow-y-auto custom-scroll">
+          {helpSuggestionCount > 0 && (
+            <button
+              type="button"
+              onClick={() => openHelp({ query: settledHelpQuery })}
+              className="w-full flex items-center gap-2 px-3 py-2 border-b border-slate-800/80 text-left text-[11px] text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 transition-colors"
+            >
+              <HelpCircle className="w-3.5 h-3.5 shrink-0 text-brand-400" />
+              <span className="flex-1 min-w-0 truncate">
+                Procurando ajuda sobre "{settledHelpQuery}"? Ver{' '}
+                {helpSuggestionCount === 1 ? '1 artigo' : `${helpSuggestionCount} artigos`} na Central de Ajuda
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+            </button>
+          )}
           {filteredEmails.length === 0 ? (
             <div className="p-8 text-center text-slate-500 space-y-2">
               <Mail className="w-8 h-8 mx-auto text-slate-600" />

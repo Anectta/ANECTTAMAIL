@@ -11,6 +11,8 @@ import { WebAppPanel } from '@/components/WebAppPanel';
 import { WhatsAppPanel } from '@/components/WhatsAppPanel';
 import { HelpCenter } from '@/components/HelpCenter';
 import type { HelpAction, HelpSettingsTab } from '@/help/helpContent';
+import { HelpContext, type HelpContextValue } from '@/help/HelpContext';
+import { resolveContextualHelp, type HelpTarget } from '@/help/helpTargets';
 import type { CorporateContact } from '@/components/ContactsView';
 import {
   CONTACT_GROUPS_MIGRATED_KEY,
@@ -972,6 +974,21 @@ export const App: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<HelpSettingsTab>('account');
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+  /** Pedido de navegação para a Central de Ajuda (artigo, categoria ou pesquisa). */
+  const [helpRequest, setHelpRequest] = useState<(HelpTarget & { nonce: number }) | null>(null);
+  /** Troca de aba das Configurações já abertas (sem recarregar o formulário). */
+  const [settingsNavigate, setSettingsNavigate] = useState<{ tab: HelpSettingsTab; nonce: number } | null>(null);
+  /** Aba aberta nas Configurações (para o F1 contextual). */
+  const settingsActiveTabRef = useRef<string>('appearance');
+  const openHelp = useCallback((target?: HelpTarget) => {
+    setHelpRequest(target ? { ...target, nonce: Date.now() } : null);
+    setIsHelpOpen(true);
+  }, []);
+  const helpContextValue = useMemo<HelpContextValue>(() => ({ openHelp }), [openHelp]);
+  // Ao fechar as Configurações, esquece o pedido de troca de aba (senão a próxima abertura o reaplicaria).
+  useEffect(() => {
+    if (!isSettingsOpen) setSettingsNavigate(null);
+  }, [isSettingsOpen]);
   const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
   const [rules, setRules] = useState<MailRule[]>(() => loadMailRules());
   const rulesRef = useRef<MailRule[]>(rules);
@@ -6413,8 +6430,13 @@ export const App: React.FC = () => {
   /** Botões de ação dos artigos da Central de Ajuda (o painel continua aberto para o usuário voltar). */
   const handleHelpAction = (action: HelpAction) => {
     if (action.kind === 'settings') {
-      setSettingsInitialTab(action.tab);
-      setIsSettingsOpen(true);
+      if (isSettingsOpen) {
+        // Já aberto: só troca de aba, sem descartar o que a pessoa estava editando.
+        setSettingsNavigate({ tab: action.tab, nonce: Date.now() });
+      } else {
+        setSettingsInitialTab(action.tab);
+        setIsSettingsOpen(true);
+      }
     } else if (action.kind === 'wizard') {
       setIsSetupWizardOpen(true);
     } else if (action.kind === 'rules') {
@@ -6461,8 +6483,20 @@ export const App: React.FC = () => {
     onToggleMinimalLayout: handleToggleMinimalLayout,
     onToggleHelp: () => {
       if (isLocked) return;
-      setIsSettingsOpen(false);
-      setIsHelpOpen((prev) => !prev);
+      if (isHelpOpen) {
+        setIsHelpOpen(false);
+        return;
+      }
+      // F1 abre a ajuda da tela em uso (sem fechar o que está aberto).
+      const target = resolveContextualHelp({
+        isSetupWizardOpen,
+        isRulesOpen: isRulesModalOpen,
+        settingsTab: isSettingsOpen ? settingsActiveTabRef.current : null,
+        isComposeOpen: isComposeOpen && !isComposeMinimized,
+        activeModule,
+        currentFolder,
+      });
+      openHelp(target || undefined);
     },
     onEscape: () => {
       setIsCommandPaletteOpen(false);
@@ -6503,6 +6537,7 @@ export const App: React.FC = () => {
   }, [activeModule, activeWebApp, currentFolder, customFolders, isUnifiedView]);
 
   return (
+    <HelpContext.Provider value={helpContextValue}>
     <div className="h-screen w-screen flex overflow-hidden font-sans bg-[#162231] text-slate-100">
       {/* Left Full-Height Dark Navy Sidebar (Mockup Style) */}
       {!isMinimalLayout && (
@@ -7219,6 +7254,8 @@ export const App: React.FC = () => {
         onClose={() => setIsHelpOpen(false)}
         onAction={handleHelpAction}
         onContactSupport={handleHelpContactSupport}
+        request={helpRequest}
+        elevated={isSettingsOpen || isRulesModalOpen || isSetupWizardOpen || (isComposeOpen && !isComposeMinimized)}
       />
 
       {/* Janela Flutuante de Leitura do E-mail (duplo clique na mensagem) */}
@@ -7518,7 +7555,11 @@ export const App: React.FC = () => {
               setComposeDefaults({ recipient, cc: '', bcc: '', subject, body, bodyHtml: '', inReplyTo: undefined, references: undefined, replyContext: undefined, replyMode: undefined });
               openFreshComposeWindow();
             }}
-            onOpenHelpCenter={() => setIsHelpOpen(true)}
+            onOpenHelpCenter={() => openHelp()}
+            onActiveTabChange={(tab) => {
+              settingsActiveTabRef.current = tab;
+            }}
+            navigateToTab={settingsNavigate}
             emails={emails}
             onImportEmails={(imported) => {
               setEmails((prev) => [...imported, ...prev]);
@@ -7582,5 +7623,6 @@ export const App: React.FC = () => {
         </div>
       )}
     </div>
+    </HelpContext.Provider>
   );
 };
