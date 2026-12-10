@@ -1,5 +1,5 @@
 # DOSSIÊ COMPLETO DO PROJETO — alloM@il Desktop
-> Versão atual no repositório: **v1.0.473** (Latest para clientes) | Atualizado em: 09/12/2026
+> Versão atual no repositório: **v1.0.480** (Latest para clientes) | Atualizado em: 10/12/2026
 
 ---
 
@@ -197,6 +197,8 @@
 | `NetworkSyncPanel.tsx` | Configuração da sincronização em rede. |
 | `LocalAiSettingsPanel.tsx` | Configuração e gestão da IA Local Offline (Qwen 3 1.7B). |
 | `PrivacyCenterPanel.tsx` | Central de privacidade e segurança. |
+| `HelpCenter.tsx` | Central de Ajuda (painel lateral direito): início, categorias, artigos, FAQ e pesquisa. Conteúdo em `src/renderer/help/helpContent.ts` e busca em `src/renderer/help/helpSearch.ts`. |
+| `SupportHelpPanel.tsx` | Aba Suporte & Ajuda das Configurações (feedback, atendimento, pacote de diagnóstico e botão "Abrir Central de Ajuda"). |
 | `SignatureEditorPanel.tsx` | Editor e gerador de assinatura de e-mail. |
 | `Ribbon.tsx` | Faixa/banner motivacional. |
 
@@ -347,6 +349,16 @@
 - Ícones de abrir/visualizar nos Anexos Inteligentes
 - Tooltips nos botões de ação
 - Selos visuais próprios por provedor (nunca logos de terceiros)
+- Seleção em intervalo na lista: caixa de seleção + `Shift + ↓/↑` (ao voltar, desmarca), `Ctrl + clique` avulso e `Esc` para desmarcar tudo (v1.0.475–v1.0.477)
+
+### Central de Ajuda (v1.0.480)
+- Painel lateral direito (`HelpCenter.tsx`), aberto pelo ícone **?** ao lado da engrenagem na barra lateral (expandida e recolhida), pela tecla **F1** ou em Configurações → Suporte & Ajuda → **Abrir Central de Ajuda** (substituiu os 4 tópicos fixos da antiga "Base de Conhecimento")
+- Conteúdo 100% embutido e offline (`src/renderer/help/helpContent.ts`): **71 artigos em 11 categorias** e **8 perguntas frequentes**, com textos conferidos contra os nomes reais de menus, abas e atalhos do app
+- Telas: Início ("Comece por aqui", categorias com contagem, FAQ em sanfona), Categoria, Artigo (passos numerados, teclas desenhadas, dicas/alertas, botões de ação, artigos relacionados) e Busca
+- Pesquisa MiniSearch local (`helpSearch.ts`): sem acentos, tolerante a erro de digitação, por prefixo e com sinônimos populares (ex.: "spam" → Lixo eletrônico, "zap" → WhatsApp); navegação ↑↓ + Enter; estado vazio com "Falar com o suporte"
+- Botões de ação abrem a aba certa das Configurações, o assistente de nova conta ou as Regras; "Falar com o suporte" abre e-mail para suporte@anectta.com.br com o tema pesquisado/lido
+- "Este artigo ajudou?" e largura do painel (normal/expandido) salvos apenas em `localStorage` (sem servidor)
+- **Fase 2 (pendente, a combinar com o usuário):** integração com a busca do Ctrl+K e ajuda contextual por tela
 
 ### Astro Respostas Inteligentes (IA Local)
 - Aprendizado automático baseado no histórico de e-mails enviados
@@ -431,6 +443,13 @@
 - **v1.0.469:** Melhoria do detector de phishing (`phishingDetector.ts`): regex da Caixa Econômica e Banco do Brasil ampliada para pegar spoofing de nome de exibição ("Gerenciador CAIXA Empresas"), e novo check para domínios fake-gov (`-gov.` que não é `.gov.br`) e domínios com números + palavra financeira.
 - **v1.0.470:** Movimentação automática de e-mails classificados como phishing (nível `danger`) para o Lixo Eletrônico (`App.tsx`, `settings.ts`, `PrivacyCenterPanel.tsx`), com toggle próprio e respeito a remetentes confiáveis.
 - **v1.0.471–v1.0.473 (revertido):** Tentativa de Cartões de Destaque (boleto/rastreio/NF/reunião via regex) e tags de categoria (Urgente/Suporte) na lista — **removidos a pedido do usuário** por poluição visual e falsos positivos (e-mails automáticos do Yahoo marcados como "Urgente"). Decisão: nenhum chip ou card novo na lista/visualizador além do que já existia (Astro, convite de calendário).
+- **v1.0.474:** Correção do zoom que mudava sozinho ao abrir o app e durante o uso (`main.ts`, `ZoomControls.tsx`): reafirmação do zoom salvo em `dom-ready`, `did-finish-load` e no evento nativo `zoom-changed`, com aviso ao renderer (`zoom:changed`), e o controle exibe `···` até carregar o valor real (antes piscava 100%).
+- **v1.0.475:** `Shift + ↓/↑` marca/desmarca e-mails em sequência a partir do primeiro marcado com o mouse (padrão Explorer/Gmail; voltar desmarca) — `useKeyboardShortcuts.ts`, `EmailList.tsx`, `App.tsx`.
+- **v1.0.476:** `Esc` desmarca todos os e-mails selecionados.
+- **v1.0.477:** Removido o contorno de foco claro em volta da caixa de seleção (mantido só no foco por teclado).
+- **v1.0.478:** Correção dos Itens Enviados que iam para o Lixo eletrônico (`App.tsx`): o auto-lixo de phishing ignora pastas de saída e e-mails cujo remetente é uma das contas do próprio usuário; e-mails próprios já movidos para o Lixo são resgatados de volta para Enviados.
+- **v1.0.479:** Fim da sobreposição momentânea avatar/caixa de seleção ao desmarcar em massa (transições sequenciadas).
+- **v1.0.480:** **Central de Ajuda** (ver seção própria acima) — `HelpCenter.tsx`, `help/helpContent.ts`, `help/helpSearch.ts` (+ testes), `Sidebar.tsx`, `SettingsModal.tsx`, `SupportHelpPanel.tsx`, `useKeyboardShortcuts.ts`, `App.tsx`. **Promovida a Latest em 10/12/2026.**
 
 ---
 
@@ -469,6 +488,14 @@
 ### Falso Erro de Envio no Terra
 - **Problema v1.0.355:** Teste de conta acusava erro de envio no Terra mesmo funcionando.
 - **Solução:** `smtpEhlo.ts` com verificação de capacidades SMTP real antes de julgar erro.
+
+### Zoom Mudando Sozinho
+- **Problema (até v1.0.473):** O zoom variava sem padrão ao abrir o app e durante o uso; correções nativas do Electron não avisavam o renderer e o controle mostrava 100% antes de carregar o valor salvo.
+- **Solução v1.0.474:** `configureZoomProtection` em `main.ts` reaplica o zoom salvo (`zoom.json`) em `dom-ready`, `did-finish-load` (+400 ms) e `zoom-changed`, enviando `zoom:changed`; `ZoomControls.tsx` só mostra a porcentagem após carregar.
+
+### Itens Enviados no Lixo Eletrônico
+- **Problema (até v1.0.477):** Todos os enviados de uma conta foram parar no Lixo eletrônico — o auto-lixo de phishing (v1.0.470) analisava o conteúdo citado das respostas.
+- **Solução v1.0.478:** O auto-lixo ignora pastas de saída, Lixo/Lixeira e remetentes que são contas do próprio usuário; um efeito de resgate devolve à pasta Enviados os e-mails próprios que já estavam no Lixo.
 
 ### Colar Imagens e Arrastar Arquivos
 - **Problema v1.0.441:** Ctrl+V e drag-and-drop de arquivos no editor pararam de funcionar após refatoração.
@@ -512,10 +539,10 @@
 ## 8. Pendências e Próximos Passos
 
 ### Status Atual
-- **Última versão no repositório:** v1.0.473 (publicada em 09/12/2026)
-- **Versão estável (Latest para clientes):** v1.0.473 (promovida a Latest em 09/12/2026)
+- **Última versão no repositório:** v1.0.480 (publicada em 09/12/2026)
+- **Versão estável (Latest para clientes):** v1.0.480 (promovida a Latest em 10/12/2026; clientes saem da v1.0.473 direto para ela, recebendo também as correções v1.0.474–v1.0.479, que seguem como pre-release no GitHub)
 - **Branch:** `main` (único branch ativo)
-- **Working tree:** limpo, 469 testes automatizados passando em 66 suítes
+- **Working tree:** limpo, 478 testes automatizados passando em 67 suítes
 
 ### Situação Pós-Revert
 A implementação da Intranet (v1.0.450–1.0.456) foi **completamente descartada** pois causou:
