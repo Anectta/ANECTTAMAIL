@@ -713,7 +713,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           >
             <PanelLeftOpen className="w-4 h-4" />
           </button>
-          {onOpenPrivacyCenter && (
+          {onOpenPrivacyCenter && (appsSettings?.enablePrivacyShieldApp ?? true) && (
             <button
               type="button"
               onClick={onOpenPrivacyCenter}
@@ -1819,7 +1819,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               active: activeModule === 'webapp' && activeWebAppId === app.id,
               onClick: () => onSelectWebApp?.({ id: app.id, name: app.name, url: app.url }),
             })),
-          ...(onOpenPrivacyCenter
+          ...(onOpenPrivacyCenter && (appsSettings?.enablePrivacyShieldApp ?? true)
             ? [{
                 key: 'privacy',
                 label: 'Escudo de Privacidade',

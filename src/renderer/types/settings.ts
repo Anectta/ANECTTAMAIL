@@ -297,6 +297,8 @@ export interface AppsSettings {
   enableGoogleDriveApp?: boolean;
   /** iCloud Drive (app web pronto). Padrão: desligado. */
   enableICloudApp?: boolean;
+  /** Atalho "Escudo de Privacidade" na barra lateral. Padrão: visível. */
+  enablePrivacyShieldApp?: boolean;
   customApps: CustomWebApp[];
 }
 
@@ -481,6 +483,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     enableCalendarApp: true,
     enableContactsApp: true,
     enableWhatsAppApp: false,
+    enablePrivacyShieldApp: true,
     customApps: [],
   },
   drafts: {

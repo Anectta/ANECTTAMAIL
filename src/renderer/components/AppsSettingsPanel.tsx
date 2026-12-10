@@ -9,6 +9,7 @@ import {
   Trash2,
   X,
   Check,
+  ShieldCheck,
 } from 'lucide-react';
 import { AppsSettings, CustomWebApp } from '@/types/settings';
 import { Cloud } from 'lucide-react';
@@ -222,6 +223,27 @@ export const AppsSettingsPanel: React.FC<AppsSettingsPanelProps> = ({
             type="checkbox"
             checked={apps.enableWhatsAppApp}
             onChange={(e) => onChangeApps({ ...apps, enableWhatsAppApp: e.target.checked })}
+            className="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 bg-slate-900 border-slate-700 shrink-0"
+          />
+        </label>
+
+        {/* Escudo de Privacidade (atalho para Configurações → Segurança) */}
+        <label className="flex items-center justify-between gap-3 p-3 rounded-lg bg-slate-900/60 border border-slate-800/80 cursor-pointer hover:border-slate-700 transition-colors">
+          <div className="flex items-center space-x-3 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-slate-100">Escudo de Privacidade</div>
+              <div className="text-[11px] text-slate-400 truncate">
+                Atalho na barra lateral para a Central de Privacidade & Segurança.
+              </div>
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={apps.enablePrivacyShieldApp ?? true}
+            onChange={(e) => onChangeApps({ ...apps, enablePrivacyShieldApp: e.target.checked })}
             className="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 bg-slate-900 border-slate-700 shrink-0"
           />
         </label>
