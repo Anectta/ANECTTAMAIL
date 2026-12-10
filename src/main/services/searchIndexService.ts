@@ -157,9 +157,11 @@ export class SearchIndexService {
     }
 
     const start = Date.now();
+    // Mesma regra da pesquisa principal: todas as palavras, pelo começo, sem "parecidas".
     const searchResults = this.miniSearch.search(query.trim(), {
       prefix: true,
-      fuzzy: 0.2,
+      fuzzy: false,
+      combineWith: 'AND',
       filter: (result) => {
         if (options?.accountEmail && result.accountEmail && result.accountEmail !== options.accountEmail) {
           return false;

@@ -1,4 +1,13 @@
 import { cleanPreviewText } from '../../shared/text/previewText';
+import {
+  buildSearchExcerpt,
+  findTermRanges,
+  matchesAllTerms,
+  normalizeSearch,
+  stripLinks,
+  parseSearchTerms,
+  visibleBodyText,
+} from '../../shared/search/searchText';
 import React, { useRef, useImperativeHandle, forwardRef, useState, useEffect, useMemo } from 'react';
 import {
   Search,
@@ -91,6 +100,53 @@ const IMPORT_MODE_LABEL: Record<string, string> = {
 const NO_IMPORT_JOBS: MailImportJob[] = [];
 import { classifyEmailTriage } from '../utils/triageAndTemplates';
 import { EMAIL_DRAG_MIME } from '../utils/emailDrag';
+
+// ---- Pesquisa na lista (mesmas regras do banco: src/shared/search/searchText.ts) ----
+
+/** Texto visível do corpo, guardado por e-mail para não recalcular a cada letra digitada. */
+const visibleBodyCache = new WeakMap<EmailItem, string>();
+const visibleBodyOf = (email: EmailItem): string => {
+  let v = visibleBodyCache.get(email);
+  if (v === undefined) {
+    v = email.body || email.bodyHtml ? visibleBodyText({ body: email.body, bodyHtml: email.bodyHtml }) : '';
+    visibleBodyCache.set(email, v);
+  }
+  return v;
+};
+
+/** Remetente, assunto, destinatários e anexos — o que aparece no cabeçalho. */
+const searchHeaderOf = (email: EmailItem, attachments: Array<{ name?: string }>): string =>
+  [email.subject, email.sender, email.senderEmail, email.recipient, email.cc, ...attachments.map((a) => a.name)]
+    .map((v) => String(v || ''))
+    .join('\n');
+
+/** O e-mail tem TODAS as palavras pesquisadas no que a pessoa vê? */
+function emailMatchesSearch(email: EmailItem, terms: string[], attachments: Array<{ name?: string }>): boolean {
+  if (terms.length === 0) return false;
+  const shown = `${searchHeaderOf(email, attachments)}\n${stripLinks(cleanPreviewText(email.snippet))}`;
+  if (matchesAllTerms(normalizeSearch(shown), terms)) return true;
+  const body = visibleBodyOf(email);
+  return Boolean(body) && matchesAllTerms(normalizeSearch(`${shown}\n${body}`), terms);
+}
+
+/** Texto com as palavras pesquisadas destacadas (início de palavra, sem ligar para acentos). */
+function HighlightedText({ text, terms }: { text: string; terms: string[] }) {
+  const ranges = terms.length > 0 && text ? findTermRanges(text, terms) : [];
+  if (ranges.length === 0) return <>{text}</>;
+  const parts: React.ReactNode[] = [];
+  let pos = 0;
+  ranges.forEach(([s, e], i) => {
+    if (s > pos) parts.push(text.slice(pos, s));
+    parts.push(
+      <mark key={i} className="search-hit bg-amber-300/30 text-inherit rounded-[2px]">
+        {text.slice(s, e)}
+      </mark>
+    );
+    pos = e;
+  });
+  if (pos < text.length) parts.push(text.slice(pos));
+  return <>{parts}</>;
+}
 
 export type EmailLayoutMode = 'compact' | 'horizontal' | 'fullscreen';
 
@@ -297,6 +353,9 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
     const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
     const [collapsedPeriods, setCollapsedPeriods] = useState<Record<string, boolean>>({});
     const [ftsMatchedIds, setFtsMatchedIds] = useState<string[] | null>(null);
+    /** Pesquisa a que `ftsMatchedIds` responde e os trechos onde a palavra apareceu no corpo. */
+    const [ftsResultQuery, setFtsResultQuery] = useState('');
+    const [ftsSnippets, setFtsSnippets] = useState<Record<string, string>>({});
     const [searchLatencyMs, setSearchLatencyMs] = useState<number | null>(null);
     const [openTrackingId, setOpenTrackingId] = useState<string | null>(null);
     const [localAiInstalled, setLocalAiInstalled] = useState(false);
@@ -533,33 +592,60 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
       extendSelectionUp: () => extendSelection(-1),
     }));
 
-    // Dispara busca ultra-rápida FTS5 em SQLite no processo principal quando há termo de busca
+    // Pesquisa no banco (processo principal), um instante depois de parar de digitar.
+    // O resultado só vale para a pesquisa que o pediu: enquanto chega, a lista mostra só
+    // o que bate nos e-mails já carregados (nunca resultados da pesquisa anterior).
     useEffect(() => {
-      if (!searchQuery.trim()) {
+      const query = searchQuery.trim();
+      if (!query) {
         setFtsMatchedIds(null);
+        setFtsResultQuery('');
+        setFtsSnippets({});
         setSearchLatencyMs(null);
         return;
       }
 
       let isMounted = true;
-      if (window.electronAPI?.searchEmailsFts) {
+      const timer = window.setTimeout(() => {
+        if (!window.electronAPI?.searchEmailsFts) return;
         window.electronAPI
-          .searchEmailsFts({ query: searchQuery, accountEmail: activeAccountEmail })
+          .searchEmailsFts({ query, accountEmail: isUnifiedView ? undefined : activeAccountEmail, limit: 1000 })
           .then((res) => {
-            if (isMounted) {
-              setFtsMatchedIds(res.results);
-              setSearchLatencyMs(res.durationMs);
-            }
+            if (!isMounted) return;
+            setFtsMatchedIds(Array.isArray(res?.results) ? res.results : null);
+            setFtsSnippets(res?.snippets || {});
+            setFtsResultQuery(query);
+            setSearchLatencyMs(res?.durationMs ?? null);
           })
           .catch(() => {
             if (isMounted) setFtsMatchedIds(null);
           });
-      }
+      }, 250);
 
       return () => {
         isMounted = false;
+        window.clearTimeout(timer);
       };
-    }, [searchQuery, activeAccountEmail]);
+    }, [searchQuery, activeAccountEmail, isUnifiedView]);
+
+    const searchTerms = useMemo(() => parseSearchTerms(searchQuery), [searchQuery]);
+    /** Resultados do banco só quando são desta pesquisa. */
+    const currentFtsIds = ftsResultQuery === searchQuery.trim() ? ftsMatchedIds : null;
+
+    /**
+     * Prévia da linha. Pesquisando: se a palavra não está no remetente, assunto ou prévia,
+     * mostra o trecho do corpo onde ela aparece — para a pessoa ver por que o e-mail veio.
+     */
+    const searchPreviewOf = (email: EmailItem): string => {
+      const preview = cleanPreviewText(email.snippet);
+      if (searchTerms.length === 0) return preview;
+      const shown = `${email.subject || ''}\n${email.sender || ''}\n${email.senderEmail || ''}\n${stripLinks(preview)}`;
+      if (matchesAllTerms(normalizeSearch(shown), searchTerms)) return preview;
+      const fromDb = ftsResultQuery === searchQuery.trim() ? ftsSnippets[email.id] : undefined;
+      if (fromDb) return fromDb;
+      const body = visibleBodyOf(email);
+      return (body && buildSearchExcerpt(body, searchTerms)) || preview;
+    };
 
     const togglePeriod = (period: string) => {
       setCollapsedPeriods((prev) => ({
@@ -578,7 +664,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
     const filteredEmails = useMemo(() => {
       // Filtro do Dashboard: a lista já vem só com os e-mails escolhidos (sem abas nem filtros)
       if (focusFilter) return emails;
-      const ftsSet = ftsMatchedIds !== null ? new Set(ftsMatchedIds) : null;
+      const ftsSet = currentFtsIds !== null ? new Set(currentFtsIds) : null;
       const q = searchQuery.trim().toLowerCase();
 
       return emails.filter((item) => {
@@ -647,16 +733,9 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
 
         let matchesSearch = true;
         if (q) {
-          const localMatches = Boolean(
-            (item.subject && item.subject.toLowerCase().includes(q)) ||
-              (item.sender && item.sender.toLowerCase().includes(q)) ||
-              (item.senderEmail && item.senderEmail.toLowerCase().includes(q)) ||
-              (item.snippet && item.snippet.toLowerCase().includes(q)) ||
-              (item.body && item.body.toLowerCase().includes(q)) ||
-              item.tags?.some((t) => t.toLowerCase().includes(q)) ||
-              realAttachments.some((att) => (att.name || '').toLowerCase().includes(q))
-          );
-          matchesSearch = ftsSet !== null ? ftsSet.has(item.id) || localMatches : localMatches;
+          // Mesma regra do banco: só o que aparece no e-mail, palavra pelo começo, todas as palavras.
+          const localMatches = emailMatchesSearch(item, searchTerms, realAttachments);
+          matchesSearch = (ftsSet !== null && ftsSet.has(item.id)) || localMatches;
         }
 
         const matchesUnread =
@@ -676,7 +755,8 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
       normalizedActiveDomain,
       attachmentsOnly,
       searchQuery,
-      ftsMatchedIds,
+      searchTerms,
+      currentFtsIds,
       activeTab,
       triageFilter,
       advSender,
@@ -2392,7 +2472,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                       : 'font-normal text-slate-400 email-card-read-sender'
                                   }`}
                                 >
-                                  {primaryHeaderText}
+                                  <HighlightedText text={primaryHeaderText} terms={searchTerms} />
                                 </span>
                                 {vipEmails?.has(((firstTo ? firstTo.email : email.senderEmail) || '').trim().toLowerCase()) && (
                                   <span
@@ -2571,7 +2651,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                     : 'font-normal text-slate-400 email-card-read-subject'
                                 }`}
                               >
-                                {secondaryHeaderText}
+                                <HighlightedText text={secondaryHeaderText} terms={searchTerms} />
                               </div>
                             </div>
 
@@ -2583,7 +2663,7 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
                                   : 'text-[11px] text-slate-500/80 line-clamp-1 leading-relaxed email-card-read-snippet'
                               }
                             >
-                              {cleanPreviewText(email.snippet)}
+                              <HighlightedText text={searchPreviewOf(email)} terms={searchTerms} />
                             </p>
 
                             {/* Chips de Arquivos Anexados no modo Busca Dedicada de Anexos */}

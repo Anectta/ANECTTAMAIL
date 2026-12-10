@@ -3,6 +3,14 @@ import path from 'path';
 // SQLite embutido no Node do Electron (sem componentes nativos extras)
 import { DatabaseSync, StatementSync } from 'node:sqlite';
 import { stripEmailBody } from '../../renderer/utils/emailBodyStrip';
+import {
+  buildSearchExcerpt,
+  matchesAllTerms,
+  normalizeSearch,
+  parseSearchTerms,
+  stripLinks,
+  visibleBodyText,
+} from '../../shared/search/searchText';
 
 /**
  * Banco local de e-mails (SQLite).
@@ -41,6 +49,17 @@ export interface StoreStatus {
 
 const DB_FILE = 'mail-store.db';
 const FTS_BODY_MAX = 50_000;
+/** Pesquisa: quantos candidatos do índice olhar, quantos corpos abrir e por quanto tempo no máximo. */
+const SEARCH_CANDIDATES_MAX = 5000;
+const SEARCH_BODY_READS_MAX = 2500;
+const SEARCH_TIME_BUDGET_MS = 1500;
+const SEARCH_BODY_CHARS_MAX = 300_000;
+
+/** Remetente, assunto, destinatários e nomes de anexos — o que aparece no cabeçalho do e-mail. */
+const searchableHeader = (meta: Record<string, any>): string => {
+  const att = Array.isArray(meta.attachments) ? meta.attachments.map((a: any) => a?.name || '').join(' ') : '';
+  return [meta.subject, meta.sender, meta.senderEmail, meta.recipient, meta.cc, att].map((v) => String(v || '')).join('\n');
+};
 
 const htmlToText = (html: string): string =>
   html
@@ -410,17 +429,19 @@ export class MailStore {
     return n;
   }
 
-  /** Pesquisa (FTS5): cada palavra por prefixo, todas obrigatórias, ignorando acentos. */
+  /**
+   * Pesquisa: o índice (FTS5) traz os candidatos e cada um é CONFERIDO contra o que a pessoa vê
+   * (remetente, assunto, destinatários, anexos e o texto visível do corpo — sem links e sem
+   * blocos escondidos). Cada palavra precisa aparecer no início de uma palavra do e-mail;
+   * todas são obrigatórias; acentos ignorados. Mais novos primeiro.
+   * `snippets` traz, para quem só bateu no corpo, o trecho onde a palavra aparece.
+   */
   search(query: string, opts?: { accountEmail?: string; folder?: string; limit?: number }) {
     const start = Date.now();
-    if (!this.isAvailable() || !query || !query.trim()) return { results: [] as string[], durationMs: 0, totalFound: 0 };
-    const terms = query
-      .trim()
-      .split(/\s+/)
-      .map((t) => t.replace(/["*^():]/g, '').trim())
-      .filter(Boolean)
-      .slice(0, 12);
-    if (terms.length === 0) return { results: [], durationMs: 0, totalFound: 0 };
+    const empty = { results: [] as string[], snippets: {} as Record<string, string>, durationMs: 0, totalFound: 0 };
+    if (!this.isAvailable() || !query || !query.trim()) return empty;
+    const terms = parseSearchTerms(query);
+    if (terms.length === 0) return empty;
     const match = terms.map((t) => `"${t}"*`).join(' ');
     const limit = Math.max(1, Math.min(opts?.limit || 100, 1000));
     const params: any[] = [match];
@@ -435,12 +456,51 @@ export class MailStore {
     }
     try {
       const rows = this.db!
-        .prepare(`SELECT e.id AS id FROM email_fts JOIN emails e ON e.rid = email_fts.rowid WHERE ${where} ORDER BY rank LIMIT ${limit}`)
+        .prepare(
+          `SELECT e.id AS id, e.meta AS meta FROM email_fts JOIN emails e ON e.rid = email_fts.rowid WHERE ${where} ORDER BY e.date_ms DESC LIMIT ${SEARCH_CANDIDATES_MAX}`
+        )
         .all(...params) as any[];
-      return { results: rows.map((r) => String(r.id)), durationMs: Date.now() - start, totalFound: rows.length };
+      const bodyStmt = this.db!.prepare('SELECT enc, data FROM email_bodies WHERE id = ?');
+      const results: string[] = [];
+      const snippets: Record<string, string> = {};
+      let bodiesRead = 0;
+      for (const row of rows) {
+        if (results.length >= limit) break;
+        const id = String(row.id);
+        let meta: any;
+        try {
+          meta = JSON.parse(row.meta);
+        } catch {
+          continue;
+        }
+        if (matchesAllTerms(normalizeSearch(searchableHeader(meta)), terms)) {
+          results.push(id);
+          continue;
+        }
+        // Só bateu no corpo (ou em parte dele): confere no texto visível.
+        if (bodiesRead >= SEARCH_BODY_READS_MAX || Date.now() - start > SEARCH_TIME_BUDGET_MS) break;
+        let visible = '';
+        const b = bodyStmt.get(id) as any;
+        if (b) {
+          bodiesRead++;
+          try {
+            const decoded = this.decodeBody(Number(b.enc), b.data);
+            visible = visibleBodyText({
+              body: decoded.body?.slice(0, SEARCH_BODY_CHARS_MAX),
+              bodyHtml: decoded.bodyHtml?.slice(0, SEARCH_BODY_CHARS_MAX),
+            });
+          } catch {}
+        }
+        if (!visible) visible = stripLinks(String(meta.snippet || ''));
+        if (!matchesAllTerms(normalizeSearch(`${searchableHeader(meta)}\n${visible}`), terms)) continue;
+        results.push(id);
+        const excerpt = buildSearchExcerpt(visible, terms);
+        if (excerpt) snippets[id] = excerpt;
+      }
+      return { results, snippets, durationMs: Date.now() - start, totalFound: results.length };
     } catch (err: any) {
       this.log(`[store] erro na pesquisa: ${err?.message}`);
-      return { results: [], durationMs: Date.now() - start, totalFound: 0 };
+      return { ...empty, durationMs: Date.now() - start };
     }
   }
 

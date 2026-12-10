@@ -219,6 +219,8 @@ export interface QuotaInfo {
 
 export interface SearchResultPayload {
   results: string[];
+  /** Para e-mails que só bateram no corpo: o trecho visível onde a palavra aparece. */
+  snippets?: Record<string, string>;
   durationMs: number;
   totalFound: number;
   error?: string;
