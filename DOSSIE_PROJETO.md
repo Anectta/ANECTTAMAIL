@@ -1,5 +1,5 @@
 # DOSSIÊ COMPLETO DO PROJETO — alloM@il Desktop
-> Versão atual no repositório: **v1.0.480** (Latest para clientes) | Atualizado em: 10/12/2026
+> Versão atual no repositório: **v1.0.482** (Latest para clientes) | Atualizado em: 10/12/2026
 
 ---
 
@@ -351,14 +351,22 @@
 - Selos visuais próprios por provedor (nunca logos de terceiros)
 - Seleção em intervalo na lista: caixa de seleção + `Shift + ↓/↑` (ao voltar, desmarca), `Ctrl + clique` avulso e `Esc` para desmarcar tudo (v1.0.475–v1.0.477)
 
-### Central de Ajuda (v1.0.480)
+### Central de Ajuda (v1.0.480 – Fase 1; v1.0.481 – Fase 2)
 - Painel lateral direito (`HelpCenter.tsx`), aberto pelo ícone **?** ao lado da engrenagem na barra lateral (expandida e recolhida), pela tecla **F1** ou em Configurações → Suporte & Ajuda → **Abrir Central de Ajuda** (substituiu os 4 tópicos fixos da antiga "Base de Conhecimento")
 - Conteúdo 100% embutido e offline (`src/renderer/help/helpContent.ts`): **71 artigos em 11 categorias** e **8 perguntas frequentes**, com textos conferidos contra os nomes reais de menus, abas e atalhos do app
 - Telas: Início ("Comece por aqui", categorias com contagem, FAQ em sanfona), Categoria, Artigo (passos numerados, teclas desenhadas, dicas/alertas, botões de ação, artigos relacionados) e Busca
 - Pesquisa MiniSearch local (`helpSearch.ts`): sem acentos, tolerante a erro de digitação, por prefixo e com sinônimos populares (ex.: "spam" → Lixo eletrônico, "zap" → WhatsApp); navegação ↑↓ + Enter; estado vazio com "Falar com o suporte"
 - Botões de ação abrem a aba certa das Configurações, o assistente de nova conta ou as Regras; "Falar com o suporte" abre e-mail para suporte@anectta.com.br com o tema pesquisado/lido
 - "Este artigo ajudou?" e largura do painel (normal/expandido) salvos apenas em `localStorage` (sem servidor)
-- **Fase 2 (pendente, a combinar com o usuário):** integração com a busca do Ctrl+K e ajuda contextual por tela
+- **Fase 2 (v1.0.481) — ajuda contextual:**
+  - Ponto único `HelpContext` (`src/renderer/help/HelpContext.tsx`, hook `useHelp().openHelp(target)`) e mapa tela → artigo em `src/renderer/help/helpTargets.ts` (testado em `helpTargets.test.ts`)
+  - **F1 contextual** (`resolveContextualHelp`, a janela mais "por cima" vence): assistente de conta → "Adicionar sua primeira conta"; Regras → "Regras automáticas"; Configurações → artigo da aba aberta (`SETTINGS_TAB_HELP`, aba informada via `onActiveTabChange`); nova mensagem → categoria "Escrever e enviar"; Calendário/Contatos/Tarefas → categoria própria; pasta Lixo eletrônico → "Por que um e-mail foi para o Lixo Eletrônico?"; demais telas → início da Central
+  - Ícone **?** no cabeçalho de Configurações, Regras e assistente de conta
+  - **"Como resolver"** no assistente (usuário/senha → "Senha recusada pelo servidor"; servidor/porta → "Configurar IMAP e SMTP manualmente", via `isAuthErrorMessage`) e na janela de mensagem **apenas em falha real de envio SMTP** (avisos como "falta destinatário" não ganham o link)
+  - **Linha discreta na pesquisa de e-mails** (`EmailList.tsx`): só quando a pesquisa não achou e-mails ou parece pergunta (`isHelpQuestion`: "como…", "onde…", "por que…", "…?"), após ~450 ms sem digitar; usa pesquisa estrita (todas as palavras, sem tolerância a erro) e abre a Central já pesquisada. **Ctrl+K e / continuam só focando a pesquisa de e-mails** (a `CommandPalette.tsx` antiga segue sem uso — nunca é aberta)
+  - Pesquisa ignora palavras de pergunta (`STOPWORDS` em `helpSearch.ts`)
+  - Com Configurações, Regras, assistente ou nova mensagem abertos, o painel abre **por cima** (`elevated`, `fixed z-[80]`) sem fechá-los; Esc dentro do painel não fecha a janela de baixo
+  - Botões de ação com as Configurações já abertas só trocam de aba (`navigateToTab`), **sem recarregar o formulário** (o efeito de `initialTab` do `SettingsModal` reseta `formData`, por isso não é usado nesse caso)
 
 ### Astro Respostas Inteligentes (IA Local)
 - Aprendizado automático baseado no histórico de e-mails enviados
@@ -449,7 +457,9 @@
 - **v1.0.477:** Removido o contorno de foco claro em volta da caixa de seleção (mantido só no foco por teclado).
 - **v1.0.478:** Correção dos Itens Enviados que iam para o Lixo eletrônico (`App.tsx`): o auto-lixo de phishing ignora pastas de saída e e-mails cujo remetente é uma das contas do próprio usuário; e-mails próprios já movidos para o Lixo são resgatados de volta para Enviados.
 - **v1.0.479:** Fim da sobreposição momentânea avatar/caixa de seleção ao desmarcar em massa (transições sequenciadas).
-- **v1.0.480:** **Central de Ajuda** (ver seção própria acima) — `HelpCenter.tsx`, `help/helpContent.ts`, `help/helpSearch.ts` (+ testes), `Sidebar.tsx`, `SettingsModal.tsx`, `SupportHelpPanel.tsx`, `useKeyboardShortcuts.ts`, `App.tsx`. **Promovida a Latest em 10/12/2026.**
+- **v1.0.480:** **Central de Ajuda** (ver seção própria acima) — `HelpCenter.tsx`, `help/helpContent.ts`, `help/helpSearch.ts` (+ testes), `Sidebar.tsx`, `SettingsModal.tsx`, `SupportHelpPanel.tsx`, `useKeyboardShortcuts.ts`, `App.tsx`. Promovida a Latest em 10/12/2026.
+- **v1.0.481:** **Central de Ajuda — Fase 2 (ajuda contextual)** — `HelpContext.tsx`, `helpTargets.ts` (+ testes), `HelpCenter.tsx`, `helpSearch.ts`, `SettingsModal.tsx`, `RulesModal.tsx`, `AccountSetupWizardView.tsx`, `ComposeModal.tsx`, `EmailList.tsx`, `App.tsx`.
+- **v1.0.482:** Opção **Escudo de Privacidade** em Configurações → Aplicativos (`enablePrivacyShieldApp`, padrão visível) para ocultar o atalho do Escudo da lista de Aplicativos da barra lateral e do cabeçalho da barra recolhida; a Central de Privacidade continua em Configurações → Segurança e o escudo do painel de leitura não muda — `settings.ts`, `AppsSettingsPanel.tsx`, `Sidebar.tsx`. **Promovida a Latest em 10/12/2026.**
 
 ---
 
@@ -539,10 +549,10 @@
 ## 8. Pendências e Próximos Passos
 
 ### Status Atual
-- **Última versão no repositório:** v1.0.480 (publicada em 09/12/2026)
-- **Versão estável (Latest para clientes):** v1.0.480 (promovida a Latest em 10/12/2026; clientes saem da v1.0.473 direto para ela, recebendo também as correções v1.0.474–v1.0.479, que seguem como pre-release no GitHub)
+- **Última versão no repositório:** v1.0.482 (publicada em 10/12/2026)
+- **Versão estável (Latest para clientes):** v1.0.482 (promovida a Latest em 10/12/2026; clientes da v1.0.480 recebem junto a Fase 2 da Central de Ajuda da v1.0.481, que segue como pre-release no GitHub)
 - **Branch:** `main` (único branch ativo)
-- **Working tree:** limpo, 478 testes automatizados passando em 67 suítes
+- **Working tree:** limpo, 485 testes automatizados passando em 68 suítes
 
 ### Situação Pós-Revert
 A implementação da Intranet (v1.0.450–1.0.456) foi **completamente descartada** pois causou:
