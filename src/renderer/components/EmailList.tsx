@@ -939,10 +939,26 @@ export const EmailList = forwardRef<EmailListRef, EmailListProps>(
         flatVisibleIds.length - 1,
         Math.max(0, flatVisibleIds.indexOf(cursorId) + delta)
       );
-      rangeCursorIdRef.current = flatVisibleIds[nextCursorIdx];
+      const nextCursorId = flatVisibleIds[nextCursorIdx];
+      rangeCursorIdRef.current = nextCursorId;
       const lo = Math.min(anchorIdx, nextCursorIdx);
       const hi = Math.max(anchorIdx, nextCursorIdx);
       onSetSelectedIds(flatVisibleIds.slice(lo, hi + 1));
+
+      // Perto do fim do trecho desenhado: desenha o próximo bloco para a seleção poder continuar descendo.
+      if (delta > 0 && hasMoreToRender && nextCursorIdx >= flatVisibleIds.length - 3) {
+        growRenderLimit(renderLimit + LIST_RENDER_PAGE);
+      }
+
+      // A lista rola junto com a seleção, mantendo à vista o último e-mail marcado/desmarcado.
+      const root = listScrollRef.current;
+      if (root) {
+        requestAnimationFrame(() => {
+          const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(nextCursorId) : nextCursorId;
+          const el = root.querySelector<HTMLElement>(`[data-email-ids~="${esc}"]`);
+          el?.scrollIntoView({ block: 'nearest' });
+        });
+      }
     };
 
     // E-mail selecionado além do trecho desenhado (ex.: navegação pelo teclado): estende até ele.
