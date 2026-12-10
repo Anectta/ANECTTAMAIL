@@ -89,6 +89,19 @@ export function baseDomain(host: string): string {
   return parts.slice(compound ? -3 : -2).join('.');
 }
 
+/**
+ * Conserta pontos repetidos no nome do site ("www..ohub.com.br" → "www.ohub.com.br").
+ * Acontecia em e-mails baixados por POP3 antes da v1.0.485 (ponto extra do protocolo não
+ * retirado). Um nome de site nunca tem dois pontos seguidos, então o conserto é sempre seguro;
+ * só o nome do site é tocado — caminho e parâmetros ficam como estão.
+ */
+export function repairLinkHost(href: string): string {
+  const m = /^([a-z][a-z0-9+.-]*:\/\/)([^/?#]*)(.*)$/is.exec(href);
+  if (!m || !/\.\.|^(?:[^@]*@)?\./.test(m[2])) return href;
+  const authority = m[2].replace(/\.{2,}/g, '.').replace(/^(.*@)?\./, '$1');
+  return `${m[1]}${authority}${m[3]}`;
+}
+
 function hostOf(url: string): string {
   try {
     const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(url) ? url : `https://${url}`);

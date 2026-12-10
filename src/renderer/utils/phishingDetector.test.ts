@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { analyzePhishing, baseDomain, linkWarnings } from './phishingDetector';
+import { analyzePhishing, baseDomain, linkWarnings, repairLinkHost } from './phishingDetector';
+
+describe('conserto de link com pontos repetidos (e-mails POP3 antigos)', () => {
+  it('junta os pontos no nome do site', () => {
+    expect(repairLinkHost('https://www..ohub.com.br/gerenciador')).toBe('https://www.ohub.com.br/gerenciador');
+    expect(repairLinkHost('http://.site.com.br/a')).toBe('http://site.com.br/a');
+  });
+
+  it('não mexe no caminho nem em links corretos', () => {
+    expect(repairLinkHost('https://site.com.br/a..b?x=..')).toBe('https://site.com.br/a..b?x=..');
+    expect(repairLinkHost('mailto:fulano@site.com.br')).toBe('mailto:fulano@site.com.br');
+  });
+});
 
 describe('golpes típicos', () => {
   it('banco no nome, mas domínio não oficial', () => {

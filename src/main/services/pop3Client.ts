@@ -11,6 +11,19 @@ export interface Pop3Options {
   rejectUnauthorized?: boolean;
 }
 
+/**
+ * Resposta de várias linhas do POP3 (RFC 1939, seção 3): o servidor acrescenta um "." a toda
+ * linha que começa com "." — quem recebe tira esse ponto extra. Sem isso, uma linha do e-mail
+ * que começa com ".ohub.com.br" chega como "..ohub.com.br" e o link vira "www..ohub.com.br".
+ */
+export function unstuffPop3Lines(content: string): string {
+  if (!content.includes('.')) return content;
+  return content
+    .split('\r\n')
+    .map((line) => (line.startsWith('.') ? line.slice(1) : line))
+    .join('\r\n');
+}
+
 export class SimplePop3Client {
   private socket: net.Socket | tls.TLSSocket | null = null;
   private buffer = '';
@@ -183,7 +196,7 @@ export class SimplePop3Client {
           clearInterval(interval);
           const content = this.buffer.slice(0, termIdx);
           this.buffer = this.buffer.slice(termIdx + 5);
-          resolve(content);
+          resolve(unstuffPop3Lines(content));
         } else if (this.buffer === '.\r\n' || this.buffer.startsWith('.\r\n')) {
           clearInterval(interval);
           this.buffer = this.buffer.slice(3);

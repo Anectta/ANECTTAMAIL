@@ -91,7 +91,7 @@ import { stripExternalCssUrls } from '../utils/emailCssSanitizer';
 import { formatReceivedLabel } from '../utils/dateSortUtils';
 import { linkifyHtml, splitLinks } from '../utils/linkify';
 import { senderInList } from '../utils/mailHygiene';
-import { authLevel, baseDomain, replyToRisk } from '../utils/phishingDetector';
+import { authLevel, baseDomain, repairLinkHost, replyToRisk } from '../utils/phishingDetector';
 import {
   analyzePhishing,
   hostOf,
@@ -452,7 +452,8 @@ export const EmailView: React.FC<EmailViewProps> = ({
   };
 
   /** Clique em link do e-mail: mostra o endereço real antes de abrir (e alerta se for suspeito). */
-  const requestOpenLink = (href: string, shownText?: string) => {
+  const requestOpenLink = (rawHref: string, shownText?: string) => {
+    const href = repairLinkHost(rawHref);
     if (/^mailto:/i.test(href)) {
       openUrlNow(href);
       return;
