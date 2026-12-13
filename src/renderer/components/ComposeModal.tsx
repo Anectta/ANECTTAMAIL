@@ -348,6 +348,12 @@ const resolveDefaultSignatureId = (
   return 'none';
 };
 
+// Avisos de campo faltando ao enviar/agendar (somem quando a pessoa preenche).
+const ERROR_NO_RECIPIENT = 'Por favor, preencha ao menos um destinatário antes de enviar.';
+const ERROR_NO_CONTENT = 'Por favor, escreva o conteúdo da mensagem antes de enviar.';
+const ERROR_SCHEDULE_FIELDS = 'Por favor, preencha destinatário, assunto e mensagem antes de agendar.';
+const FILL_IN_ERRORS = new Set([ERROR_NO_RECIPIENT, ERROR_NO_CONTENT, ERROR_SCHEDULE_FIELDS]);
+
 export const ComposeModal: React.FC<ComposeModalProps> = ({
   isOpen,
   onClose,
@@ -1000,6 +1006,11 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
       });
     }
   };
+
+  // Aviso de "falta destinatário/conteúdo" some assim que a pessoa corrige o que faltava.
+  useEffect(() => {
+    setErrorMessage((prev) => (FILL_IN_ERRORS.has(prev) ? '' : prev));
+  }, [recipient, cc, bcc, body, bodyHtml, includeOriginalInSend, attachments.length]);
 
   if (!isOpen) return null;
 
@@ -1667,10 +1678,18 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
 
   const hasAnyRecipient = Boolean(recipient.trim() || cc.trim() || bcc.trim());
 
+  /**
+   * Há o que enviar? Ao encaminhar, a mensagem original (ou um anexo) já é o conteúdo:
+   * o texto próprio fica opcional.
+   */
+  const hasSendableContent = (live: { html: string; text: string }): boolean =>
+    hasRichBodyContent(live.html, live.text) ||
+    (replyMode === 'forward' && Boolean(replyContext) && (includeOriginalInSend || attachments.length > 0));
+
   const handleScheduleSend = async (timestampMs: number) => {
     const live = getLiveEditorContent();
-    if (!hasAnyRecipient || !subject.trim() || !hasRichBodyContent(live.html, live.text)) {
-      setErrorMessage('Por favor, preencha destinatário, assunto e mensagem antes de agendar.');
+    if (!hasAnyRecipient || !subject.trim() || !hasSendableContent(live)) {
+      setErrorMessage(ERROR_SCHEDULE_FIELDS);
       setIsSchedulePickerOpen(false);
       return;
     }
@@ -1685,8 +1704,13 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const live = getLiveEditorContent();
-    if (!hasAnyRecipient || !hasRichBodyContent(live.html, live.text)) {
-      setErrorMessage('Por favor, preencha ao menos um destinatário e o conteúdo da mensagem antes de enviar.');
+    if (!hasAnyRecipient) {
+      setErrorMessage(ERROR_NO_RECIPIENT);
+      formRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (!hasSendableContent(live)) {
+      setErrorMessage(ERROR_NO_CONTENT);
       formRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
