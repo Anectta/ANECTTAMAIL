@@ -88,7 +88,7 @@ import { loadNumber } from './components/dashboardUi';
 import type { NetSyncState } from '../types/electron';
 import { backfillMissingSentAttachments, removeServerDuplicates } from './utils/emailDedupe';
 import { stripEmailBody } from './utils/emailBodyStrip';
-import { buildFailedSendDraft, isOutgoingMailFolder, shouldAutoMoveToSpam } from './utils/sendReliability';
+import { buildFailedSendDraft, isOutgoingMailFolder } from './utils/sendReliability';
 import {
   collectEmailsForRemovedAccounts,
   filterEmailsForActiveAccounts,
@@ -293,6 +293,9 @@ const hasConfiguredAccounts = (s?: AppSettings | null): boolean => {
   const hasMain = Boolean(s.account?.email?.trim());
   return hasInList || hasMain;
 };
+
+/** Lista antiga do "mover para Lixo e bloquear" (até a v1.0.486); hoje migra para Remetentes Bloqueados. */
+const LEGACY_SPAM_SENDERS_KEY = 'anectta_mail_spam_senders_v1';
 
 const persistSettings = (nextSettings: AppSettings) => {
   // A data vai junto nas duas cópias: ao abrir, vale a mais nova
@@ -666,33 +669,57 @@ export const App: React.FC = () => {
     }
   }, [favoriteFolders]);
 
-  const [spamSenders, setSpamSenders] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('anectta_mail_spam_senders_v1');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  // Configurações já conferidas com a cópia do disco (a migração abaixo só roda depois disso,
+  // para não ser desfeita quando a cópia do disco chega).
+  const [settingsReady, setSettingsReady] = useState(() => !window.electronAPI?.loadAppSettings);
 
+  // Lista única de bloqueio: Configurações → Segurança → Remetentes Bloqueados.
+  // Até a v1.0.486 o "mover para Lixo e bloquear" guardava numa lista à parte, que não aparecia
+  // em tela nenhuma: ela é trazida para a lista das Configurações uma única vez e apagada.
   useEffect(() => {
+    if (!settingsReady) return;
+    let legacy: unknown = [];
     try {
-      localStorage.setItem('anectta_mail_spam_senders_v1', JSON.stringify(spamSenders));
+      const raw = localStorage.getItem(LEGACY_SPAM_SENDERS_KEY);
+      legacy = raw ? JSON.parse(raw) : [];
+    } catch {
+      legacy = [];
+    }
+    const rules = (Array.isArray(legacy) ? legacy : [])
+      .map((r) => String(r || '').trim().toLowerCase())
+      .filter(Boolean);
+    if (rules.length > 0) {
+      setSettings((prev) => {
+        const list = prev.security.blockedSenders || [];
+        const have = new Set(list.map((r) => r.trim().toLowerCase()));
+        const add = Array.from(new Set(rules)).filter((r) => !have.has(r));
+        if (add.length === 0) return prev;
+        const updated: AppSettings = { ...prev, security: { ...prev.security, blockedSenders: [...list, ...add] } };
+        persistSettings(updated);
+        return updated;
+      });
+    }
+    try {
+      localStorage.removeItem(LEGACY_SPAM_SENDERS_KEY);
     } catch {
       // ignore
     }
-  }, [spamSenders]);
+  }, [settingsReady]);
 
-  // Regra automática: sempre que chegarem e-mails de remetentes marcados como Spam, move direto para Lixo Eletrônico ('junk')
-  useEffect(() => {
-    if (spamSenders.length === 0) return;
-    const spamSet = new Set(spamSenders);
-    const trusted = settings.security.trustedSenders || [];
-    const isSpam = (e: EmailItem) =>
-      shouldAutoMoveToSpam(e, spamSet, (sender) => senderInList(sender, trusted));
-    if (!emails.some(isSpam)) return;
-    setEmails((prev) => prev.map((e) => (isSpam(e) ? { ...e, folder: 'junk' } : e)));
-  }, [emails, spamSenders, settings.security.trustedSenders]);
+  /** Acrescenta regras (endereço ou @domínio) à lista de Remetentes Bloqueados, sem repetir. */
+  const addBlockedSenderRules = useCallback((rules: string[]) => {
+    const clean = rules.map((r) => r.trim().toLowerCase()).filter(Boolean);
+    if (clean.length === 0) return;
+    setSettings((prev) => {
+      const list = prev.security.blockedSenders || [];
+      const have = new Set(list.map((r) => r.trim().toLowerCase()));
+      const add = Array.from(new Set(clean)).filter((r) => !have.has(r));
+      if (add.length === 0) return prev;
+      const updated: AppSettings = { ...prev, security: { ...prev.security, blockedSenders: [...list, ...add] } };
+      persistSettings(updated);
+      return updated;
+    });
+  }, []);
 
   // Endereços das próprias contas configuradas: nunca são tratados como golpe (um e-mail SEU,
   // mesmo citando um link ou marca arriscada numa resposta citada, não é phishing).
@@ -1053,7 +1080,9 @@ export const App: React.FC = () => {
             return current;
           });
         }
-      }).catch(() => {});
+      })
+        .catch(() => {})
+        .finally(() => setSettingsReady(true));
     }
   }, []);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -3756,20 +3785,20 @@ export const App: React.FC = () => {
     []
   );
 
-  // Automaticamente move para Spam mensagens de remetentes bloqueados quando ativado
+  // Automaticamente move para o Lixo eletrônico mensagens de remetentes bloqueados (ligado por padrão)
   useEffect(() => {
-    if (!settings.security.blockBlockedSenders) return;
+    if (!(settings.security.blockBlockedSenders ?? true)) return;
     const blocked = (settings.security.blockedSenders || []).map((b) => b.trim().toLowerCase()).filter(Boolean);
     if (blocked.length === 0) return;
 
     setEmails((prev) => {
       let changed = false;
       const next = prev.map((item) => {
-        if (item.folder === 'junk' || item.folder === 'trash' || item.folder === 'sent' || item.folder === 'drafts') {
+        if (item.folder === 'junk' || item.folder === 'trash' || isOutgoingMailFolder(item.folder)) {
           return item;
         }
         const sender = (item.senderEmail || '').trim().toLowerCase();
-        if (senderInList(sender, settings.security.trustedSenders)) return item;
+        if (!sender || senderInList(sender, settings.security.trustedSenders)) return item;
         const isBlocked = blocked.some((rule) =>
           rule.startsWith('@') ? sender.endsWith(rule) : sender === rule
         );
@@ -3781,7 +3810,7 @@ export const App: React.FC = () => {
       });
       return changed ? next : prev;
     });
-  }, [settings.security.blockBlockedSenders, settings.security.blockedSenders, settings.security.trustedSenders, emails.length]);
+  }, [settings.security.blockBlockedSenders, settings.security.blockedSenders, settings.security.trustedSenders, emails]);
 
   // Active email (estritamente pertencente à conta ativa ou unificada)
   const selectedEmail = useMemo(() => {
@@ -4294,7 +4323,7 @@ export const App: React.FC = () => {
       );
 
       if ((shouldBlacklistEmail || shouldBlacklistDomain) && blockedSenders.length > 0) {
-        setSpamSenders((prev) => Array.from(new Set([...prev, ...blockedSenders])));
+        addBlockedSenderRules(blockedSenders);
       }
 
       const blockedSet = new Set(
@@ -4338,18 +4367,16 @@ export const App: React.FC = () => {
         setSelectedEmailId(remaining.length > 0 ? remaining[0].id : null);
       }
     },
-    [emails, currentFolderEmails, selectedEmailId, settings.notifications?.confirmations]
+    [emails, currentFolderEmails, selectedEmailId, settings.notifications?.confirmations, addBlockedSenderRules]
   );
 
   const handleUnmarkSpam = useCallback(
     (id: string) => {
       const target = emails.find((e) => e.id === id);
       if (!target) return;
-      // Desbloqueia o remetente em todas as regras que o atingem (e-mail ou @domínio),
-      // tanto na lista de Lixo quanto na do Escudo Anectta.
+      // Desbloqueia o remetente em todas as regras que o atingem (e-mail ou @domínio).
       const sender = target.senderEmail;
       if ((sender || '').trim()) {
-        setSpamSenders((prev) => prev.filter((r) => !senderMatchesRule(sender, r)));
         setSettings((prev) => {
           const list = prev.security.blockedSenders || [];
           const next = list.filter((r) => !senderMatchesRule(sender, r));
@@ -4371,7 +4398,6 @@ export const App: React.FC = () => {
   );
 
   // Escudo Anectta: regra de bloqueio (e-mail exato ou @domínio) que atinge o remetente, se houver.
-  // Considera a lista do Escudo (Configurações) e a de "mover para Lixo e bloquear".
   const senderMatchesRule = (senderEmail: string | undefined, rule: string) => {
     const s = (senderEmail || '').trim().toLowerCase();
     const r = rule.trim().toLowerCase();
@@ -4380,10 +4406,8 @@ export const App: React.FC = () => {
   };
   const getSenderBlockRule = useCallback(
     (senderEmail?: string): string | null =>
-      [...(settings.security.blockedSenders || []), ...spamSenders].find((r) =>
-        senderMatchesRule(senderEmail, r)
-      ) || null,
-    [settings.security.blockedSenders, spamSenders]
+      (settings.security.blockedSenders || []).find((r) => senderMatchesRule(senderEmail, r)) || null,
+    [settings.security.blockedSenders]
   );
 
   const toOutgoingEmailAttachments = (
@@ -4853,7 +4877,7 @@ export const App: React.FC = () => {
     )
       return;
     const sender = s.senderEmail.trim().toLowerCase();
-    setSpamSenders((prev) => (prev.includes(sender) ? prev : [...prev, sender]));
+    addBlockedSenderRules([sender]);
     // Bloqueado deixa de ser confiável (senão voltaria para a Caixa de Entrada)
     setSettings((prev) => {
       const list = prev.security.trustedSenders || [];

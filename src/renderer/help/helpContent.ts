@@ -797,10 +797,11 @@ export const HELP_ARTICLES: HelpArticle[] = [
     categoryId: 'security',
     title: 'Marcar como spam e bloquear remetentes',
     summary: 'Pare de receber mensagens indesejadas.',
-    keywords: 'spam bloquear remetente indesejado propaganda marketing descadastrar',
+    keywords: 'spam bloquear desbloquear remetente dominio bloqueado indesejado propaganda marketing descadastrar',
     blocks: [
       { type: 'p', text: 'Com o e-mail aberto, clique em **Spam**. A mensagem vai para o Lixo eletrônico, e os próximos e-mails desse remetente também.' },
       { type: 'p', text: 'Para bloquear endereços ou domínios inteiros, use a lista de bloqueados em **Configurações → Segurança**.' },
+      { type: 'p', text: 'Todo bloqueio, feito por qualquer caminho, aparece em **Configurações → Segurança → Remetentes Bloqueados**. Para desbloquear, abra a lista e clique na lixeira ao lado do endereço ou domínio. Também dá para abrir o e-mail no Lixo eletrônico e clicar em **Não é Spam**.' },
       { type: 'tip', text: 'Em newsletters legítimas, o botão **Cancelar inscrição** (quando aparece) é mais eficaz que marcar como spam.' },
     ],
     actions: [{ kind: 'settings', tab: 'security', label: 'Abrir Segurança' }],
