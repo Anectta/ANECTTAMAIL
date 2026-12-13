@@ -2146,6 +2146,15 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
                 </button>
               );
             })}
+            {/* Atalho para enviar no alto (o botão de baixo continua no mesmo lugar) */}
+            <button
+              type="submit"
+              disabled={isSending}
+              className="ml-auto flex items-center space-x-2 px-5 py-2 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-medium text-xs rounded-xl shadow-lg shadow-brand-600/30 transition-all disabled:opacity-50 active:scale-98"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{isSending ? 'Despachando...' : 'Enviar E-mail'}</span>
+            </button>
           </div>
         )}
 
