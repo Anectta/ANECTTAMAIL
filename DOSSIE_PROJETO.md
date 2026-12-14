@@ -1,5 +1,5 @@
 # DOSSIÊ COMPLETO DO PROJETO — alloM@il Desktop
-> Versão atual no repositório: **v1.0.488** (Latest para clientes) | Atualizado em: 14/12/2026
+> Versão atual no repositório: **v1.0.489** (Latest para clientes) | Atualizado em: 14/12/2026
 
 ---
 
@@ -466,7 +466,8 @@
 - **v1.0.485:** **POP3 — ponto extra do protocolo** retirado (RFC 1939) e conserto de links `www..site` em e-mails já baixados — `pop3Client.ts` (+ testes), `phishingDetector.ts` (`repairLinkHost`, + testes), `EmailView.tsx`.
 - **v1.0.486:** **Encaminhar sem texto próprio** (a mensagem original incluída ou um anexo já contam como conteúdo); avisos separados de destinatário/conteúdo que somem ao corrigir — `ComposeModal.tsx`.
 - **v1.0.487:** **Lista única de Remetentes Bloqueados** (`settings.security.blockedSenders`): "mover para Lixo e bloquear" e o bloqueio do Astro gravam nela; a antiga lista oculta (`anectta_mail_spam_senders_v1` no localStorage) é migrada uma vez e apagada; bloqueio de `@domínio` vale para os próximos e-mails; ajuda explica como desbloquear — `App.tsx`, `helpContent.ts`.
-- **v1.0.488:** Botão **Enviar E-mail** também à direita da barra Responder / Responder a todos / Encaminhar (o de baixo continua) — `ComposeModal.tsx`. **Promovida a Latest em 14/12/2026** (clientes da v1.0.482 recebem junto as v1.0.483–v1.0.487, que seguem como pre-release no GitHub).
+- **v1.0.488:** Botão **Enviar E-mail** também à direita da barra Responder / Responder a todos / Encaminhar (o de baixo continua) — `ComposeModal.tsx`. Promovida a Latest em 14/12/2026 (clientes da v1.0.482 recebem junto as v1.0.483–v1.0.487, que seguem como pre-release no GitHub).
+- **v1.0.489:** **Abrir uma conversa marca todas as mensagens dela como lidas** (as mostradas no painel de leitura, mesma regra de `getThreadMessagesForEmail`), no clique da lista, em nova aba e na janela flutuante — antes só a mensagem clicada ficava lida e a linha da conversa seguia "não lida" — `App.tsx` (`markOpenedAsRead`). **Promovida a Latest em 14/12/2026.**
 
 ---
 
@@ -526,6 +527,10 @@
 - **Problema (até v1.0.486):** O "mover para Lixo e bloquear" guardava numa lista oculta, que não aparecia em Configurações (só dava para desbloquear com "Não é Spam") e só reconhecia endereço exato — `@domínio` não bloqueava os próximos e-mails.
 - **Solução v1.0.487:** Tudo em `settings.security.blockedSenders`, migração única da lista antiga após carregar as configurações do disco; a regra automática respeita a chave "Bloqueio de remetentes" (ligada por padrão).
 
+### Conversa Continuava "Não Lida" Depois de Aberta
+- **Problema (até v1.0.488):** A linha de uma conversa fica "não lida" se qualquer mensagem dela estiver não lida, mas abrir a conversa só marcava como lida a mensagem clicada.
+- **Solução v1.0.489:** `markOpenedAsRead` em `App.tsx` marca como lidas todas as mensagens da conversa exibidas no painel de leitura (com conversas agrupadas).
+
 ### Colar Imagens e Arrastar Arquivos
 - **Problema v1.0.441:** Ctrl+V e drag-and-drop de arquivos no editor pararam de funcionar após refatoração.
 - **Solução:** Revisão dos handlers de evento no `ComposeModal.tsx`.
@@ -571,8 +576,8 @@
 ## 8. Pendências e Próximos Passos
 
 ### Status Atual
-- **Última versão no repositório:** v1.0.488 (publicada em 13/12/2026)
-- **Versão estável (Latest para clientes):** v1.0.488 (promovida a Latest em 14/12/2026; clientes da v1.0.482 recebem junto as v1.0.483–v1.0.487, que seguem como pre-release no GitHub)
+- **Última versão no repositório:** v1.0.489 (publicada em 14/12/2026)
+- **Versão estável (Latest para clientes):** v1.0.489 (promovida a Latest em 14/12/2026)
 - **Branch:** `main` (único branch ativo)
 - **Working tree:** limpo, 505 testes automatizados passando em 70 suítes
 
