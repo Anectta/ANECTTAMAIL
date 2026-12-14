@@ -3878,12 +3878,36 @@ export const App: React.FC = () => {
     ? (hydratedModalReader.slice(1) as EmailItem[])
     : undefined;
 
+  /**
+   * Abrir um e-mail marca como lido ele e, com conversas agrupadas, todas as mensagens da
+   * conversa mostradas no painel de leitura — senão a linha da conversa continuava "não lida"
+   * por causa das mensagens anteriores.
+   */
+  const markOpenedAsRead = useCallback(
+    (id: string) => {
+      setEmails((prev) => {
+        const target = prev.find((e) => e.id === id);
+        if (!target) return prev;
+        const ids = new Set<string>([id]);
+        if (groupByThread) {
+          for (const m of getThreadMessagesForEmail(target, prev, threadScope)) ids.add(m.id);
+        }
+        let changed = false;
+        const next = prev.map((e) => {
+          if (!ids.has(e.id) || e.isRead) return e;
+          changed = true;
+          return { ...e, isRead: true };
+        });
+        return changed ? next : prev;
+      });
+    },
+    [groupByThread, threadScope]
+  );
+
   const handleOpenEmailInTab = useCallback(
     (emailId: string) => {
       if (!emailId) return;
-      setEmails((prev) =>
-        prev.map((e) => (e.id === emailId && !e.isRead ? { ...e, isRead: true } : e))
-      );
+      markOpenedAsRead(emailId);
       setOpenEmailTabIds((prev) => {
         if (prev.includes(emailId)) return prev;
         const next = [...prev, emailId];
@@ -3897,7 +3921,7 @@ export const App: React.FC = () => {
         setIsFullscreenReading(true);
       }
     },
-    [emailLayoutMode]
+    [emailLayoutMode, markOpenedAsRead]
   );
 
   const handleCloseEmailTab = useCallback(
@@ -4052,9 +4076,7 @@ export const App: React.FC = () => {
 
   const handleSelectEmail = (id: string) => {
     setSelectedEmailId(id);
-    setEmails((prev) =>
-      prev.map((e) => (e.id === id ? { ...e, isRead: true } : e))
-    );
+    markOpenedAsRead(id);
   };
 
   const handleToggleStar = (id: string, e: React.MouseEvent) => {
@@ -4634,15 +4656,13 @@ export const App: React.FC = () => {
         void handleReply(target);
         return;
       }
-      setEmails((prev) =>
-        prev.map((e) => (e.id === emailId && !e.isRead ? { ...e, isRead: true } : e))
-      );
+      markOpenedAsRead(emailId);
       setReaderModalEmailId(emailId);
       setIsReaderModalOpen(true);
       setIsReaderMinimized(false);
       setActiveFloatingWindow('reader');
     },
-    []
+    [markOpenedAsRead]
   );
 
   /** Amoroso: resposta pronta (Confirmar recebimento / Agradecer) — o usuário revisa antes de enviar. */
