@@ -1,5 +1,5 @@
 # DOSSIÊ COMPLETO DO PROJETO — alloM@il Desktop
-> Versão atual no repositório: **v1.0.482** (Latest para clientes) | Atualizado em: 10/12/2026
+> Versão atual no repositório: **v1.0.488** (Latest para clientes) | Atualizado em: 14/12/2026
 
 ---
 
@@ -276,6 +276,7 @@
   - `labels.ts` — Rótulos e categorias
   - `previewText.ts` — Texto de preview de e-mails
 - **`src/shared/text/`** — Utilitários de texto compartilhados
+- **`src/shared/search/searchText.ts`** (+ testes) — Regras únicas da pesquisa de e-mails, usadas pelo banco (`mailStore.search`) e pela lista (`EmailList.tsx`): texto visível do corpo (sem links, estilos e blocos escondidos), correspondência pelo começo da palavra sem acentos, todas as palavras obrigatórias, trecho e destaque
 
 #### `src/types/` — Tipos TypeScript Globais
 - `electron.d.ts` — Tipagem da API do Electron exposta pelo preload
@@ -307,7 +308,7 @@
 - Pastas customizadas e subpastas com ordem alfabética automática
 - Caixa Unificada (todos os e-mails de todas as contas)
 - Threads/conversas (agrupamento por cabeçalhos RFC 5322 + assunto) com árvore expansível na lista via balão duplo autoral abaixo do avatar, seleção múltipla no lugar do avatar ao passar o mouse, escopo configurável (`Todas as pastas` / `Pasta atual`), autoexpansão opcional ao clicar, inversão `Remetente <-> Assunto` e recuo hierárquico na lista e na leitura
-- Busca full-text local via MiniSearch
+- Busca local (v1.0.484): índice SQLite FTS5 traz candidatos e cada um é conferido contra o que a pessoa vê (remetente, assunto, destinatários, anexos e texto visível do corpo); palavra pelo começo, sem acentos, todas obrigatórias; mais novos primeiro (até 1.000); a linha mostra o trecho do corpo onde a palavra aparece e destaca a palavra (sem chips). MiniSearch só como reserva, sem palavras "parecidas"
 - Importação de .PST (Outlook), .MBOX e .EML em background
 - Exportação para .EML
 - Rascunhos com persistência (sem rascunhos fantasma)
@@ -459,7 +460,13 @@
 - **v1.0.479:** Fim da sobreposição momentânea avatar/caixa de seleção ao desmarcar em massa (transições sequenciadas).
 - **v1.0.480:** **Central de Ajuda** (ver seção própria acima) — `HelpCenter.tsx`, `help/helpContent.ts`, `help/helpSearch.ts` (+ testes), `Sidebar.tsx`, `SettingsModal.tsx`, `SupportHelpPanel.tsx`, `useKeyboardShortcuts.ts`, `App.tsx`. Promovida a Latest em 10/12/2026.
 - **v1.0.481:** **Central de Ajuda — Fase 2 (ajuda contextual)** — `HelpContext.tsx`, `helpTargets.ts` (+ testes), `HelpCenter.tsx`, `helpSearch.ts`, `SettingsModal.tsx`, `RulesModal.tsx`, `AccountSetupWizardView.tsx`, `ComposeModal.tsx`, `EmailList.tsx`, `App.tsx`.
-- **v1.0.482:** Opção **Escudo de Privacidade** em Configurações → Aplicativos (`enablePrivacyShieldApp`, padrão visível) para ocultar o atalho do Escudo da lista de Aplicativos da barra lateral e do cabeçalho da barra recolhida; a Central de Privacidade continua em Configurações → Segurança e o escudo do painel de leitura não muda — `settings.ts`, `AppsSettingsPanel.tsx`, `Sidebar.tsx`. **Promovida a Latest em 10/12/2026.**
+- **v1.0.482:** Opção **Escudo de Privacidade** em Configurações → Aplicativos (`enablePrivacyShieldApp`, padrão visível) para ocultar o atalho do Escudo da lista de Aplicativos da barra lateral e do cabeçalho da barra recolhida; a Central de Privacidade continua em Configurações → Segurança e o escudo do painel de leitura não muda — `settings.ts`, `AppsSettingsPanel.tsx`, `Sidebar.tsx`. Promovida a Latest em 10/12/2026.
+- **v1.0.483:** `Shift + ↓/↑` rola a lista junto com a seleção (`scrollIntoView` do e-mail do cursor), em todas as contas e na Caixa Unificada — `EmailList.tsx`.
+- **v1.0.484:** **Busca refinada** (ver "Core de E-mail" e "Histórico de Problemas") — `shared/search/searchText.ts` (+ testes), `mailStore.ts`, `searchIndexService.ts`, `EmailList.tsx`, `electron.d.ts`.
+- **v1.0.485:** **POP3 — ponto extra do protocolo** retirado (RFC 1939) e conserto de links `www..site` em e-mails já baixados — `pop3Client.ts` (+ testes), `phishingDetector.ts` (`repairLinkHost`, + testes), `EmailView.tsx`.
+- **v1.0.486:** **Encaminhar sem texto próprio** (a mensagem original incluída ou um anexo já contam como conteúdo); avisos separados de destinatário/conteúdo que somem ao corrigir — `ComposeModal.tsx`.
+- **v1.0.487:** **Lista única de Remetentes Bloqueados** (`settings.security.blockedSenders`): "mover para Lixo e bloquear" e o bloqueio do Astro gravam nela; a antiga lista oculta (`anectta_mail_spam_senders_v1` no localStorage) é migrada uma vez e apagada; bloqueio de `@domínio` vale para os próximos e-mails; ajuda explica como desbloquear — `App.tsx`, `helpContent.ts`.
+- **v1.0.488:** Botão **Enviar E-mail** também à direita da barra Responder / Responder a todos / Encaminhar (o de baixo continua) — `ComposeModal.tsx`. **Promovida a Latest em 14/12/2026** (clientes da v1.0.482 recebem junto as v1.0.483–v1.0.487, que seguem como pre-release no GitHub).
 
 ---
 
@@ -507,6 +514,18 @@
 - **Problema (até v1.0.477):** Todos os enviados de uma conta foram parar no Lixo eletrônico — o auto-lixo de phishing (v1.0.470) analisava o conteúdo citado das respostas.
 - **Solução v1.0.478:** O auto-lixo ignora pastas de saída, Lixo/Lixeira e remetentes que são contas do próprio usuário; um efeito de resgate devolve à pasta Enviados os e-mails próprios que já estavam no Lixo.
 
+### Busca Trazendo E-mails sem a Palavra
+- **Problema (até v1.0.483):** Pesquisar "make" trazia e-mails onde a palavra não aparecia: o índice incluía endereços de links e textos escondidos de newsletters (333 de 367 resultados batiam só no corpo), a lista somava trechos no meio de palavras ("remake") e resultados da letra anterior.
+- **Solução v1.0.484:** `shared/search/searchText.ts` com regra única para banco e lista; o FTS5 só gera candidatos e cada um é conferido no texto visível; pesquisa no banco 250 ms após parar de digitar; trecho + destaque na linha.
+
+### Links "www..site" em E-mails POP3
+- **Problema (até v1.0.484):** O cliente POP3 não retirava o ponto que o servidor acrescenta às linhas que começam com "." (RFC 1939). Quando a quebra de linha do HTML caía no meio de um endereço, o link virava `www..ohub.com.br` e não abria.
+- **Solução v1.0.485:** `unstuffPop3Lines` em `pop3Client.ts` (e-mails novos chegam corretos) + `repairLinkHost` ao clicar em links (e-mails antigos; só o nome do site é consertado — textos antigos com ponto a mais ficam como estão).
+
+### Bloqueio em Duas Listas
+- **Problema (até v1.0.486):** O "mover para Lixo e bloquear" guardava numa lista oculta, que não aparecia em Configurações (só dava para desbloquear com "Não é Spam") e só reconhecia endereço exato — `@domínio` não bloqueava os próximos e-mails.
+- **Solução v1.0.487:** Tudo em `settings.security.blockedSenders`, migração única da lista antiga após carregar as configurações do disco; a regra automática respeita a chave "Bloqueio de remetentes" (ligada por padrão).
+
 ### Colar Imagens e Arrastar Arquivos
 - **Problema v1.0.441:** Ctrl+V e drag-and-drop de arquivos no editor pararam de funcionar após refatoração.
 - **Solução:** Revisão dos handlers de evento no `ComposeModal.tsx`.
@@ -538,6 +557,9 @@
   - Não ativar `EnableEmbeddedAsarIntegrityValidation` (Electron Fuses) enquanto o executável Windows não tiver certificado de Code Signing configurado (risco de falso positivo e falha no auto-updater).
   - Não mover o corpo do e-mail para `<iframe sandbox srcdoc>` sem refatorar junto o `smartDarkEmail.ts`, impressão, auto-altura e zoom (quebra temas escuros e layout).
   - Não apagar automaticamente o cache de anexos no `will-quit` (fecha/corrompe arquivos ainda abertos pelo usuário no Excel/Word/Acrobat).
+- **Pesquisa:** não voltar a aceitar resultado só pelo índice (FTS5) nem por substring no meio da palavra; toda regra de correspondência fica em `shared/search/searchText.ts`, igual para banco e lista.
+- **Bloqueio:** não criar outra lista de remetentes bloqueados; tudo vai para `settings.security.blockedSenders` (visível em Configurações → Segurança).
+- **POP3:** não remover `unstuffPop3Lines` do `sendMultilineCommand`.
 
 ### Comportamento
 - **NÃO responder em inglês.** Sempre português.
@@ -549,10 +571,10 @@
 ## 8. Pendências e Próximos Passos
 
 ### Status Atual
-- **Última versão no repositório:** v1.0.482 (publicada em 10/12/2026)
-- **Versão estável (Latest para clientes):** v1.0.482 (promovida a Latest em 10/12/2026; clientes da v1.0.480 recebem junto a Fase 2 da Central de Ajuda da v1.0.481, que segue como pre-release no GitHub)
+- **Última versão no repositório:** v1.0.488 (publicada em 13/12/2026)
+- **Versão estável (Latest para clientes):** v1.0.488 (promovida a Latest em 14/12/2026; clientes da v1.0.482 recebem junto as v1.0.483–v1.0.487, que seguem como pre-release no GitHub)
 - **Branch:** `main` (único branch ativo)
-- **Working tree:** limpo, 485 testes automatizados passando em 68 suítes
+- **Working tree:** limpo, 505 testes automatizados passando em 70 suítes
 
 ### Situação Pós-Revert
 A implementação da Intranet (v1.0.450–1.0.456) foi **completamente descartada** pois causou:
@@ -565,7 +587,8 @@ Todos os arquivos foram removidos (código-fonte, compilados em `dist-electron/`
 1. ✅ **App funcionando normalmente** na v1.0.449 — confirmado pelo usuário em 06/12/2026.
 2. **Mobile (projeto separado):** Sincronizar `providerBadges.ts` com a versão mais recente do desktop se houver divergência.
 3. **Certificado de assinatura de código:** Atualmente a assinatura é pulada. Configurar certificado para evitar avisos do Windows Defender/SmartScreen.
-4. **Qualquer nova feature:** Seguir o fluxo — incrementar versão no `package.json` → implementar → `npm.cmd run dist` → commit → push → verificar se é pré-release ou liberar para clientes.
+4. **Prévia com código HTML (não investigado):** e-mails do oHub mostram `<HTML> <HEAD> <TITLE>…` na prévia da lista (visto em 13/12/2026); provavelmente pelo jeito como esse remetente monta a mensagem. Investigar se o usuário pedir.
+5. **Qualquer nova feature:** Seguir o fluxo — incrementar versão no `package.json` → implementar → `npm.cmd run dist` → commit → push → verificar se é pré-release ou liberar para clientes.
 
 > ⚠️ **Intranet:** funcionalidade **permanentemente cancelada** pelo usuário em 06/12/2026. Não está nos próximos passos e nunca estará.
 > **Modo GTD:** funcionalidade **descontinuada e removida definitivamente** pelo usuário em 07/12/2026 (v1.0.458). Não reimplementar.
