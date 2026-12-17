@@ -651,7 +651,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
         id: 'junk',
         label: 'Lixo eletrônico',
         icon: <AlertOctagon className="w-4 h-4 text-orange-400" />,
-        badge: primaryUnread['junk'],
       },
       {
         id: 'outbox',
@@ -1214,15 +1213,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 <Folder className="w-3 h-3 text-brand-400 shrink-0" />
                                 <span className="truncate">{cf.name}</span>
                               </div>
-                              {(accUnread[cf.id] ?? 0) > 0 ? (
-                                <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full">
-                                  {accUnread[cf.id]}
-                                </span>
-                              ) : (accTotal[cf.id] ?? 0) > 0 ? (
-                                <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full">
-                                  {accTotal[cf.id]}
-                                </span>
-                              ) : null}
                             </button>
                             {onCreateFolder && (
                               <button
@@ -1377,11 +1367,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         </div>
                         <div className="flex items-center space-x-1">
                           {accUnread['inbox'] > 0 ? (
-                            <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full">
+                            <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full" title="Não lidos">
                               {accUnread['inbox']}
                             </span>
                           ) : accTotal['inbox'] > 0 ? (
-                            <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full">
+                            <span className="font-medium text-slate-500 text-[11px] bg-slate-700/30 px-1.5 rounded-full" title="Tudo lido">
                               {accTotal['inbox']}
                             </span>
                           ) : null}
@@ -1413,11 +1403,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <SendHorizontal className="w-3 h-3 text-indigo-400" />
                         <span>Itens Enviados</span>
                       </div>
-                      {accTotal['sent'] > 0 && (
-                        <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full">
-                          {accTotal['sent']}
-                        </span>
-                      )}
                     </button>
                     {isFolderNodeExpanded(accId, 'sent') && renderCustomSubfolders('sent', 1)}
                     {renderInlineCreateInput('sent')}
@@ -1443,11 +1428,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <SendHorizontal className="w-3 h-3 text-cyan-400" />
                         <span>Caixa de Saída</span>
                       </div>
-                      {accTotal['outbox'] > 0 && (
-                        <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full">
-                          {accTotal['outbox']}
-                        </span>
-                      )}
                     </button>
                     {isFolderNodeExpanded(accId, 'outbox') && renderCustomSubfolders('outbox', 1)}
                     {renderInlineCreateInput('outbox')}
@@ -1473,11 +1453,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <FileText className="w-3 h-3 text-violet-400" />
                         <span>Rascunhos</span>
                       </div>
-                      {accTotal['drafts'] > 0 && (
-                        <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full">
-                          {accTotal['drafts']}
-                        </span>
-                      )}
                     </button>
                     {isFolderNodeExpanded(accId, 'drafts') && renderCustomSubfolders('drafts', 1)}
                     {renderInlineCreateInput('drafts')}
@@ -1504,11 +1479,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <Trash2 className="w-3 h-3 text-rose-400" />
                         <span>Itens Excluídos</span>
                       </div>
-                      {accTotal['trash'] > 0 && (
-                        <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full">
-                          {accTotal['trash']}
-                        </span>
-                      )}
                     </button>
                     {isFolderNodeExpanded(accId, 'trash') && renderCustomSubfolders('trash', 1)}
                     {renderInlineCreateInput('trash')}
@@ -1535,15 +1505,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <AlertOctagon className="w-3 h-3 text-orange-400" />
                         <span>Lixo eletrônico</span>
                       </div>
-                      {accUnread['junk'] > 0 ? (
-                        <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full">
-                          {accUnread['junk']}
-                        </span>
-                      ) : accTotal['junk'] > 0 ? (
-                        <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full">
-                          {accTotal['junk']}
-                        </span>
-                      ) : null}
                     </button>
                     {isFolderNodeExpanded(accId, 'junk') && renderCustomSubfolders('junk', 1)}
                     {renderInlineCreateInput('junk')}
@@ -1577,11 +1538,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <Star className="w-3 h-3 text-amber-400" />
                           <span>Favoritos</span>
                         </div>
-                        {accTotal['favorites'] > 0 && (
-                          <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full">
-                            {accTotal['favorites']}
-                          </span>
-                        )}
                       </button>
 
                       {/* Tarefas */}
@@ -1597,11 +1553,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <CheckSquare className="w-3 h-3 text-emerald-400" />
                           <span>Tarefas</span>
                         </div>
-                        {accTotal['tasks'] > 0 && (
-                          <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full">
-                            {accTotal['tasks']}
-                          </span>
-                        )}
                       </button>
 
                       {/* Lista de leitura */}
@@ -1617,11 +1568,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <BookOpen className="w-3 h-3 text-sky-400" />
                           <span>Lista de leitura</span>
                         </div>
-                        {accTotal['reading_list'] > 0 && (
-                          <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full">
-                            {accTotal['reading_list']}
-                          </span>
-                        )}
                       </button>
 
                       {/* Importante */}
@@ -1637,11 +1583,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <Tag className="w-3 h-3 text-amber-300" />
                           <span>Importante</span>
                         </div>
-                        {accTotal['important'] > 0 && (
-                          <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full">
-                            {accTotal['important']}
-                          </span>
-                        )}
                       </button>
 
                       {/* Arquivados */}
@@ -1666,11 +1607,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <Archive className="w-3 h-3 text-teal-400" />
                           <span>Arquivados</span>
                         </div>
-                        {accTotal['archive'] > 0 && (
-                          <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full">
-                            {accTotal['archive']}
-                          </span>
-                        )}
                       </button>
                       {isFolderNodeExpanded(accId, 'archive') && renderCustomSubfolders('archive', 1)}
                       {renderInlineCreateInput('archive')}
@@ -1696,11 +1632,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <Clock className="w-3 h-3 text-amber-400" />
                           <span>Snoozed (Adiados)</span>
                         </div>
-                        {accTotal['snooze'] > 0 && (
-                          <span className="font-bold text-white text-[11px] bg-brand-600/60 px-1.5 rounded-full">
-                            {accTotal['snooze']}
-                          </span>
-                        )}
                       </button>
                       {isFolderNodeExpanded(accId, 'snooze') && renderCustomSubfolders('snooze', 1)}
                       {renderInlineCreateInput('snooze')}
