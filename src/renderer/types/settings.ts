@@ -90,6 +90,8 @@ export interface AppearanceSettings {
   showUnifiedInbox?: boolean;
   /** Números ao lado das pastas: só Caixa de Entrada (padrão), não lidos em todas ou totais. */
   folderCountMode?: 'inbox-only' | 'unread-all' | 'totals';
+  /** Escolha por pasta (menu da pasta): chave idDaConta:idDaPasta. Vale sobre olderCountMode. */
+  folderCountOverrides?: Record<string, 'unread' | 'total'>;
   /** Amoroso — Assistente Anectta no topo do e-mail aberto (padrão: ligado). */
   showAssistant?: boolean;
   /** Modo escuro inteligente: e-mails simples na cor do tema escuro (padrão: desligado). */

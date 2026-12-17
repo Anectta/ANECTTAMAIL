@@ -3546,6 +3546,21 @@ export const App: React.FC = () => {
     );
   };
 
+  // Menu da pasta: mostrar número de não lidos ou total de itens (por conta e pasta)
+  const handleSetFolderCountChoice = useCallback((accountId: string, folderId: string, choice: 'unread' | 'total') => {
+    setSettings((prev) => {
+      const updated: AppSettings = {
+        ...prev,
+        appearance: {
+          ...prev.appearance,
+          folderCountOverrides: { ...(prev.appearance?.folderCountOverrides ?? {}), [`${accountId}:${folderId}`]: choice },
+        },
+      };
+      persistSettings(updated);
+      return updated;
+    });
+  }, []);
+
   // Reordena a posição das contas quando o usuário clica, segura e arrasta com o mouse
   const handleReorderAccounts = useCallback((reorderedAccounts: AccountSettings[]) => {
     setSettings((prev) => {
@@ -6653,6 +6668,8 @@ export const App: React.FC = () => {
         onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
         showUnifiedInbox={settings.appearance?.showUnifiedInbox ?? true}
         folderCountMode={settings.appearance?.folderCountMode}
+        folderCountOverrides={settings.appearance?.folderCountOverrides}
+        onSetFolderCountChoice={handleSetFolderCountChoice}
         onToggleUnifiedInbox={(show) => {
           soundService.play('click');
           const nextAccountId =

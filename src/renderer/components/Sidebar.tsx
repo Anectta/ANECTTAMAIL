@@ -45,7 +45,13 @@ import {
 } from 'lucide-react';
 import { CustomFolder, EmailItem, FavoriteFolder, MailFolder, UserAccount } from '@/types/email';
 import { AccountSettings, AppsSettings } from '@/types/settings';
-import { DEFAULT_FOLDER_COUNT_MODE, FolderCountMode, folderCountBadge } from '../utils/folderCountBadge';
+import {
+  DEFAULT_FOLDER_COUNT_MODE,
+  FolderCountChoice,
+  FolderCountMode,
+  effectiveFolderCountChoice,
+  folderCountBadge,
+} from '../utils/folderCountBadge';
 import logoImg from '../assets/logo.png';
 import { BrandWordmark } from './BrandLogo';
 import { BUILT_IN_APPS, isBuiltInAppEnabled } from '../utils/builtInApps';
@@ -115,16 +121,21 @@ interface SidebarProps {
   onReorderAccounts?: (reorderedAccounts: AccountSettings[]) => void;
   /** Números ao lado das pastas (Configurações → Aparência). */
   folderCountMode?: FolderCountMode;
+  /** Escolha por pasta (idDaConta:idDaPasta), feita no menu de contexto da pasta. */
+  folderCountOverrides?: Record<string, FolderCountChoice>;
+  onSetFolderCountChoice?: (accountId: string, folderId: string, choice: FolderCountChoice) => void;
 }
 
 /** Número ao lado de uma pasta: não lidos em destaque; total (ou tudo lido) esmaecido. */
-const FolderCount: React.FC<{ mode: FolderCountMode; folderId: string; unread: number; total: number }> = ({
-  mode,
-  folderId,
-  unread,
-  total,
-}) => {
-  const badge = folderCountBadge(mode, folderId, unread, total);
+const FolderCount: React.FC<{
+  mode: FolderCountMode;
+  overrides?: Record<string, FolderCountChoice>;
+  accountId: string;
+  folderId: string;
+  unread: number;
+  total: number;
+}> = ({ mode, overrides, accountId, folderId, unread, total }) => {
+  const badge = folderCountBadge(mode, folderId, unread, total, overrides?.[`${accountId}:${folderId}`]);
   if (!badge) return null;
   return (
     <span
@@ -182,6 +193,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleUnifiedInbox,
   onReorderAccounts,
   folderCountMode = DEFAULT_FOLDER_COUNT_MODE,
+  folderCountOverrides,
+  onSetFolderCountChoice,
 }) => {
   // Todas as contas começam expandidas individualmente uma embaixo da outra
   // Bloco "Aplicativos" (E-mails, Calendário, Contatos...) recolhível; estado salvo entre sessões
@@ -634,7 +647,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       : { unread: {} as Record<string, number>, total: {} as Record<string, number> };
     // Na barra recolhida só cabem os não lidos (número em destaque)
     const collapsedBadge = (id: string): number | undefined => {
-      const b = folderCountBadge(folderCountMode, id, primaryUnread[id] ?? 0, primaryTotal[id] ?? 0);
+      const b = folderCountBadge(folderCountMode, id, primaryUnread[id] ?? 0, primaryTotal[id] ?? 0, folderCountOverrides?.[`${primaryAccId}:${id}`]);
       return b && !b.dim ? b.value : undefined;
     };
     const unifiedUnread = accountList.reduce(
@@ -1246,7 +1259,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 <Folder className="w-3 h-3 text-brand-400 shrink-0" />
                                 <span className="truncate">{cf.name}</span>
                               </div>
-                              <FolderCount mode={folderCountMode} folderId={cf.id} unread={accUnread[cf.id] ?? 0} total={accTotal[cf.id] ?? 0} />
+                              <FolderCount mode={folderCountMode} overrides={folderCountOverrides} accountId={accId} folderId={cf.id} unread={accUnread[cf.id] ?? 0} total={accTotal[cf.id] ?? 0} />
                             </button>
                             {onCreateFolder && (
                               <button
@@ -1400,7 +1413,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <span>Caixa de Entrada</span>
                         </div>
                         <div className="flex items-center space-x-1">
-                          <FolderCount mode={folderCountMode} folderId="inbox" unread={accUnread['inbox'] ?? 0} total={accTotal['inbox'] ?? 0} />
+                          <FolderCount mode={folderCountMode} overrides={folderCountOverrides} accountId={accId} folderId="inbox" unread={accUnread['inbox'] ?? 0} total={accTotal['inbox'] ?? 0} />
                         </div>
                       </button>
                     </div>
@@ -1429,7 +1442,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <SendHorizontal className="w-3 h-3 text-indigo-400" />
                         <span>Itens Enviados</span>
                       </div>
-                      <FolderCount mode={folderCountMode} folderId="sent" unread={accUnread['sent'] ?? 0} total={accTotal['sent'] ?? 0} />
+                      <FolderCount mode={folderCountMode} overrides={folderCountOverrides} accountId={accId} folderId="sent" unread={accUnread['sent'] ?? 0} total={accTotal['sent'] ?? 0} />
                     </button>
                     {isFolderNodeExpanded(accId, 'sent') && renderCustomSubfolders('sent', 1)}
                     {renderInlineCreateInput('sent')}
@@ -1455,7 +1468,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <SendHorizontal className="w-3 h-3 text-cyan-400" />
                         <span>Caixa de Saída</span>
                       </div>
-                      <FolderCount mode={folderCountMode} folderId="outbox" unread={accUnread['outbox'] ?? 0} total={accTotal['outbox'] ?? 0} />
+                      <FolderCount mode={folderCountMode} overrides={folderCountOverrides} accountId={accId} folderId="outbox" unread={accUnread['outbox'] ?? 0} total={accTotal['outbox'] ?? 0} />
                     </button>
                     {isFolderNodeExpanded(accId, 'outbox') && renderCustomSubfolders('outbox', 1)}
                     {renderInlineCreateInput('outbox')}
@@ -1481,7 +1494,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <FileText className="w-3 h-3 text-violet-400" />
                         <span>Rascunhos</span>
                       </div>
-                      <FolderCount mode={folderCountMode} folderId="drafts" unread={accUnread['drafts'] ?? 0} total={accTotal['drafts'] ?? 0} />
+                      <FolderCount mode={folderCountMode} overrides={folderCountOverrides} accountId={accId} folderId="drafts" unread={accUnread['drafts'] ?? 0} total={accTotal['drafts'] ?? 0} />
                     </button>
                     {isFolderNodeExpanded(accId, 'drafts') && renderCustomSubfolders('drafts', 1)}
                     {renderInlineCreateInput('drafts')}
@@ -1508,7 +1521,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <Trash2 className="w-3 h-3 text-rose-400" />
                         <span>Itens Excluídos</span>
                       </div>
-                      <FolderCount mode={folderCountMode} folderId="trash" unread={accUnread['trash'] ?? 0} total={accTotal['trash'] ?? 0} />
+                      <FolderCount mode={folderCountMode} overrides={folderCountOverrides} accountId={accId} folderId="trash" unread={accUnread['trash'] ?? 0} total={accTotal['trash'] ?? 0} />
                     </button>
                     {isFolderNodeExpanded(accId, 'trash') && renderCustomSubfolders('trash', 1)}
                     {renderInlineCreateInput('trash')}
@@ -1535,7 +1548,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <AlertOctagon className="w-3 h-3 text-orange-400" />
                         <span>Lixo eletrônico</span>
                       </div>
-                      <FolderCount mode={folderCountMode} folderId="junk" unread={accUnread['junk'] ?? 0} total={accTotal['junk'] ?? 0} />
+                      <FolderCount mode={folderCountMode} overrides={folderCountOverrides} accountId={accId} folderId="junk" unread={accUnread['junk'] ?? 0} total={accTotal['junk'] ?? 0} />
                     </button>
                     {isFolderNodeExpanded(accId, 'junk') && renderCustomSubfolders('junk', 1)}
                     {renderInlineCreateInput('junk')}
@@ -1569,7 +1582,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <Star className="w-3 h-3 text-amber-400" />
                           <span>Favoritos</span>
                         </div>
-                        <FolderCount mode={folderCountMode} folderId="favorites" unread={accUnread['favorites'] ?? 0} total={accTotal['favorites'] ?? 0} />
+                        <FolderCount mode={folderCountMode} overrides={folderCountOverrides} accountId={accId} folderId="favorites" unread={accUnread['favorites'] ?? 0} total={accTotal['favorites'] ?? 0} />
                       </button>
 
                       {/* Tarefas */}
@@ -1585,7 +1598,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <CheckSquare className="w-3 h-3 text-emerald-400" />
                           <span>Tarefas</span>
                         </div>
-                        <FolderCount mode={folderCountMode} folderId="tasks" unread={accUnread['tasks'] ?? 0} total={accTotal['tasks'] ?? 0} />
+                        <FolderCount mode={folderCountMode} overrides={folderCountOverrides} accountId={accId} folderId="tasks" unread={accUnread['tasks'] ?? 0} total={accTotal['tasks'] ?? 0} />
                       </button>
 
                       {/* Lista de leitura */}
@@ -1601,7 +1614,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <BookOpen className="w-3 h-3 text-sky-400" />
                           <span>Lista de leitura</span>
                         </div>
-                        <FolderCount mode={folderCountMode} folderId="reading_list" unread={accUnread['reading_list'] ?? 0} total={accTotal['reading_list'] ?? 0} />
+                        <FolderCount mode={folderCountMode} overrides={folderCountOverrides} accountId={accId} folderId="reading_list" unread={accUnread['reading_list'] ?? 0} total={accTotal['reading_list'] ?? 0} />
                       </button>
 
                       {/* Importante */}
@@ -1617,7 +1630,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <Tag className="w-3 h-3 text-amber-300" />
                           <span>Importante</span>
                         </div>
-                        <FolderCount mode={folderCountMode} folderId="important" unread={accUnread['important'] ?? 0} total={accTotal['important'] ?? 0} />
+                        <FolderCount mode={folderCountMode} overrides={folderCountOverrides} accountId={accId} folderId="important" unread={accUnread['important'] ?? 0} total={accTotal['important'] ?? 0} />
                       </button>
 
                       {/* Arquivados */}
@@ -1642,7 +1655,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <Archive className="w-3 h-3 text-teal-400" />
                           <span>Arquivados</span>
                         </div>
-                        <FolderCount mode={folderCountMode} folderId="archive" unread={accUnread['archive'] ?? 0} total={accTotal['archive'] ?? 0} />
+                        <FolderCount mode={folderCountMode} overrides={folderCountOverrides} accountId={accId} folderId="archive" unread={accUnread['archive'] ?? 0} total={accTotal['archive'] ?? 0} />
                       </button>
                       {isFolderNodeExpanded(accId, 'archive') && renderCustomSubfolders('archive', 1)}
                       {renderInlineCreateInput('archive')}
@@ -1668,7 +1681,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <Clock className="w-3 h-3 text-amber-400" />
                           <span>Snoozed (Adiados)</span>
                         </div>
-                        <FolderCount mode={folderCountMode} folderId="snooze" unread={accUnread['snooze'] ?? 0} total={accTotal['snooze'] ?? 0} />
+                        <FolderCount mode={folderCountMode} overrides={folderCountOverrides} accountId={accId} folderId="snooze" unread={accUnread['snooze'] ?? 0} total={accTotal['snooze'] ?? 0} />
                       </button>
                       {isFolderNodeExpanded(accId, 'snooze') && renderCustomSubfolders('snooze', 1)}
                       {renderInlineCreateInput('snooze')}
@@ -2101,11 +2114,42 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           <div className="my-1 border-t border-slate-800" />
 
+          {(['unread', 'total'] as const).map((choice) => {
+            const checked =
+              effectiveFolderCountChoice(
+                folderCountMode,
+                contextMenu.folderId,
+                folderCountOverrides?.[`${contextMenu.accountId}:${contextMenu.folderId}`]
+              ) === choice;
+            return (
+              <button
+                key={choice}
+                type="button"
+                role="menuitemradio"
+                aria-checked={checked}
+                onClick={() => {
+                  const { accountId, folderId } = contextMenu;
+                  setContextMenu(null);
+                  onSetFolderCountChoice?.(accountId, folderId, choice);
+                }}
+                className="w-full flex items-center space-x-2.5 px-3 py-1.5 hover:bg-brand-600/25 hover:text-white text-left"
+              >
+                <span
+                  className={`w-3.5 h-3.5 shrink-0 rounded-full border flex items-center justify-center ${checked ? 'border-brand-400' : 'border-slate-500'}`}
+                >
+                  {checked && <span className="w-1.5 h-1.5 rounded-full bg-brand-400" />}
+                </span>
+                <span>{choice === 'unread' ? 'Mostrar número de itens não lidos' : 'Mostrar número total de itens'}</span>
+              </button>
+            );
+          })}
+
+          <div className="my-1 border-t border-slate-800" />
+
           <button
             type="button"
             onClick={() => {
-              const { accountId, folderId, folderName, isCustom } = contextMenu;
-              setContextMenu(null);
+              const { accountId, folderId, folderName, isCustom } = contextMenu;              setContextMenu(null);
               const acc = accountList.find((a) => a.id === accountId) || accountList[0];
               const counts = getAccountCounts(acc);
               const cf = customFolders.find((f) => f.id === folderId);
