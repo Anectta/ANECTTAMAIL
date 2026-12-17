@@ -2258,8 +2258,51 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 </div>
 
-                {/* Modo escuro inteligente para e-mails */}
-                <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
+                {/* Números ao lado das pastas */}
+                <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2.5">
+                  <div>
+                    <div className="text-xs font-semibold text-white">Números nas pastas</div>
+                    <div className="text-[11px] text-slate-400">
+                      A Caixa de Entrada mostra os não lidos em destaque e, quando tudo está lido, o total esmaecido.
+                      Escolha o que aparece nas outras pastas.
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2" role="radiogroup" aria-label="Números nas pastas">
+                    {(
+                      [
+                        { id: 'inbox-only', label: 'Só a Caixa de Entrada', hint: 'Outras pastas sem número' },
+                        { id: 'unread-all', label: 'Não lidos em todas', hint: 'Só o que falta ler' },
+                        { id: 'totals', label: 'Totais', hint: 'Quantidade de e-mails, esmaecida' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = (formData.appearance.folderCountMode ?? 'inbox-only') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() =>
+                            setFormData({
+                              ...formData,
+                              appearance: { ...formData.appearance, folderCountMode: opt.id },
+                            })
+                          }
+                          className={`text-left px-3 py-2 rounded-lg border transition-colors ${
+                            active
+                              ? 'border-brand-500 bg-brand-500/10 text-white'
+                              : 'border-slate-700 text-slate-300 hover:bg-slate-800/60'
+                          }`}
+                        >
+                          <div className="text-xs font-semibold">{opt.label}</div>
+                          <div className="text-[10.5px] text-slate-400">{opt.hint}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Modo escuro inteligente para e-mails */}                <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
                   <div>
                     <div className="text-xs font-semibold text-white">Modo escuro inteligente para e-mails</div>
                     <div className="text-[11px] text-slate-400">

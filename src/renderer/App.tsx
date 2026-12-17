@@ -6652,6 +6652,7 @@ export const App: React.FC = () => {
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
         showUnifiedInbox={settings.appearance?.showUnifiedInbox ?? true}
+        folderCountMode={settings.appearance?.folderCountMode}
         onToggleUnifiedInbox={(show) => {
           soundService.play('click');
           const nextAccountId =

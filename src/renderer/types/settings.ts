@@ -88,6 +88,8 @@ export interface AppearanceSettings {
   accentColor: string;
   minimizeToTray?: boolean;
   showUnifiedInbox?: boolean;
+  /** Números ao lado das pastas: só Caixa de Entrada (padrão), não lidos em todas ou totais. */
+  folderCountMode?: 'inbox-only' | 'unread-all' | 'totals';
   /** Amoroso — Assistente Anectta no topo do e-mail aberto (padrão: ligado). */
   showAssistant?: boolean;
   /** Modo escuro inteligente: e-mails simples na cor do tema escuro (padrão: desligado). */

@@ -145,13 +145,14 @@ export const HELP_ARTICLES: HelpArticle[] = [
     categoryId: 'start',
     title: 'Escolher tema e sons',
     summary: '17 temas claros e escuros, cada um com seus efeitos sonoros.',
-    keywords: 'tema skin cor escuro claro modo noturno som efeito aparencia',
+    keywords: 'tema skin cor escuro claro modo noturno som efeito aparencia numero contador quantidade pasta nao lidos',
     blocks: [
       { type: 'steps', items: [
         'Pressione [[Alt]] + [[S]] ou abra **Configurações → Aparência e Assistente**.',
         'Escolha um dos temas. A mudança aparece na hora.',
         'Ajuste ou desligue os efeitos sonoros na mesma tela.',
       ] },
+      { type: 'p', text: 'Em **Números nas pastas**, escolha o que aparece ao lado das pastas: só a Caixa de Entrada (padrão), os não lidos de todas as pastas ou os totais. Na Caixa de Entrada, os não lidos ficam em destaque e, com tudo lido, o total aparece esmaecido.' },
       { type: 'tip', text: 'Nos temas escuros, e-mails recebidos com fundo branco são escurecidos automaticamente para não ofuscar.' },
     ],
     actions: [{ kind: 'settings', tab: 'appearance', label: 'Abrir Aparência' }],
