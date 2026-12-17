@@ -1,5 +1,5 @@
 # DOSSIÊ COMPLETO DO PROJETO — alloM@il Desktop
-> Versão atual no repositório: **v1.0.489** (Latest para clientes) | Atualizado em: 14/12/2026
+> Versão atual no repositório: **v1.0.491** (Latest para clientes) | Atualizado em: 17/12/2026
 
 ---
 
@@ -468,6 +468,8 @@
 - **v1.0.487:** **Lista única de Remetentes Bloqueados** (`settings.security.blockedSenders`): "mover para Lixo e bloquear" e o bloqueio do Astro gravam nela; a antiga lista oculta (`anectta_mail_spam_senders_v1` no localStorage) é migrada uma vez e apagada; bloqueio de `@domínio` vale para os próximos e-mails; ajuda explica como desbloquear — `App.tsx`, `helpContent.ts`.
 - **v1.0.488:** Botão **Enviar E-mail** também à direita da barra Responder / Responder a todos / Encaminhar (o de baixo continua) — `ComposeModal.tsx`. Promovida a Latest em 14/12/2026 (clientes da v1.0.482 recebem junto as v1.0.483–v1.0.487, que seguem como pre-release no GitHub).
 - **v1.0.489:** **Abrir uma conversa marca todas as mensagens dela como lidas** (as mostradas no painel de leitura, mesma regra de `getThreadMessagesForEmail`), no clique da lista, em nova aba e na janela flutuante — antes só a mensagem clicada ficava lida e a linha da conversa seguia "não lida" — `App.tsx` (`markOpenedAsRead`). **Promovida a Latest em 14/12/2026.**
+- **v1.0.490:** Números nas pastas só na Caixa de Entrada; lidos esmaecidos (substituída pela v1.0.491).
+- **v1.0.491:** Opção **Números nas pastas** em Configurações → Aparência (`appearance.folderCountMode`): *Só a Caixa de Entrada* (padrão), *Não lidos em todas* ou *Totais*. Na Caixa de Entrada, não lidos em destaque e, se tudo lido, total esmaecido. Regra única em `folderCountBadge.ts` (+ testes), usada pelo componente `FolderCount` do `Sidebar.tsx`; barra recolhida mostra só não lidos em destaque. **Promovida a Latest em 17/12/2026.**
 
 ---
 
@@ -576,8 +578,8 @@
 ## 8. Pendências e Próximos Passos
 
 ### Status Atual
-- **Última versão no repositório:** v1.0.489 (publicada em 14/12/2026)
-- **Versão estável (Latest para clientes):** v1.0.489 (promovida a Latest em 14/12/2026)
+- **Última versão no repositório:** v1.0.491 (publicada em 17/12/2026)
+- **Versão estável (Latest para clientes):** v1.0.491 (promovida a Latest em 17/12/2026)
 - **Branch:** `main` (único branch ativo)
 - **Working tree:** limpo, 505 testes automatizados passando em 70 suítes
 
