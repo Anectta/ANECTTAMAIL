@@ -2300,6 +2300,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       );
                     })}
                   </div>
+                  {(() => {
+                    const customized = Object.keys(formData.appearance.folderCountOverrides ?? {}).length;
+                    return (
+                      <div className="flex items-center justify-between gap-3 pt-1">
+                        <div className="text-[11px] text-slate-400">
+                          {customized === 0
+                            ? 'Nenhuma pasta com visualização própria.'
+                            : customized === 1
+                              ? '1 pasta com visualização própria (escolhida no menu da pasta).'
+                              : `${customized} pastas com visualização própria (escolhidas no menu da pasta).`}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={customized === 0}
+                          onClick={() =>
+                            setFormData({
+                              ...formData,
+                              appearance: { ...formData.appearance, folderCountOverrides: {} },
+                            })
+                          }
+                          className="shrink-0 px-3 py-1.5 rounded-lg border border-slate-700 text-xs text-slate-200 hover:bg-slate-800/60 disabled:opacity-40 disabled:pointer-events-none"
+                        >
+                          Voltar todas as pastas ao padrão de visualização
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Modo escuro inteligente para e-mails */}                <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">

@@ -3546,14 +3546,18 @@ export const App: React.FC = () => {
     );
   };
 
-  // Menu da pasta: mostrar número de não lidos ou total de itens (por conta e pasta)
-  const handleSetFolderCountChoice = useCallback((accountId: string, folderId: string, choice: 'unread' | 'total') => {
+  // Menu da pasta: não lidos, total de itens ou visualização padrão (null) — por conta e pasta
+  const handleSetFolderCountChoice = useCallback((accountId: string, folderId: string, choice: 'unread' | 'total' | null) => {
     setSettings((prev) => {
+      const overrides = { ...(prev.appearance?.folderCountOverrides ?? {}) };
+      const key = `${accountId}:${folderId}`;
+      if (choice) overrides[key] = choice;
+      else delete overrides[key];
       const updated: AppSettings = {
         ...prev,
         appearance: {
           ...prev.appearance,
-          folderCountOverrides: { ...(prev.appearance?.folderCountOverrides ?? {}), [`${accountId}:${folderId}`]: choice },
+          folderCountOverrides: overrides,
         },
       };
       persistSettings(updated);

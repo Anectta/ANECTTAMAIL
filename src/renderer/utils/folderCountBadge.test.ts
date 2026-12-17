@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FOLDER_COUNT_MODE, effectiveFolderCountChoice, folderCountBadge } from './folderCountBadge';
+import { DEFAULT_FOLDER_COUNT_MODE, folderCountBadge } from './folderCountBadge';
 
 describe('números nas pastas', () => {
   it('o padrão é só a Caixa de Entrada', () => {
@@ -45,13 +45,5 @@ describe('escolha por pasta (menu da pasta)', () => {
 
   it('sem escolha, vale a regra geral', () => {
     expect(folderCountBadge('totals', 'sent', 3, 100, undefined)).toEqual({ value: 100, dim: true });
-  });
-
-  it('marca o botão certo no menu', () => {
-    expect(effectiveFolderCountChoice('inbox-only', 'inbox')).toBe('unread');
-    expect(effectiveFolderCountChoice('inbox-only', 'sent')).toBeNull();
-    expect(effectiveFolderCountChoice('unread-all', 'sent')).toBe('unread');
-    expect(effectiveFolderCountChoice('totals', 'sent')).toBe('total');
-    expect(effectiveFolderCountChoice('totals', 'sent', 'unread')).toBe('unread');
   });
 });

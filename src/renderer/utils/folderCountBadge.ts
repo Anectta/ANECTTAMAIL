@@ -39,17 +39,3 @@ export function folderCountBadge(
   if (m === 'totals') return total > 0 ? { value: total, dim: true } : null;
   return null;
 }
-
-/** O que a pasta mostra hoje (marca o botão certo no menu): a escolha dela ou, sem escolha, a regra geral. */
-export function effectiveFolderCountChoice(
-  mode: FolderCountMode | undefined,
-  folderId: string,
-  override?: FolderCountChoice
-): FolderCountChoice | null {
-  if (override) return override;
-  if (folderId === 'inbox') return 'unread';
-  const m = mode ?? DEFAULT_FOLDER_COUNT_MODE;
-  if (m === 'unread-all') return 'unread';
-  if (m === 'totals') return 'total';
-  return null;
-}

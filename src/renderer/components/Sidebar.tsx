@@ -49,7 +49,6 @@ import {
   DEFAULT_FOLDER_COUNT_MODE,
   FolderCountChoice,
   FolderCountMode,
-  effectiveFolderCountChoice,
   folderCountBadge,
 } from '../utils/folderCountBadge';
 import logoImg from '../assets/logo.png';
@@ -123,7 +122,8 @@ interface SidebarProps {
   folderCountMode?: FolderCountMode;
   /** Escolha por pasta (idDaConta:idDaPasta), feita no menu de contexto da pasta. */
   folderCountOverrides?: Record<string, FolderCountChoice>;
-  onSetFolderCountChoice?: (accountId: string, folderId: string, choice: FolderCountChoice) => void;
+  /** `null` = volta a pasta à visualização padrão (Aparência). */
+  onSetFolderCountChoice?: (accountId: string, folderId: string, choice: FolderCountChoice | null) => void;
 }
 
 /** Número ao lado de uma pasta: não lidos em destaque; total (ou tudo lido) esmaecido. */
@@ -2114,13 +2114,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           <div className="my-1 border-t border-slate-800" />
 
-          {(['unread', 'total'] as const).map((choice) => {
+          {(['unread', 'total', 'default'] as const).map((choice) => {
             const checked =
-              effectiveFolderCountChoice(
-                folderCountMode,
-                contextMenu.folderId,
-                folderCountOverrides?.[`${contextMenu.accountId}:${contextMenu.folderId}`]
-              ) === choice;
+              (folderCountOverrides?.[`${contextMenu.accountId}:${contextMenu.folderId}`] ?? 'default') === choice;
             return (
               <button
                 key={choice}
@@ -2130,7 +2126,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={() => {
                   const { accountId, folderId } = contextMenu;
                   setContextMenu(null);
-                  onSetFolderCountChoice?.(accountId, folderId, choice);
+                  onSetFolderCountChoice?.(accountId, folderId, choice === 'default' ? null : choice);
                 }}
                 className="w-full flex items-center space-x-2.5 px-3 py-1.5 hover:bg-brand-600/25 hover:text-white text-left"
               >
@@ -2139,7 +2135,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 >
                   {checked && <span className="w-1.5 h-1.5 rounded-full bg-brand-400" />}
                 </span>
-                <span>{choice === 'unread' ? 'Mostrar número de itens não lidos' : 'Mostrar número total de itens'}</span>
+                <span>
+                  {choice === 'unread'
+                    ? 'Mostrar número de itens não lidos'
+                    : choice === 'total'
+                      ? 'Mostrar número total de itens'
+                      : 'Visualização padrão de itens'}
+                </span>
               </button>
             );
           })}
